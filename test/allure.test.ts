@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { allureToCtrf, sniffExtraFormat } from '../src/formats.js';
 import { expandResults, loadResults, mergeOutcomes, parseResults } from '../src/results-merge.js';
 import { inspectResults } from '../src/results-meta.js';
+import { buildLedger } from '../src/ledger.js';
+import { parseProof } from '../src/proof.js';
+import { applyQuarantine } from '../src/quarantine.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
@@ -131,8 +134,13 @@ test('allure: same native history merges conservatively; absent history keeps le
   const legacy = mergeOutcomes([row(undefined, 'failed'), row(undefined, 'passed')]);
   assert.deepEqual(legacy.map((o) => [o.allureHistoryId, o.status]), [[undefined, 'failed']]);
   const mixed = mergeOutcomes([row(undefined, 'failed'), row('history-1', 'passed')]);
-  assert.equal(mixed.length, 2);
-  assert.equal(mixed[0]!.status, 'failed');
+  assert.deepEqual(mixed.map((o) => [o.allureHistoryId, o.status]), [['history-1', 'failed']]);
+  const distinct = mergeOutcomes([row('history-1', 'failed'), row(undefined, 'passed'), row('history-2', 'passed')]);
+  assert.deepEqual(distinct.map((o) => [o.allureHistoryId, o.status]), [['history-1', 'failed'], ['history-2', 'passed']]);
+  // Within-file duplicates (without an overlapping legacy key in another file)
+  // retain the existing semantics.
+  const sameFile = mergeOutcomes([[...row('history-1', 'passed'), ...row(undefined, 'passed')], []]);
+  assert.equal(sameFile.length, 2);
 });
 
 test('JUnit: actual split parameterized cases retain distinct report names', async () => {
@@ -141,4 +149,20 @@ test('JUnit: actual split parameterized cases retain distinct report names', asy
   assert.equal(r.outcomes.length, 4);
   assert.equal(new Set(r.outcomes.map((o) => o.title)).size, 4);
   assert.ok(r.outcomes.every((o) => o.status === 'passed' && o.allureHistoryId === undefined));
+});
+
+test('allure: overlapping history-less and identified observations reconcile before quarantine', () => {
+  const tagged = 'Signs in [okproof:7.1]';
+  const known = parseResults(result({ historyId: 'history-1', statusDetails: { flaky: true } }), 'one-result.json');
+  const unknown = parseResults(JSON.stringify({ results: { tests: [{ name: tagged, status: 'passed', suite: 'Auth > Login', extra: { assertions: 1 } }] } }), 'r.json');
+  const active = [{ test: tagged, owner: 'qa', expires: '2999-01-01' }];
+  const proof = parseProof('## #7 Example\n- [ ] Check result\n');
+  for (const parts of [[known, unknown], [unknown, known]]) {
+    const merged = mergeOutcomes(parts);
+    const applied = applyQuarantine(merged, { active, expired: [], problems: [] });
+    const ledger = buildLedger(proof, applied.outcomes, { strictAssertions: true });
+    assert.equal(ledger.proven, false);
+    assert.equal(ledger.entries[0]!.verdict, 'flaky');
+    assert.deepEqual(merged.map((o) => [o.allureHistoryId, o.status, o.assertions]), [['history-1', 'flaky', undefined]]);
+  }
 });

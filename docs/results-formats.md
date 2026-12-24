@@ -24,8 +24,11 @@ appears in several files and is merged to its worst result, so a retried failure
 When an Allure test result provides a valid `historyId`, it is retained as `allureHistoryId` in
 the ledger and participates in merge identity. Distinct parameterized cases sharing a display
 title remain distinct, while matching history IDs with the same title and suite merge to the
-worst outcome. When a history ID is unavailable, the existing title/suite identity is used.
-The displayed title and mapping file matches are unchanged.
+worst outcome. When no history ID is available, the existing title/suite identity is used.
+If a history-less observation overlaps an identified case in another file, it cannot
+establish an independent case: it is conservatively combined with each matching known
+history before evidence policy is applied. The displayed title and mapping file matches
+are unchanged.
 
 In Playwright JSON a result counts as passed only when its `expectedStatus` is `passed` and its last attempt passed. A
 `test.fail()` test (expected `failed`) is never credited, whether it failed as expected or passed by surprise: it gets

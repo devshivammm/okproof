@@ -172,10 +172,24 @@ export async function expandResults(specs: string[], cwd: string = process.cwd()
 const RANK: Record<string, number> = { passed: 0, flaky: 1, skipped: 2, other: 3, 'timed-out': 3, failed: 4 };
 const rank = (s: string): number => RANK[s] ?? 3;
 
-const keyOf = (o: TestOutcome): string => [o.file ?? '', o.classname ?? '', o.suite ?? '', o.title, o.allureHistoryId ?? ''].join('\u0000');
+const baseKeyOf = (o: TestOutcome): string => [o.file ?? '', o.classname ?? '', o.suite ?? '', o.title].join('\u0000');
+const keyOf = (o: TestOutcome): string => baseKeyOf(o) + '\u0000' + (o.allureHistoryId ?? '');
 
 /** The weaker of two assertion counts; an unknown count is weaker than any known one. */
 const weaker = (a: number | undefined, b: number | undefined): number | undefined => (a === undefined || b === undefined ? undefined : Math.min(a, b));
+
+/** Combine observations without raising their status, assertion count or attempt history. */
+function mergePair(cur: TestOutcome, other: TestOutcome): TestOutcome {
+  const worse = rank(other.status) > rank(cur.status) ? other : cur;
+  const merged: TestOutcome = { ...worse };
+  const a = weaker(cur.assertions, other.assertions);
+  if (a === undefined) delete merged.assertions;
+  else merged.assertions = a;
+  const retryHistory = cur.status === other.status ? commonRetryHistory(cur.retryHistory, other.retryHistory) : undefined;
+  if (retryHistory) merged.retryHistory = retryHistory;
+  else delete merged.retryHistory;
+  return merged;
+}
 
 /**
  * Merges outcomes from several files. The same test (file + classname + suite +
@@ -184,30 +198,58 @@ const weaker = (a: number | undefined, b: number | undefined): number | undefine
  * by a pass in another. Two identical outcomes inside one file are both kept.
  */
 export function mergeOutcomes(parts: TestOutcome[][]): TestOutcome[] {
+  // A missing native history ID cannot establish another distinct case. Track
+  // the parts containing known identities for each legacy key (-1 means several).
+  const knownParts = new Map<string, number>();
+  parts.forEach((outcomes, part) => {
+    for (const o of outcomes) {
+      if (o.allureHistoryId === undefined) continue;
+      const key = baseKeyOf(o);
+      const prior = knownParts.get(key);
+      knownParts.set(key, prior === undefined || prior === part ? part : -1);
+    }
+  });
+  const ambiguous = new Set<string>();
   const out: TestOutcome[] = [];
   const seen = new Map<string, { part: number; index: number }>();
   parts.forEach((outcomes, part) => {
     for (const o of outcomes) {
+      if (knownParts.size > 0 && o.allureHistoryId === undefined) {
+        const base = baseKeyOf(o);
+        const knownPart = knownParts.get(base);
+        if (knownPart !== undefined && knownPart !== part) ambiguous.add(base);
+      }
       const key = keyOf(o);
       const prior = seen.get(key);
       if (prior && prior.part !== part) {
-        const cur = out[prior.index]!;
-        const worse = rank(o.status) > rank(cur.status) ? o : cur;
-        const merged: TestOutcome = { ...worse };
-        const a = weaker(cur.assertions, o.assertions);
-        if (a === undefined) delete merged.assertions;
-        else merged.assertions = a;
-        const retryHistory = cur.status === o.status ? commonRetryHistory(cur.retryHistory, o.retryHistory) : undefined;
-        if (retryHistory) merged.retryHistory = retryHistory;
-        else delete merged.retryHistory;
-        out[prior.index] = merged;
+        out[prior.index] = mergePair(out[prior.index]!, o);
         continue;
       }
       out.push(o);
       if (!seen.has(key)) seen.set(key, { part, index: out.length - 1 });
     }
   });
-  return out;
+  if (ambiguous.size === 0) return out;
+  // Reconcile cross-file missing-ID overlaps before later policy (e.g.
+  // quarantine) sees them. A missing-ID row could duplicate any known history
+  // sharing its legacy key, so combine it pessimistically with each candidate,
+  // never count it as a separate case. Reduce the unknown observations first
+  // to keep reconciliation linear, including when many histories share a title.
+  const unknown = new Map<string, TestOutcome>();
+  for (const o of out) {
+    if (o.allureHistoryId !== undefined) continue;
+    const key = baseKeyOf(o);
+    if (!ambiguous.has(key)) continue;
+    const prior = unknown.get(key);
+    unknown.set(key, prior ? mergePair(prior, o) : o);
+  }
+  const reconciled: TestOutcome[] = [];
+  for (const o of out) {
+    const overlap = unknown.get(baseKeyOf(o));
+    if (!overlap) reconciled.push(o);
+    else if (o.allureHistoryId !== undefined) reconciled.push({ ...mergePair(o, overlap), allureHistoryId: o.allureHistoryId });
+  }
+  return reconciled;
 }
 
 /** Playwright's JUnit reporter writes [[ATTACHMENT|path]] markers into system-out, which other runners do not. */
