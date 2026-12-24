@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { Browser, findChrome } from '../src/driver/index.js';
-import { buildLedger } from '../src/ledger.js';
+import { buildLedger, VERDICTS } from '../src/ledger.js';
 import { parseProof } from '../src/proof.js';
 import { buildReportHtml } from '../src/report.js';
 
@@ -54,15 +54,17 @@ test('report tables keep fixed heading and verdict words intact with local scrol
   try {
     for (const variant of ['ordinary', 'long'] as const) {
       const failed = buildLedger(proof, [{ title: 'blue [okproof:42.blue]', status: 'passed', assertions: 1 }, { title: `${variant === 'long' ? long : 'green'} [okproof:42.green]`, status: 'failed', assertions: 1 }]);
+      // A saved-view fixture may display all known verdicts without claiming a gate produced them together.
+      const recorded = { ...failed, entries: [...failed.entries, ...VERDICTS.filter(v => !failed.entries.some(e => e.verdict === v)).map((verdict, i) => ({ id: `42.display-${i}`, text: 'Recorded criterion', verdict, tests: [], level: 0 as const, required: 2 as const }))] };
       const path = join(tmp, variant + '.html');
-      await writeFile(path, buildReportHtml([{ label: 'pass/ledger-42.json', ledger: complete }, { label: variant === 'long' ? long + '.json' : 'blocked/ledger-42.json', ledger: failed }]));
+      await writeFile(path, buildReportHtml([{ label: 'pass/ledger-42.json', ledger: complete }, { label: variant === 'long' ? long + '.json' : 'blocked/ledger-42.json', ledger: recorded }]));
       for (const theme of ['light', 'dark'] as const) for (const width of [320, 360, 768, 1440]) {
         const page = await browser.newPage();
         try {
           await page.setViewport(width, 840);
           await browser.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }, page.sessionId);
           await page.goto(pathToFileURL(path).href);
-          const layout = await page.evaluate<{ client: number; scroll: number; broken: string[]; wrapping: boolean; localOverflow: boolean }>(`(() => {
+          const layout = await page.evaluate<{ client: number; scroll: number; broken: string[]; wrapping: boolean; localOverflow: boolean; verdicts: string[] }>(`(() => {
             const splitWords = element => {
               const all = [];
               const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -83,11 +85,13 @@ test('report tables keep fixed heading and verdict words intact with local scrol
               client: document.documentElement.clientWidth,
               scroll: document.documentElement.scrollWidth,
               broken: fixed.flatMap(splitWords),
+              verdicts: [...document.querySelectorAll('[aria-label="Criteria for issue #42"] tbody tr td:nth-child(3)')].map(e => e.textContent),
               wrapping: free.some(e => splitWords(e).some(w => w.includes('${long}'))),
               localOverflow: latest.scrollWidth > latest.clientWidth,
             };
           })()`);
           assert.ok(layout.scroll <= layout.client, `${variant}/${theme}/${width}: whole-page overflow`);
+          assert.deepEqual([...new Set(layout.verdicts)].sort(), [...VERDICTS].sort(), 'all known verdicts appear in the criteria table');
           assert.deepEqual(layout.broken, [], `${variant}/${theme}/${width}: fixed words split across lines`);
           if (width <= 360) {
             assert.ok(layout.localOverflow, 'narrow table remains locally scrollable');
