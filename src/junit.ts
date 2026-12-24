@@ -230,7 +230,8 @@ export function parseJUnit(xml: string): TestOutcome[] {
       finish();
       const suite = suites.map((s) => s.name).filter((s) => s !== '').join(' > ');
       const suiteFile = [...suites].reverse().find((s) => s.file !== '')?.file;
-      const t: Open = { attrs: tag.attrs, ...(suite ? { suite } : {}), ...(suiteFile ? { suiteFile } : {}), skipped: false, failed: false, flaky: false };
+      // CTest writes disabled testcases with status="disabled" but no <skipped/> child.
+      const t: Open = { attrs: tag.attrs, ...(suite ? { suite } : {}), ...(suiteFile ? { suiteFile } : {}), skipped: tag.attrs.status === 'disabled', failed: false, flaky: false };
       if (tag.selfClosing) outcomes.push(outcomeOf(t));
       else open = t;
       continue;
