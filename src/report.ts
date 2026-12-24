@@ -12,7 +12,7 @@ import { safeWriteFile } from './safe-write.js';
 import { ledgerSourceLabels } from './ledger-source-labels.js';
 import { join } from 'node:path';
 import { MAX_RESULTS_BYTES } from './junit.js';
-import { validateLedger, type Ledger, type LedgerEntry } from './ledger.js';
+import { assertionEvidenceLabels, validateLedger, type Ledger, type LedgerEntry } from './ledger.js';
 import { WIDE_CLAIM_NOTE_ABOVE, wideClaims } from './wide-claims.js';
 import { blockingReason, needsLiveCheck } from './decision.js';
 
@@ -149,7 +149,9 @@ function criteriaTable(ledger: Ledger): string {
     .map((e) => {
       const level = e.level === undefined ? '' : `E${e.level}${e.required !== undefined ? ` (needs E${e.required})` : ''}`;
       const tests = (e.tests ?? []).map((t) => `${esc(t.title)} <span class="mute">[${esc(t.status)}]</span>`).join('<br>') || '<span class="mute">no test claims it</span>';
-      return `<tr><th scope="row"><code>${esc(e.id)}</code></th><td>${esc(e.text)}</td><td class="${esc(e.verdict)}">${esc(e.verdict)}</td><td>${esc(level)}</td><td>${tests}</td></tr>`;
+      const origins = assertionEvidenceLabels(e);
+      const origin = origins.length ? `<div class="mute report-assertion-origin">${origins.map(esc).join('<br>')}</div>` : '';
+      return `<tr><th scope="row"><code>${esc(e.id)}</code></th><td>${esc(e.text)}</td><td class="${esc(e.verdict)}">${esc(e.verdict)}</td><td>${esc(level)}</td><td>${tests}${origin}</td></tr>`;
     })
     .join('');
   return reportTable(`Criteria for issue #${ledger.issue}`, ['Criterion', 'Text', 'Verdict', 'Level', 'Tests'], body);
