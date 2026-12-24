@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv } from './helpers/clean-env.js';
+import { EXTRA_FORMATS } from '../src/formats.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: cleanEnv(), timeout: 15_000 });
@@ -113,6 +114,26 @@ test('result-based evidence help discloses strict assertion policy and its limit
       assert.match(result.stdout, /fresh results/i);
       assert.match(result.stdout, /saved ledgers are not re-evaluated/i);
       assert.match(result.stdout, /gate and explain.*--results/i);
+    }
+  }
+});
+
+test('gate and ingest help list accepted result formats and suggest help describes the candidate cap', () => {
+  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS].join('|');
+  const global = run('--help');
+  assert.equal(global.status, 0, global.stderr);
+  for (const command of ['gate', 'ingest', 'suggest']) {
+    for (const r of [global, run('help', command), run(command, '--help')]) {
+      assert.equal(r.status, 0, r.stderr);
+      const line = r.stdout.split('\n').find(l => l.startsWith('  okproof ' + command + ' '));
+      assert.ok(line, command);
+      if (command === 'suggest') {
+        assert.match(line, /\[--max <n>\].*1\.\.20.*default 3/);
+      } else {
+        assert.ok(line.includes('[--format ' + formats + ']'), line);
+        assert.match(line, /--results <file\|glob>/);
+        if (command === 'ingest') assert.match(line, /okproof ingest <file\|glob>/);
+      }
     }
   }
 });
