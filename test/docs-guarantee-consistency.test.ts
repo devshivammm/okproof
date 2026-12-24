@@ -35,8 +35,9 @@ test('design rationale describes the implemented evidence ladder and its policy 
   assert.doesNotMatch(why, /full\s+ladder is planned|Evidence Levels \(planned model\)|does not yet print a level/);
   assert.match(why, /ledger records.*verdict.*level/i);
   const row = (level: string) => why.match(new RegExp('^\\| ' + level + ' .*$','m'))?.[0] ?? '';
+  assert.match(row('E1'), /tagged test passed.*quarantine.*passed cleanly/i);
   assert.match(row('E2'), /runner count.*permitted source lint.*compatibility.*unknown/i);
-  assert.match(row('E3'), /E2.*verifier.*differential.*revert/i);
+  assert.match(row('E3'), /E2.*verifier.*differential.*revert.*red-first/i);
   assert.match(row('E4'), /E3.*CI.*results.*base.*red-first.*required/i);
   assert.match(why, /\(docs\/evidence-levels\.md\)/);
 });

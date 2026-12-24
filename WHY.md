@@ -33,9 +33,9 @@ and it works on top of all of them.
 | Level | Automated evidence |
 |---|---|
 | E0 | Claimed, without a passing test; a failed claim or verifier refutation returns here. |
-| E1 | A tagged test passed. |
+| E1 | At least one tagged test passed; all claiming tests not set aside by quarantine passed cleanly. |
 | E2 | All claiming tests not set aside by quarantine pass cleanly; at least one qualifies under the assertion policy and is not flagged as unrelated by lint: a positive runner count or enabled and permitted source lint. Compatibility can accept unknown counts. |
-| E3 | E2 plus qualifying verifier, differential or revert evidence. |
+| E3 | E2 plus qualifying verifier, differential, revert or red-first evidence. |
 | E4 | E3 from the CI job's own results, with the proof folder confirmed identical to the base branch's and qualifying red-first evidence when required. |
 
 E2 is required by default. These are evidence grades, not proof of correctness.
