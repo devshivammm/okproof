@@ -31,11 +31,15 @@ test('saved report shows recorded per-criterion assertion origin without disrupt
         await page.setViewport(width,840);
         await browser.cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme}]},page.sessionId);
         await page.goto(pathToFileURL(file).href);
-        const layout = await page.evaluate<{ width:number; scroll:number; rows:Array<{id:string;verdict:string;level:string;labels:string;visible:boolean}> }>(`(() => {
+        const layout = await page.evaluate<{ width:number; scroll:number; rows:Array<{id:string;verdict:string;level:string;labels:string;visible:boolean;gap:number}> }>(`(() => {
           const rows = [...document.querySelectorAll('[aria-label="Criteria for issue #77"] tbody tr')];
           return { width:document.documentElement.clientWidth, scroll:document.documentElement.scrollWidth, rows:rows.map(r=>{
             const label=r.querySelector('.report-assertion-origin');
-            return {id:r.cells[0].textContent,verdict:r.cells[2].textContent,level:r.cells[3].textContent,labels:label?.innerText??'',visible:!!label&&label.getBoundingClientRect().height>0};
+            const previous=label?.previousElementSibling;
+            const range=document.createRange();
+            if(label)range.selectNodeContents(label);
+            const gap=label&&previous?range.getBoundingClientRect().top-previous.getBoundingClientRect().bottom:0;
+            return {id:r.cells[0].textContent,verdict:r.cells[2].textContent,level:r.cells[3].textContent,labels:label?.innerText??'',visible:!!label&&label.getBoundingClientRect().height>0,gap};
           })};
         })()`);
         assert.ok(layout.scroll <= layout.width, 'whole-page horizontal overflow');
@@ -45,6 +49,7 @@ test('saved report shows recorded per-criterion assertion origin without disrupt
           ['77.trim','met','E2 (needs E2)','1 test(s): source lint (runner count unknown)',true],
           ['77.manual','met','E2 (needs E2)','manual record (signed; pass)',true],
         ]);
+        assert.ok(layout.rows.every(r=>r.gap>=4), 'assertion origin visibly separated from preceding test status');
         await page.press('Tab');
         await page.press('Tab');
         assert.equal(await page.evaluate('document.activeElement.getAttribute("href")'),'#criteria-1');
