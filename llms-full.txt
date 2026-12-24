@@ -3678,7 +3678,8 @@ tagged `[okproof:<id>]`. CI runs the tests. You then read, and run nothing:
 
 The Markdown output of `okproof review` shows unverified recorded source and sync proof digests from local sync markers,
 whether the local proof content matches its recorded digest, and unknown values when the record is absent or unavailable.
-This does not authenticate the marker or the source, and does not check the live source; use `sync --check` separately.
+The second proof read checks consistency with the evaluated snapshot only. Even a matching recorded digest does not
+authenticate the marker or source; the source record remains unverified. Use `sync --check` to check the live source separately.
 Verdicts and JSON output are unchanged.
 
 ## Criteria from a table of cases

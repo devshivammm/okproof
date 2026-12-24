@@ -43,7 +43,7 @@ test('review Markdown exposes the stored sync record and local match without cla
     assert.equal(md.status, 0, md.stdout + md.stderr);
     assert.equal(json.status, 0, json.stdout + json.stderr);
     assert.match(md.stdout, /Unverified local sync-marker records/);
-    assert.match(md.stdout, /Local proof status is only a comparison of local content with the recorded digest; it does not authenticate the marker or the source\./);
+    assert.match(md.stdout, /Local proof status compares content with the recorded sync digest; neither authenticates the marker or source\./);
     assert.doesNotMatch(json.stdout, /unverified local sync-marker records|recorded source digest|recorded sync proof digest|live source not checked/i);
     assert.ok(!json.stdout.includes(marker.issueSha256!));
     return { md: md.stdout, json: json.stdout };
@@ -54,6 +54,8 @@ test('review Markdown exposes the stored sync record and local match without cla
   assert.ok(matched.md.includes(marker.issueSha256!));
   assert.ok(matched.md.includes(marker.proofSha256!));
   assert.match(matched.md, /local proof: matches recorded sync proof digest/);
+  assert.match(matched.md, /local proof: matches recorded sync proof digest; source record: unverified; live source not checked\./);
+  assert.match(matched.md, /The second proof read only checks consistency with the currently evaluated snapshot\./);
   assert.match(matched.md, /live source not checked/);
   assert.ok(!matched.md.includes(cwd));
   await writeFile(source, body.replace('blue', 'red'));

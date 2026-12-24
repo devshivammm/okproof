@@ -172,7 +172,7 @@ function sourceLocation(title: string, claims: SourceClaim[], file: string | und
 }
 
 // Inspect the unauthenticated local marker only. The raw hash comparison
-// checks consistency with the proof text reviewed, not marker or source authenticity.
+// checks consistency with the currently evaluated proof snapshot, not authenticity.
 async function reviewSourceNote(dir: string, ledger: Ledger, folder?: number): Promise<string> {
   const label = `#${ledger.issue}${folder === undefined ? '' : ` (proof folder ${folder})`}`;
   let text: string | undefined;
@@ -186,7 +186,7 @@ async function reviewSourceNote(dir: string, ledger: Ledger, folder?: number): P
   const local = text === undefined || marker?.proofSha256 === undefined ? 'unknown'
     : proofDigest(text) === marker.proofSha256 ? 'matches recorded sync proof digest' : 'differs from recorded sync proof digest';
   const record = text === undefined ? ' (record unavailable)' : marker === undefined ? ' (unrecorded)' : '';
-  return `- ${label}${record}: recorded source digest: ${source}; recorded sync proof digest: ${syncProof}; local proof: ${local}; live source not checked.`;
+  return `- ${label}${record}: recorded source digest: ${source}; recorded sync proof digest: ${syncProof}; local proof: ${local}; source record: unverified; live source not checked.`;
 }
 
 export async function buildReview(opts: ReviewOptions): Promise<Review> {
@@ -300,7 +300,7 @@ export function renderReviewMarkdown(r: Review): string {
 function renderReviewWithNotes(r: Review, sourceNotes: string[]): string {
   const lines: string[] = ['### okproof · reviewer table', ''];
   for (const w of r.warnings) lines.push(`> ${cell(w.replace(/^okproof: /, ''))}`, '');
-  if (sourceNotes.length > 0) lines.push('**Unverified local sync-marker records:**', 'Local proof status is only a comparison of local content with the recorded digest; it does not authenticate the marker or the source.', ...sourceNotes, '');
+  if (sourceNotes.length > 0) lines.push('**Unverified local sync-marker records:**', 'The second proof read only checks consistency with the currently evaluated snapshot. Local proof status compares content with the recorded sync digest; neither authenticates the marker or source.', ...sourceNotes, '');
   if (r.rows.length === 0 && r.removed.length === 0) return lines.concat('No criteria to review.').join('\n');
   if (!r.base) lines.push('_No base given: the criteria-change and "test changed" columns are blank. Pass `--base <ref>`._', '');
   lines.push('| Criterion | Change | Result | Level | Claiming tests | Flags |', '| --- | --- | --- | --- | --- | --- |');
