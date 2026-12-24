@@ -8,7 +8,7 @@ export const EXTRA_FORMATS = ['trx', 'tap', 'cucumber', 'jest', 'allure', 'playw
 export type ExtraFormat = (typeof EXTRA_FORMATS)[number];
 
 export interface CtrfLike {
-  results: { tests: Array<{ name: string; status: string; duration?: number; filePath?: string; suite?: string; flaky?: boolean }>; summary?: { tests: number }; extra?: Record<string, unknown> };
+  results: { tests: Array<{ name: string; status: string; duration?: number; filePath?: string; suite?: string; flaky?: boolean; allureHistoryId?: string }>; summary?: { tests: number }; extra?: Record<string, unknown> };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -263,6 +263,7 @@ export function allureToCtrf(text: string): CtrfLike {
     tests.push({
       name: [name, ...tags].join(' '),
       status,
+      ...(typeof r.historyId === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(r.historyId) ? { allureHistoryId: r.historyId } : {}),
       ...(duration !== undefined ? { duration } : {}),
       ...(suite ? { suite } : {}),
       ...(flaky ? { flaky: true } : {}),

@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites>
+  <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="2" time="0.035">
+    <testcase classname="tests.test_markupsafe" name="test_string_interpolation[markupsafe._native-%i-3.14-3]" file="tests/test_markupsafe.py" line="19" time="0.002">
+      <properties>
+        <property name="okproof" value="906.interpolate" />
+      </properties>
+    </testcase>
+    <testcase classname="tests.test_markupsafe" name="test_string_interpolation[markupsafe._native-%.2f-3.14-3.14]" file="tests/test_markupsafe.py" line="19" time="0.001">
+      <properties>
+        <property name="okproof" value="906.interpolate" />
+      </properties>
+    </testcase>
+  </testsuite>
+</testsuites>

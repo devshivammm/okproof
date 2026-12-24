@@ -21,6 +21,11 @@ with any failed step or failed hook (the `before`/`after` lists Cucumber-JVM and
 test with `statusDetails.flaky: true` is flaky. A label `tag` with the value `okproof:7.1` becomes `[okproof:7.1]` on
 the title. The suite is the `parentSuite`, `suite` and `subSuite` labels (else `testClass`). A test that Allure retried
 appears in several files and is merged to its worst result, so a retried failure stays a failure.
+When an Allure test result provides a valid `historyId`, it is retained as `allureHistoryId` in
+the ledger and participates in merge identity. Distinct parameterized cases sharing a display
+title remain distinct, while matching history IDs with the same title and suite merge to the
+worst outcome. When a history ID is unavailable, the existing title/suite identity is used.
+The displayed title and mapping file matches are unchanged.
 
 In Playwright JSON a result counts as passed only when its `expectedStatus` is `passed` and its last attempt passed. A
 `test.fail()` test (expected `failed`) is never credited, whether it failed as expected or passed by surprise: it gets

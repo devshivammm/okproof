@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { allureToCtrf, sniffExtraFormat } from '../src/formats.js';
-import { expandResults, loadResults, parseResults } from '../src/results-merge.js';
+import { expandResults, loadResults, mergeOutcomes, parseResults } from '../src/results-merge.js';
 import { inspectResults } from '../src/results-meta.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
@@ -107,4 +107,38 @@ test('allure: ingest writes a ledger from an allure-results folder', async () =>
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('allure: native shared display title preserves parameter histories while merging a retry', async () => {
+  // Derived from a real allure-pytest + pytest-rerunfailures MarkupSafe run.
+  // Nonessential fields and the local module path are omitted.
+  const fixture = fileURLToPath(new URL('../../test/fixtures/runners/allure-parameterized', import.meta.url));
+  const r = await loadResults([fixture]);
+  assert.equal(r.files.length, 5);
+  assert.equal(r.outcomes.length, 4);
+  assert.equal(r.outcomes.filter((o) => o.status === 'passed').length, 3);
+  assert.equal(r.outcomes.filter((o) => o.status === 'failed').length, 1);
+  assert.equal(new Set(r.outcomes.map((o) => o.allureHistoryId)).size, 4);
+  assert.ok(r.outcomes.every((o) => o.allureHistoryId));
+  assert.ok(r.outcomes.every((o) => o.title === 'String interpolation [okproof:906.interpolate]'));
+});
+
+test('allure: same native history merges conservatively; absent history keeps legacy title merge', () => {
+  const row = (historyId: unknown, status: string) =>
+    parseResults(result({ historyId, status }), 'x-result.json');
+  const same = mergeOutcomes([row('history-1', 'failed'), row('history-1', 'passed')]);
+  assert.deepEqual(same.map((o) => [o.allureHistoryId, o.status]), [['history-1', 'failed']]);
+  const legacy = mergeOutcomes([row(undefined, 'failed'), row(undefined, 'passed')]);
+  assert.deepEqual(legacy.map((o) => [o.allureHistoryId, o.status]), [[undefined, 'failed']]);
+  const mixed = mergeOutcomes([row(undefined, 'failed'), row('history-1', 'passed')]);
+  assert.equal(mixed.length, 2);
+  assert.equal(mixed[0]!.status, 'failed');
+});
+
+test('JUnit: actual split parameterized cases retain distinct report names', async () => {
+  const fixture = fileURLToPath(new URL('../../test/fixtures/runners/junit-parameterized', import.meta.url));
+  const r = await loadResults([join(fixture, '*.xml')], { literal: false });
+  assert.equal(r.outcomes.length, 4);
+  assert.equal(new Set(r.outcomes.map((o) => o.title)).size, 4);
+  assert.ok(r.outcomes.every((o) => o.status === 'passed' && o.allureHistoryId === undefined));
 });

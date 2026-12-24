@@ -41,6 +41,8 @@ export interface TestOutcome {
   assertions?: number;
   /** Complete observed producer attempt sequence; absent means history is unknown. Never grades proof. */
   retryHistory?: RetryAttempt[];
+  /** Allure native historyId, when present; distinguishes parameterized cases with the same display title. */
+  allureHistoryId?: string;
   /** Set to `lint` when the runner gave no count and `assertions` was filled in because lint found a real assertion in the source (static evidence, recorded in the ledger as `lint-upgraded`). */
   assertionsFrom?: 'lint';
   /** Set by lint: criterion ids this test claims but shares no key word with. Such a test cannot lift those criteria to E2. */
@@ -421,6 +423,7 @@ function check(value: unknown, problems: string[]): void {
         // Runner statuses are open-ended (passed, failed, flaky, skipped, timed-out, interrupted, ...): require a non-empty string.
         if (str(t.status, `${where}.tests[${j}].status`) && t.status === '') problems.push(`${where}.tests[${j}].status must not be empty`);
         optStr(t.evidence, `${where}.tests[${j}].evidence`);
+        optStr(t.allureHistoryId, `${where}.tests[${j}].allureHistoryId`);
         if (t.assertions !== undefined && !(typeof t.assertions === 'number' && Number.isInteger(t.assertions) && t.assertions >= 0)) problems.push(`${where}.tests[${j}].assertions must be a whole number`);
         if (t.retryHistory !== undefined && !retryHistoryForStatus(t.retryHistory, t.status)) problems.push(`${where}.tests[${j}].retryHistory must be a bounded contiguous sequence of observed retry ordinals and statuses`);
       });

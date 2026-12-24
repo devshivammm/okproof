@@ -24,7 +24,12 @@ export const sha256Hex = (text: string): string => createHash('sha256').update(t
 export function parseResults(text: string, file: string, format?: string): TestOutcome[] {
   if (format !== undefined && format !== 'junit' && format !== 'ctrf' && !(EXTRA_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json.`);
   const extra = convertExtraFormat(text, file, format);
-  if (extra) return parseCTRF(extra);
+  if (extra) return parseCTRF(extra).map((outcome, i) => {
+    // Only a native adapter supplies this producer-specific identity. Keep the
+    // public title/mapping unchanged and do not interpret it as assertion proof.
+    const id = extra.results.tests[i]?.allureHistoryId;
+    return id !== undefined ? { ...outcome, allureHistoryId: id } : outcome;
+  });
   const kind = format ?? (file.toLowerCase().endsWith('.json') || text.trimStart().startsWith('{') ? 'ctrf' : 'junit');
   return kind === 'ctrf' ? parseCTRF(text) : parseJUnit(text);
 }
@@ -167,14 +172,14 @@ export async function expandResults(specs: string[], cwd: string = process.cwd()
 const RANK: Record<string, number> = { passed: 0, flaky: 1, skipped: 2, other: 3, 'timed-out': 3, failed: 4 };
 const rank = (s: string): number => RANK[s] ?? 3;
 
-const keyOf = (o: TestOutcome): string => [o.file ?? '', o.classname ?? '', o.suite ?? '', o.title].join('\u0000');
+const keyOf = (o: TestOutcome): string => [o.file ?? '', o.classname ?? '', o.suite ?? '', o.title, o.allureHistoryId ?? ''].join('\u0000');
 
 /** The weaker of two assertion counts; an unknown count is weaker than any known one. */
 const weaker = (a: number | undefined, b: number | undefined): number | undefined => (a === undefined || b === undefined ? undefined : Math.min(a, b));
 
 /**
  * Merges outcomes from several files. The same test (file + classname + suite +
- * name) reported by two different files is one outcome: the worst status wins
+ * name, plus Allure historyId if supplied) reported by two different files is one outcome: the worst status wins
  * and the weakest assertion count wins, so a failure in one shard is never hidden
  * by a pass in another. Two identical outcomes inside one file are both kept.
  */

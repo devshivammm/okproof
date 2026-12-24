@@ -1,0 +1,40 @@
+{
+  "uuid": "5cbf4adf-a2d4-42c8-8f70-b0ed19650fb8",
+  "historyId": "714e3b154d21644571c68d7c4df620d2",
+  "testCaseId": "36fe52fbbfe3f22dfca6e4fa09575967",
+  "name": "String interpolation",
+  "fullName": "tests.test_markupsafe#test_string_interpolation",
+  "status": "passed",
+  "parameters": [
+    {
+      "name": "_mod",
+      "value": "markupsafe._native"
+    },
+    {
+      "name": "template",
+      "value": "'%.2f'"
+    },
+    {
+      "name": "data",
+      "value": "3.14"
+    },
+    {
+      "name": "expect",
+      "value": "'3.14'"
+    }
+  ],
+  "labels": [
+    {
+      "name": "tag",
+      "value": "okproof:906.interpolate"
+    },
+    {
+      "name": "parentSuite",
+      "value": "tests"
+    },
+    {
+      "name": "suite",
+      "value": "test_markupsafe"
+    }
+  ]
+}
