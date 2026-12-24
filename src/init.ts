@@ -688,7 +688,7 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     lines.push("     These flags match the Action's default assertion and relevance settings (with source lint); an unknown count needs qualifying source-lint evidence. Local status is not CI approval.");
     lines.push('     Use npx okproof ingest junit.xml --strict-assertions --strict-relevance --lint only when a local ledger is needed (e.g. a report or the Stop hook).');
   }
-  if (!opts.workflow) lines.push('  5. Add CI with: npx okproof init --workflow --runner <runner>');
+  if (!opts.workflow) lines.push(`  5. Add CI with: npx okproof init --issue=${id} --workflow --runner=${runner}`);
   else if (opts.split) lines.push('  5. Commit the two files in .github/workflows/ (okproof-tests.yml, okproof-gate.yml) to the default branch and make the "okproof" check required. See docs/fork-pull-requests.md.');
   else lines.push('  5. Commit .github/workflows/okproof.yml and make the "prove" job a required check.');
   if (opts.hooks && hookPlan) {

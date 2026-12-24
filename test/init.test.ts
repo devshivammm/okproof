@@ -1,7 +1,7 @@
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -211,4 +211,39 @@ test('runner-specific guidance leaves existing JUnit and Playwright paths intact
   }
   const pw = await runInit({ cwd: await tmp(), runner: 'playwright', workflow: true });
   assert.match(pw.lines.join('\n'), /gate --results okproof-results\.json --strict-assertions/);
+});
+
+test('printed CI setup reuses the chosen issue and runner without adding a placeholder', async t => {
+  const workflows: string[] = [];
+  for (const printed of [true, false]) {
+    const cwd = await tmp();
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const env = cleanEnv({ NODE_TEST_CONTEXT: undefined, OKPROOF_NO_COMMENT: '1' });
+    const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd, env, encoding: 'utf8' });
+    const initial = run('init', '--issue', '77', '--title', 'Token length', '--runner', 'junit');
+    assert.equal(initial.status, 0, initial.stderr);
+    const proof = '## #77 Token length\n- [ ] {#length} Token has three letters.\n';
+    await writeFile(join(cwd, '.okproof/77.md'), proof);
+    await writeFile(join(cwd, 'token.test.mjs'), "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\nconst token='abc';\ntest('token length [okproof:77.length]',()=>assert.equal(token.length,3));\n");
+    const native = spawnSync(process.execPath, ['--test', '--test-reporter=junit', '--test-reporter-destination=results.xml', 'token.test.mjs'], { cwd, env, encoding: 'utf8' });
+    assert.equal(native.status, 0, native.stdout + native.stderr);
+    const gate = () => run('gate', '--results', 'results.xml', '--strict-assertions', '--lint', '--json');
+    assert.equal(gate().status, 0);
+    const command = /^  5\. Add CI with: npx okproof (.+)$/m.exec(initial.stdout)?.[1];
+    assert.ok(command, initial.stdout);
+    // Older guidance required filling in the runner; exercise that ordinary flow too.
+    // Execute only its literal CLI arguments, not a shell.
+    const followup = printed
+      ? run(...command.replace('<runner>', 'junit').split(' '))
+      : run('init', '--issue', '77', '--workflow', '--runner', 'junit');
+    assert.equal(followup.status, 0, followup.stdout + followup.stderr);
+    const final = gate();
+    assert.equal(final.status, 0, final.stdout + final.stderr);
+    assert.equal(JSON.parse(final.stdout).ok, true);
+    assert.deepEqual(await readdir(join(cwd, '.okproof')), ['77.md']);
+    assert.equal(await read(cwd, '.okproof/77.md'), proof);
+    assert.equal(command, 'init --issue=77 --workflow --runner=junit');
+    workflows.push(await read(cwd, '.github/workflows/okproof.yml'));
+  }
+  assert.equal(workflows[0], workflows[1]);
 });
