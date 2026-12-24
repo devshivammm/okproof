@@ -52,9 +52,11 @@ npm test       # builds, then runs the test suite
 npm run smoke  # checks the published package layout
 ```
 
-Useful while working:
+Useful while working (run a focused compiled test while iterating, then run the full `npm test` before review):
 
 ```bash
+npm run build
+node --test dist/test/cli-help.test.js       # an example focused test
 node dist/src/cli.js check                  # the CLI from your build
 node dist/src/cli.js lint --tests test/     # okproof lints its own tests
 npm run demo                                # the end-to-end demo (needs Chrome, Node 22)
@@ -74,8 +76,10 @@ Windows is supported and tested in CI. The repo uses LF line endings
 - **Linear-time parsing.** Never build a `RegExp` from user input, and avoid
   nested quantifiers and lazy wildcards next to optional runs. CodeQL flags
   these, and so will the reviewer.
-- **Keep the principle intact:** untested, flaky, skipped or assertion-less
-  results never count as proven. That rule is the product.
+- **Keep the principle intact:** untested, flaky, skipped or known-zero results
+  do not supply proof. Unknown assertion counts can qualify under the CLI’s
+  compatibility default; strict assertions require a positive count or eligible
+  source lint. Static lint is not a runtime count. See [assertion evidence](docs/assertion-proof.md).
 - **Don't name other products** in code, docs, tests or release notes. Describe
   okproof by what it does.
 
@@ -150,7 +154,8 @@ workflow job names and required status-check contexts in sync.
 | `review` | Dependency review | No vulnerable dependency (moderate or worse) and no denied licence ([docs/sbom-and-licences.md](docs/sbom-and-licences.md)) |
 | `action` | Action self-test | The GitHub Action proves its own fixture |
 
-The `cla` workflow is advisory because commenting does not re-trigger it. The
+The `cla` workflow is advisory because commenting does not re-trigger it.
+After commenting, ask a maintainer to rerun the CLA check. The
 [CLA agreement](#contributor-license-agreement) still applies. Other repository
 workflows run on their own triggers.
 

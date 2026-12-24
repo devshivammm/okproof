@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="3" failures="2" errors="0" time="0.004068">
+	<testsuite tests="3" failures="2" time="0.004000" name="example.invalid/neutralpalette" timestamp="2026-12-24T16:47:02+05:30">
+		<properties>
+			<property name="go.version" value="go1.24.6 linux/amd64"></property>
+		</properties>
+		<testcase classname="example.invalid/neutralpalette" name="TestPalette/join_tokens[okproof:1.2]" time="0.000000">
+			<failure message="Failed" type="">=== RUN   TestPalette/join_tokens[okproof:1.2]&#xA;    tokens_test.go:16: join mismatch: blue,green&#xA;--- FAIL: TestPalette/join_tokens[okproof:1.2] (0.00s)&#xA;</failure>
+		</testcase>
+		<testcase classname="example.invalid/neutralpalette" name="TestPalette" time="0.000000">
+			<failure message="Failed" type="">=== RUN   TestPalette&#xA;--- FAIL: TestPalette (0.00s)&#xA;</failure>
+		</testcase>
+		<testcase classname="example.invalid/neutralpalette" name="TestPalette/equal_tokens[okproof:1.1]" time="0.000000"></testcase>
+	</testsuite>
+</testsuites>
