@@ -30,6 +30,7 @@ test('proof-page digests fit the printable area without changing screen navigati
   const browser = await Browser.launch();
   try {
     // Printable widths of portrait A4 and Letter at 96 CSS pixels/inch with 0.4-inch margins.
+    let lightPalette: string[] | undefined;
     for (const theme of ['light', 'dark'] as const) {
       const page = await browser.newPage();
       try {
@@ -50,6 +51,13 @@ test('proof-page digests fit the printable area without changing screen navigati
             outside: getComputedStyle(history.querySelector('code')).overflowWrap, clip, scroll: region.scrollWidth, width: region.clientWidth,
             verdicts: [...history.querySelectorAll('tbody tr')].map(row => [...row.cells].slice(2).map(cell => cell.textContent))};
         })()`);
+        const palette = () => page.evaluate<string[]>(`(() => {
+          const style = getComputedStyle(document.documentElement);
+          return ['--bg','--fg','--mute','--line','--ok','--bad','--warn','--link'].map(name => style.getPropertyValue(name).trim());
+        })()`);
+        const screenPalette = await palette();
+        if (theme === 'light') lightPalette = screenPalette;
+        else assert.notDeepEqual(screenPalette, lightPalette, 'dark screen palette is preserved');
         const screen = await layout();
         assert.deepEqual(screen.digests, runs.map(r => r.sha256));
         assert.deepEqual(screen.wrap, ['normal', 'normal', 'normal']);
@@ -66,6 +74,7 @@ test('proof-page digests fit the printable area without changing screen navigati
         for (const width of [717, 739]) {
           await page.setViewport(width, 840);
           await browser.cdp.send('Emulation.setEmulatedMedia', { media: 'print', features: [{ name: 'prefers-color-scheme', value: theme }] }, page.sessionId);
+          assert.deepEqual(await palette(), lightPalette, 'print uses the readable light palette regardless of screen theme');
           const printed = await layout();
           assert.deepEqual(printed.digests, screen.digests);
           assert.deepEqual(printed.verdicts, screen.verdicts);

@@ -45,7 +45,7 @@ export function buildProofPage(runs: PageRun[], opts: { title?: string } = {}): 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-<style>@media print{[aria-label="Ledger digests"] td code{overflow-wrap:anywhere}}</style>
+<style>@media print{html:root{color-scheme:light;--bg:#fff;--fg:#1c1f23;--mute:#5b636d;--line:#d6dae0;--ok:#116329;--bad:#b3261e;--warn:#8a5a00;--link:#134da5}[aria-label="Ledger digests"] td code{overflow-wrap:anywhere}}</style>
 <title>${esc(title)}</title><style>${CSS}</style></head><body>
 <main>
 <h1>${esc(title)}</h1>
