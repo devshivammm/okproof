@@ -226,7 +226,7 @@ console.log(JSON.stringify(out));
 test('bounded reader routing agrees on nested CTRF metadata and buffered-only reports with early and late shape fields', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'okproof-format-route-'));
   try {
-    const results = { summary: { tests: 1 }, tests: [{ name: 'order [okproof:7.1]', status: 'passed', extra: { assertions: 1 } }], extra: { uuid: 'neutral-id', historyId: 'run-identifier', context: { testResults: [] } } };
+    const results = { summary: { tests: 1 }, tests: [{ name: 'token [okproof:7.1]', status: 'passed', extra: { assertions: 1 } }], extra: { uuid: 'neutral-id', historyId: 'run-identifier', context: { testResults: [] } } };
     const padding = 'n'.repeat(20_000);
     const cases = [
       { name: 'ctrf-early', doc: { results }, kind: 'ctrf' },
@@ -235,7 +235,7 @@ test('bounded reader routing agrees on nested CTRF metadata and buffered-only re
       { name: 'playwright-late', doc: { config: { metadata: padding }, suites: [], stats: {} }, kind: 'playwright-json' },
       { name: 'jest-late', doc: { metadata: padding, numTotalTests: 0, testResults: [] }, kind: 'jest' },
       { name: 'jest-implicit', doc: { metadata: padding, testResults: [{ assertionResults: [] }] }, kind: 'jest' },
-      { name: 'allure-late', doc: { metadata: padding, uuid: 'neutral-id', name: 'order', status: 'passed' }, kind: 'allure' },
+      { name: 'allure-late', doc: { metadata: padding, uuid: 'neutral-id', name: 'token', status: 'passed' }, kind: 'allure' },
     ] as const;
     for (const c of cases) {
       const file = join(dir, c.name + '.json');
