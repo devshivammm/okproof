@@ -1,0 +1,6 @@
+
+<testsuites errors='0' failures='0' time='0.00' skip='0' tests='1'>
+	<testsuite errors='0' failures='0' time='0.00' timestamp='1970-01-01T00:00:00' name='Run 1 of 1' skip='0' tests='1'>
+		<testcase name='token behavior splits comma separated tokens in order' time='0.00' classname='spec/tokens_spec.lua:4'/>
+	</testsuite>
+</testsuites>
