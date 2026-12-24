@@ -103,17 +103,23 @@ export function driftCause(recorded: Provenance | undefined, now: { issueSha256:
   return issue && local ? 'both' : issue ? 'issue' : local ? 'local' : 'neither';
 }
 
-export function describeDrift(cause: DriftCause, issue: number): string {
+export function describeDrift(cause: DriftCause, wrote: boolean): string {
   switch (cause) {
     case 'issue':
-      return `the issue changed since the proof file was synced. Review what changed, then run: okproof sync --issue ${issue}`;
+      return 'the issue changed since the proof file was synced';
     case 'local':
-      return `the proof file was edited locally since it was synced (the issue is unchanged). Put the change in the issue, or run okproof sync --issue ${issue} to discard it`;
+      return 'the proof file was edited locally since it was synced (the issue is unchanged)' +
+        (wrote ? '' : '. Keep desired edits in the source, or accept discarding them');
     case 'both':
-      return `the issue changed and the proof file was also edited locally since the last sync. Reconcile both, then run: okproof sync --issue ${issue}`;
+      return 'the issue changed and the proof file was also edited locally since the last sync' +
+        (wrote ? '' : '. Reconcile both before syncing');
     case 'neither':
-      return `the proof file differs from the issue although neither changed since the recorded sync (the okproof:issue line was edited by hand?). Run: okproof sync --issue ${issue}`;
+      return wrote
+        ? 'the proof file differed from the issue although neither changed since the recorded sync (the okproof:issue line was edited by hand?)'
+        : 'the proof file differs from the issue although neither changed since the recorded sync (the okproof:issue line was edited by hand?)';
     default:
-      return `this proof file has no okproof:issue record, so it cannot be said whether the issue or the file changed. Run okproof sync --issue ${issue} once to record it`;
+      return wrote
+        ? 'this proof file had no okproof:issue record, so it cannot be said whether the issue or the file changed'
+        : 'this proof file has no okproof:issue record, so it cannot be said whether the issue or the file changed';
   }
 }
