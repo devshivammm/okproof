@@ -40,8 +40,9 @@ a run with a lot of `system-out` no longer has to be split:
 - CTRF JSON is scanned for `results.tests` and each test entry is read on its own (one entry may be up to 16 MB).
   `results.summary`, `results.extra`, `results.environment` and the top-level `extra` are kept for the completeness
   check. The brackets of the whole file are checked; the contents of the parts that are not read are not.
-- TRX, TAP, Cucumber JSON and Jest JSON are converted from a whole document, so above 50 MB they are still refused
-  with the "larger than the 50 MB limit" message. Split them or drop noisy output.
+- TRX, TAP, Cucumber, Jest, Allure and Playwright JSON are converted from a whole document, so above 50 MB they
+  are still refused with the "larger than the 50 MB limit" message. Split them, drop noisy output or use a native
+  JUnit or CTRF reporter. Auto-detection uses report shape, not field names found in nested metadata.
 
 Across one run, all result files together can contain up to 2 GiB, including streamed files.
 Files read whole also count toward a separate 200 MiB buffered total. Both totals use the

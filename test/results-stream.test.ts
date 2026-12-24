@@ -11,6 +11,7 @@ import { parseJUnit, MAX_RESULTS_BYTES } from '../src/junit.js';
 import { parseCTRF } from '../src/ctrf.js';
 import { inspectCtrf, inspectJUnit } from '../src/results-meta.js';
 import { readResultsFile } from '../src/results-file.js';
+import { loadResults } from '../src/results-merge.js';
 import { CtrfScanner, JUnitReducer, streamKind, streamResultsFile, streamResultsIfLarge } from '../src/results-stream.js';
 
 const JUNIT_DOCS: string[] = [
@@ -115,6 +116,8 @@ test('streamKind picks the streamable formats only', () => {
   assert.equal(streamKind('r.tap', 'ok 1'), undefined);
   assert.equal(streamKind('r.json', '[{"keyword":"Feature"}]'), undefined);
   assert.equal(streamKind('r.json', '{"numTotalTests":3,"testResults":[]}'), undefined);
+  assert.equal(streamKind('r.json', '{"config":{},"suites":[]}'), undefined);
+  assert.equal(streamKind('r.json', '{"results":{"extra":{"uuid":"neutral","testResults":[]},"tests":[]}}'), 'ctrf');
   assert.equal(streamKind('r.txt', 'x', 'junit'), 'junit');
   assert.equal(streamKind('r.xml', '<x/>', 'jest'), undefined);
 });
@@ -163,7 +166,7 @@ test('files over 50 MB: JUnit and CTRF are read as a stream under a 40 MB heap; 
     const xml = join(dir, 'big.xml');
     writeBig(xml, '<?xml version="1.0"?><testsuites tests="260"><testsuite name="huge" tests="260">', (i) => `<testcase name="case ${i}${i < 3 ? ` [okproof:9.${['a', 'b', 'c'][i]}]` : ''}" classname="K" time="0.1">${i === 1 ? '<failure message="boom"/>' : ''}${i === 2 ? '<skipped/>' : ''}<system-out><![CDATA[${noise} <testcase name="fake"/>]]></system-out></testcase>\n`, COUNT, '</testsuite></testsuites>');
     const json = join(dir, 'big.json');
-    writeBig(json, '{"reportFormat":"CTRF","specVersion":"0.0.0","results":{"tool":{"name":"t"},"summary":{"tests":260},"tests":[', (i) => `{"name":"case ${i}${i < 3 ? ` [okproof:9.${['a', 'b', 'c'][i]}]` : ''}","status":"${i === 1 ? 'failed' : i === 2 ? 'skipped' : 'passed'}","duration":10,"stdout":["${noise}","{\\"x\\":[1]}"]}`, COUNT, '],"environment":{"commit":"abc1234"}}}');
+    writeBig(json, '{"reportFormat":"CTRF","specVersion":"0.0.0","results":{"tool":{"name":"t"},"summary":{"tests":260},"extra":{"uuid":"neutral-run-id","historyId":"neutral-history"},"tests":[', (i) => `{"name":"case ${i}${i < 3 ? ` [okproof:9.${['a', 'b', 'c'][i]}]` : ''}","status":"${i === 1 ? 'failed' : i === 2 ? 'skipped' : 'passed'}","duration":10,"stdout":["${noise}","{\\"x\\":[1]}"]}`, COUNT, '],"environment":{"commit":"abc1234"}}}');
     const trx = join(dir, 'big.trx');
     writeBig(trx, '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>', () => `<UnitTestResult testName="x" outcome="Passed"><Output><StdOut>${noise}</StdOut></Output></UnitTestResult>\n`, COUNT, '</Results></TestRun>');
     for (const f of [xml, json, trx]) assert.ok((await stat(f)).size > MAX_RESULTS_BYTES, f);
@@ -215,6 +218,51 @@ console.log(JSON.stringify(out));
     assert.equal(got[json].commit, 'abc1234');
     assert.match(got[trx].error, /larger than the 50 MB limit/);
     assert.ok(got.heapMax < 40 * 1024 * 1024);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('bounded reader routing agrees on nested CTRF metadata and buffered-only reports with early and late shape fields', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'okproof-format-route-'));
+  try {
+    const results = { summary: { tests: 1 }, tests: [{ name: 'order [okproof:7.1]', status: 'passed', extra: { assertions: 1 } }], extra: { uuid: 'neutral-id', historyId: 'run-identifier', context: { testResults: [] } } };
+    const padding = 'n'.repeat(20_000);
+    const cases = [
+      { name: 'ctrf-early', doc: { results }, kind: 'ctrf' },
+      { name: 'ctrf-late', doc: { metadata: { padding, historyId: 'neutral-id' }, results }, kind: 'ctrf' },
+      { name: 'playwright-early', doc: { config: {}, suites: [], stats: {} }, kind: 'playwright-json' },
+      { name: 'playwright-late', doc: { config: { metadata: padding }, suites: [], stats: {} }, kind: 'playwright-json' },
+      { name: 'jest-late', doc: { metadata: padding, numTotalTests: 0, testResults: [] }, kind: 'jest' },
+      { name: 'jest-implicit', doc: { metadata: padding, testResults: [{ assertionResults: [] }] }, kind: 'jest' },
+      { name: 'allure-late', doc: { metadata: padding, uuid: 'neutral-id', name: 'order', status: 'passed' }, kind: 'allure' },
+    ] as const;
+    for (const c of cases) {
+      const file = join(dir, c.name + '.json');
+      await writeFile(file, JSON.stringify(c.doc));
+      const limits = { bufferedFileBytes: 16, bufferedRunBytes: MAX_RESULTS_BYTES, runBytes: MAX_RESULTS_BYTES };
+      const buffered = await loadResults([file], { literal: true });
+      const explicitBuffered = await loadResults([file], { literal: true, format: c.kind });
+      assert.deepEqual(buffered.outcomes, explicitBuffered.outcomes, c.name);
+      if (c.kind === 'ctrf') {
+        const streamed = await loadResults([file], { literal: true }, limits);
+        const explicitStreamed = await loadResults([file], { literal: true, format: 'ctrf' }, limits);
+        assert.deepEqual(streamed.outcomes, buffered.outcomes, c.name);
+        assert.deepEqual(streamed.metas, buffered.metas, c.name);
+        assert.deepEqual(streamed.outcomes, explicitStreamed.outcomes, c.name);
+        assert.ok(streamed.warnings.some(w => w.includes('read as a stream')), c.name);
+      } else {
+        await assert.rejects(loadResults([file], { literal: true }, limits), /larger than the 16 byte limit/, c.name);
+        await assert.rejects(loadResults([file], { literal: true, format: c.kind }, limits), /larger than the 16 byte limit/, c.name);
+      }
+    }
+    const limits = { bufferedFileBytes: 16, bufferedRunBytes: MAX_RESULTS_BYTES, runBytes: MAX_RESULTS_BYTES };
+    const unknown = join(dir, 'unknown.json');
+    await writeFile(unknown, JSON.stringify({ metadata: padding, other: [] }));
+    await assert.rejects(loadResults([unknown], { literal: true }, limits), /Not a CTRF report/);
+    const truncated = join(dir, 'truncated.json');
+    await writeFile(truncated, '{"config":{"metadata":' + JSON.stringify(padding) + '},"suites":[');
+    await assert.rejects(loadResults([truncated], { literal: true }, limits), /unexpected end of input/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

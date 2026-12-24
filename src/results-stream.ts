@@ -7,7 +7,7 @@
 //              are exactly the ones the whole file would give. Memory is the size of that structure, not of the file.
 //   CTRF JSON  a streaming scan finds results.tests and hands each test entry, one at a time, to parseCTRF; only
 //              results.summary / extra / environment and the top-level extra are kept for the completeness check.
-//   Other      TRX, TAP, Cucumber JSON and Jest JSON are converted from a whole document and are not streamed:
+//   Other      TRX, TAP, Cucumber, Jest, Allure and Playwright JSON are converted from a whole document and are not streamed:
 //              above the cap they keep the "larger than 50 MB" error.
 //
 // One pass also hashes the raw bytes (the ledger records that digest) and counts testcases. A file above
@@ -17,6 +17,7 @@ import { open } from 'node:fs/promises';
 import { StringDecoder } from 'node:string_decoder';
 import { MAX_RESULTS_BYTES, parseJUnit, readTag, skipDeclaration } from './junit.js';
 import { parseCTRF } from './ctrf.js';
+import { sniffExtraFormat } from './formats.js';
 import type { TestOutcome } from './ledger.js';
 import type { CheckResultBytes } from './results-file.js';
 import { inspectCtrf, inspectJUnit, type ResultsMeta } from './results-meta.js';
@@ -209,6 +210,11 @@ interface Frame {
   state: 'key' | 'value';
 }
 
+// Only the top-level shape fields used by buffered detection are retained.
+// No metadata values or additional test entries are buffered for this check.
+const SHAPE_KEYS = new Set(['results', 'config', 'stats', 'suites', 'numTotalTests', 'testResults', 'uuid', 'historyId', 'status', 'name', 'fullName']);
+class BufferedOnlyFormat extends Error {}
+
 type CaptureMode = 'test' | 'summary' | 'extra' | 'rootextra' | 'environment';
 
 /** Feeds CTRF JSON text in pieces; test entries are mapped one at a time. */
@@ -223,6 +229,12 @@ export class CtrfScanner {
   private seenTests = false;
   private cap: { mode: CaptureMode; depth: number; parts: string[]; size: number; from: number } | undefined;
   private readonly kept: { summary?: unknown; extra?: unknown; rootextra?: unknown; environment?: unknown } = {};
+
+  private readonly shape: Record<string, unknown> | undefined;
+
+  constructor(detectBufferedOnly = false) {
+    if (detectBufferedOnly) this.shape = {};
+  }
 
   private fail(msg: string): never {
     throw new Error(msg);
@@ -242,8 +254,14 @@ export class CtrfScanner {
       if (c !== '{') this.fail('Not a CTRF report: expected an object with results.tests.');
       return;
     }
-    if (this.cap) return;
     const f0 = this.frames[0]!;
+    if (this.shape && depth === 1 && f0.key && SHAPE_KEYS.has(f0.key)) {
+      // Record only the type: buffered detection tests these shapes, not values.
+      this.shape[f0.key] = c === '[' ? [] : c === '{' ? {} : c === '"' ? '' : null;
+    } else if (this.shape && depth === 3 && f0.key === 'testResults' && this.frames[1]!.type === '[' && this.frames[2]!.type === '{' && this.frames[2]!.key === 'assertionResults' && c === '[') {
+      this.shape.testResults = [{ assertionResults: [] }];
+    }
+    if (this.cap) return;
     let mode: CaptureMode | undefined;
     if (depth === 1 && f0.key === 'extra' && c === '{') mode = 'rootextra';
     else if (depth === 2 && f0.key === 'results' && this.frames[1]!.type === '{') {
@@ -283,6 +301,7 @@ export class CtrfScanner {
           if (this.keyBuf !== undefined) {
             const top = this.frames[this.frames.length - 1]!;
             top.key = this.keyBuf.includes('\\') ? (this.tryKey(this.keyBuf) ?? '') : this.keyBuf;
+            if (this.shape && this.frames.length === 1 && top.key && SHAPE_KEYS.has(top.key)) this.shape[top.key] = null;
             this.keyBuf = undefined;
           }
         } else if (this.keyBuf !== undefined) {
@@ -345,6 +364,10 @@ export class CtrfScanner {
     }
     if (final) {
       if (this.inStr || this.frames.length > 0 || this.cap) this.fail('Not valid CTRF JSON: unexpected end of input.');
+      // The prefix may have ended before format-defining fields. The bounded
+      // projection lets the same detector recognize them without reading the
+      // full document into memory. Explicit CTRF never enters this branch.
+      if (this.shape && sniffExtraFormat(JSON.stringify(this.shape), 'report.json')) throw new BufferedOnlyFormat();
       if (!this.seenTests) this.fail('Not a CTRF report: expected results.tests to be an array.');
     }
   }
@@ -376,14 +399,14 @@ export function streamKind(file: string, head: string, format?: string): 'junit'
   const t = head.replace(/^﻿/, '').trimStart();
   if (/^TAP version \d+/.test(t)) return undefined;
   if (t.startsWith('[')) return undefined; // Cucumber JSON is an array of features
-  if (t.startsWith('{')) return /"(?:numTotalTests|testResults|numPassedTests|uuid|historyId)"/.test(t.slice(0, 16384)) ? undefined : 'ctrf';
+  if (t.startsWith('{')) return sniffExtraFormat(t.slice(0, 16384), file) ? undefined : 'ctrf';
   if (lower.endsWith('.json')) return 'ctrf';
   if (t.startsWith('<')) return /<TestRun[\s>]/.test(t.slice(0, 4000)) && /vstest|testrun/i.test(t.slice(0, 4000)) ? undefined : 'junit';
   return 'junit';
 }
 
 /** Reads `path` in chunks with the reader for `kind`. */
-export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', chunkBytes: number = DEFAULT_CHUNK, checkBytes?: CheckResultBytes): Promise<StreamedResults> {
+export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', chunkBytes: number = DEFAULT_CHUNK, checkBytes?: CheckResultBytes, detectBufferedOnly = false): Promise<StreamedResults> {
   const fh = await open(path, 'r');
   try {
     const st = await fh.stat();
@@ -399,7 +422,7 @@ export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', ch
     const decoder = new StringDecoder('utf8');
     const buf = Buffer.allocUnsafe(Math.max(1, chunkBytes));
     const junit = kind === 'junit' ? new JUnitReducer() : undefined;
-    const ctrf = kind === 'ctrf' ? new CtrfScanner() : undefined;
+    const ctrf = kind === 'ctrf' ? new CtrfScanner(detectBufferedOnly) : undefined;
     let marker = false;
     let overlap = '';
     let total = 0;
@@ -451,5 +474,13 @@ export async function streamResultsIfLarge(path: string, format?: string, cap: n
     await fh.close();
   }
   const kind = streamKind(path, head, format);
-  return kind === undefined ? undefined : streamResultsFile(path, kind, DEFAULT_CHUNK, checkBytes);
+  if (kind === undefined) return undefined;
+  try {
+    return await streamResultsFile(path, kind, DEFAULT_CHUNK, checkBytes, format === undefined);
+  } catch (e) {
+    // A recognized buffered-only format receives the same size-limit error
+    // from the ordinary reader as if it had been recognized in the prefix.
+    if (e instanceof BufferedOnlyFormat) return undefined;
+    throw e;
+  }
 }
