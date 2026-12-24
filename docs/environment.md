@@ -33,6 +33,7 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_REVIEW_BASE` | CLI, Action | Base commit the reviewer table compares against. The Action sets it to the resolved base. |
 | `OKPROOF_RECORDED_COMMIT` | gate | A commit the caller already verified (the split-trust workflow passes the PR head here). |
 | `OKPROOF_BASELINE` | CLI, Action | Baseline results used to detect a partial run (a result file that lost tests). |
+| `OKPROOF_REQUIRE_COMPLETE_RUN` | CLI, Action | `1`: opt in to `gate --require-complete-run`, which requires actual results and blocks detected incomplete runs, including individual-report count mismatches, without changing criterion verdicts or evidence levels. Default: off (ordinary completeness advisories). The Action sets it from its `require-complete-run` input. |
 | `OKPROOF_LINT` | CLI | `off`, `auto`, or a path: whether and where static lint evidence is read. |
 | `OKPROOF_STRICT_RELEVANCE` | CLI, Action | `1`: a test that shares no words with the criterion it claims is an error, not a warning. |
 | `OKPROOF_MAX_CLAIMS` | CLI, Action | Positive integer (up to 6 digits): the most criteria one test may claim. |

@@ -45,6 +45,13 @@ test('strict assertions and strict relevance are on by default and can be relaxe
   assert.equal(off.env.OKPROOF_MAX_CLAIMS, '5');
 });
 
+test('complete run policy is opt-in and requires actual results for a gate', () => {
+  assert.equal(resolve({ RESULTS: 'j.xml' }).env.OKPROOF_REQUIRE_COMPLETE_RUN, '0');
+  assert.equal(resolve({ RESULTS: 'j.xml', REQUIRE_COMPLETE_RUN: 'true' }).env.OKPROOF_REQUIRE_COMPLETE_RUN, '1');
+  assert.match(resolve({ RESULTS: 'j.xml', REQUIRE_COMPLETE_RUN: 'maybe' }).errors.join(' '), /require-complete-run must be/);
+  assert.match(resolve({ ALLOW_COMMITTED: 'true', REQUIRE_COMPLETE_RUN: 'true' }).errors.join(' '), /require-complete-run needs a results input/);
+});
+
 test('strict assertions with lint off warns that every count-less test is unproven', () => {
   const r = resolve({ RESULTS: 'j.xml', LINT: 'off' });
   assert.match(r.warnings.join('\n'), /strict-assertions is on and lint is off/);
@@ -122,7 +129,7 @@ test('linked-proof: pull request files are paged through a read-only GET', async
 
 test('action.yml exposes the new inputs and calls the scripts', async () => {
   const yml = await readFile(join(root, 'action.yml'), 'utf8');
-  for (const name of ['allow-committed-ledgers', 'strict-assertions', 'strict-relevance', 'max-claims', 'allow-empty', 'require-linked-proof', 'require-verify']) {
+  for (const name of ['allow-committed-ledgers', 'strict-assertions', 'strict-relevance', 'max-claims', 'allow-empty', 'require-linked-proof', 'require-verify', 'require-complete-run']) {
     assert.match(yml, new RegExp(`\\n {2}${name}:\\n`), name);
   }
   assert.match(yml, /action-options\.mjs/);

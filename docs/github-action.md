@@ -39,6 +39,7 @@ because without it the gate would trust ledger files anyone can commit), `dir` (
 `min-level` (default `E2`, see [Evidence levels](evidence-levels.md#evidence-levels)), `base-ref` (branch the proof folder is compared with to allow E4; default the PR base),
 `differential` (`off` default, or `on`, with `test-command`; see Differential proof),
 `lint` (`auto` default scans your test files, marks assertion-less tests weak and counts a real assertion lint finds; a path or glob limits the scan; `off` disables it),
+`require-complete-run` (default `false`: when true, fail the gate and set its `proven` output to false for detected incomplete runs, with no change to individual criterion verdicts),
 `strict-assertions` (default `true`: an unknown assertion count is weak unless lint found a real assertion),
 `strict-relevance` (default `true`: a test that never mentions its criterion, or claims more than `max-claims`, fails),
 `max-claims` (default 3),

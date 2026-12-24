@@ -1,6 +1,7 @@
 // `okproof gate`: the command behind the merge gate. It gates each proof folder on
 // its own ledgers (never mixing two folders' ledgers), prints one result, and can
 // publish the same result as a GitHub check run.
+import { requireCompleteRunProblem } from './build-identity.js';
 import { buildSarif } from './sarif.js';
 import { positionalIdWarnings } from './stable-ids.js';
 import { errorMessage } from './errors.js';
@@ -120,6 +121,11 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   }
   if (opts.proofMatchesBase && a.results.length === 0) {
     console.error('--proof-matches-base needs --results: E4 is only attested for a ledger rebuilt from the test results of this job.');
+    return 2;
+  }
+  const requireCompleteRun = a.requireCompleteRun === true || process.env.OKPROOF_REQUIRE_COMPLETE_RUN === '1';
+  if (requireCompleteRun && a.results.length === 0) {
+    console.error('--require-complete-run needs --results: completeness is assessed from the reports of this run.');
     return 2;
   }
   const allowQuarantined = opts.allowQuarantined === true || a.allowQuarantined;
@@ -303,6 +309,10 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   const wide = wideClaims(groups.flatMap((g) => g.ledgers));
   if (wide.length > 0) extraNotes.push(`okproof: tests claiming more than ${WIDE_CLAIM_NOTE_ABOVE} criteria (check each claim is real, or set --max-claims):`, ...wideClaimLines(wide).map((l) => `  ${l}`));
 
+  if (requireCompleteRun && loaded) {
+    const problem = requireCompleteRunProblem([...incompleteWarnings][0], loaded.metas);
+    if (problem) extraProblems.push(problem);
+  }
   const problems = [...results.flatMap((r) => (multi ? r.problems.map((p) => `[${r.dir}] ${p}`) : r.problems)), ...extraProblems];
   const ok = results.every((r) => r.ok) && extraProblems.length === 0;
   const notes = [...results.flatMap((r) => (multi ? r.notes.map((n) => `[${r.dir}] ${n}`) : r.notes)), ...extraNotes];
@@ -326,7 +336,7 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   }
   if (opts.checks === true) {
     const url = runUrl(process.env as RunEnv);
-    const out = buildCheckOutput(groups, { ok, problems }, { runUrl: url, advisories: [...incompleteWarnings] });
+    const out = buildCheckOutput(groups, { ok, problems }, { runUrl: url, advisories: requireCompleteRun ? [] : [...incompleteWarnings] });
     const r = await publishCheck(out, undefined, undefined, url);
     checkLine = r.status === 'skipped' ? (r.reason === 'not running in GitHub Actions' ? undefined : `okproof: no check run (${r.reason}); the ledger is in the job summary.`) : `okproof: check run ${r.status} (${r.annotations ?? 0} annotation${r.annotations === 1 ? '' : 's'})`;
   }

@@ -46,6 +46,7 @@ export function resolveOptions(e, proofFiles) {
   const results = single('results', (e.RESULTS ?? '').trim());
   const allowCommitted = bool('allow-committed-ledgers', e.ALLOW_COMMITTED, false);
   const strictAssertions = bool('strict-assertions', e.STRICT_ASSERTIONS, true);
+  const requireCompleteRun = bool('require-complete-run', e.REQUIRE_COMPLETE_RUN, false);
   const strictRelevance = bool('strict-relevance', e.STRICT_RELEVANCE, true);
   const allowEmpty = bool('allow-empty', e.ALLOW_EMPTY, false);
   const requireLinked = bool('require-linked', e.REQUIRE_LINKED, true);
@@ -70,6 +71,7 @@ export function resolveOptions(e, proofFiles) {
   if (gate && results === '' && allowCommitted) {
     warnings.push('okproof: allow-committed-ledgers is true and no results input was given: the gate trusts committed ledger files. Anyone who can commit can forge one.');
   }
+  if (gate && requireCompleteRun && results === '') errors.push('okproof: require-complete-run needs a results input to assess completeness.');
   if (strictAssertions && lint === 'off') {
     warnings.push('okproof: strict-assertions is on and lint is off, so every test whose runner reports no assertion count is unproven. Turn lint on (the default) or set strict-assertions: false.');
   }
@@ -78,6 +80,7 @@ export function resolveOptions(e, proofFiles) {
   const env = {
     OKPROOF_LINT: lint,
     OKPROOF_STRICT_ASSERTIONS: strictAssertions ? '1' : '0',
+    OKPROOF_REQUIRE_COMPLETE_RUN: requireCompleteRun ? '1' : '0',
     OKPROOF_STRICT_RELEVANCE: strictRelevance ? '1' : '0',
     OKPROOF_MAX_CLAIMS: maxClaims,
     OKPROOF_ALLOW_EMPTY: allowEmpty ? '1' : '0',
@@ -95,6 +98,7 @@ function main() {
       RESULTS: process.env.RESULTS,
       ALLOW_COMMITTED: process.env.ALLOW_COMMITTED,
       STRICT_ASSERTIONS: process.env.STRICT_ASSERTIONS,
+      REQUIRE_COMPLETE_RUN: process.env.REQUIRE_COMPLETE_RUN,
       STRICT_RELEVANCE: process.env.STRICT_RELEVANCE,
       ALLOW_EMPTY: process.env.ALLOW_EMPTY,
       REQUIRE_LINKED: process.env.REQUIRE_LINKED,

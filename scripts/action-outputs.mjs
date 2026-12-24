@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { evaluateGate, parseIssueList } from '../dist/src/gate.js';
+import { assessMetas, incompleteRunWarning, requireCompleteRunProblem } from '../dist/src/build-identity.js';
+import { loadResults, splitResultsSpec } from '../dist/src/results-merge.js';
 import { parseLevel } from '../dist/src/evidence.js';
 
 const dirs = (process.env.DIRS || process.env.DIR || '.okproof').split('\n').map((d) => d.trim()).filter(Boolean);
@@ -28,6 +30,16 @@ try {
     proven &&= result.ok;
     const tag = dirs.length > 1 ? `[${dir}] ` : '';
     lines.push(...result.notes.map((n) => `okproof ${tag}${n}`), ...result.problems.map((p) => `okproof not proven: ${tag}${p}`));
+  }
+  if (process.env.OKPROOF_REQUIRE_COMPLETE_RUN === '1') {
+    if (!process.env.RESULTS) throw new Error('require-complete-run needs a results input to assess completeness.');
+    const loaded = await loadResults(splitResultsSpec([process.env.RESULTS]));
+    const warning = incompleteRunWarning(await assessMetas(loaded.metas));
+    const problem = requireCompleteRunProblem(warning, loaded.metas);
+    if (problem) {
+      proven = false;
+      lines.push(`okproof not proven: ${problem}`);
+    }
   }
   if (lines.length === 0) lines.push(proven ? 'okproof: proven' : 'okproof: not proven');
 } catch (e) {

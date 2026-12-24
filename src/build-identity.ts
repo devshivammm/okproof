@@ -187,6 +187,24 @@ export function incompleteRunWarning(run: RunAssessment | undefined): string | u
   return `warning: the test results look incomplete: ${run.partial.reasons.join('; ')}. A failing result may be missing; re-run the tests before trusting a met criterion.`;
 }
 
+/** The opt-in policy also checks each report's own counts: merged counts
+ * can omit a declaration or cancel opposite mismatches. Keep the ordinary
+ * ledger assessment unchanged; never compare the suite baseline to each shard.
+ */
+export function requireCompleteRunProblem(warning: string | undefined, metas: readonly ResultsMeta[]): string | undefined {
+  const reasons = warning ? [warning.replace(/^warning: /, '')] : [];
+  if (metas.length > 1) {
+    const mismatches = new Set<string>();
+    for (const meta of metas) {
+      if (meta.declared !== undefined && meta.declared !== meta.testcases) {
+        mismatches.add(`an individual report summary says ${meta.declared} tests but holds ${meta.testcases} testcases`);
+      }
+    }
+    if (mismatches.size) reasons.push(...mismatches);
+  }
+  return reasons.length ? `--require-complete-run: ${reasons.join('; ')}` : undefined;
+}
+
 /**
  * Applies a run assessment to ledger entries in place: a failed build check turns every
  * criterion into wrong-build; an incomplete run turns criteria with no evidence into partial.

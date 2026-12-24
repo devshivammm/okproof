@@ -114,6 +114,10 @@ inputs:
     description: 'Treat a test whose runner reported no assertion count as weak, unless lint found a real assertion in it. "true" (default) or "false".'
     required: false
     default: 'true'
+  require-complete-run:
+    description: 'Fail the gate when test results have detected omissions, truncation or abort markers. Does not change criterion verdicts. Requires results. "true" or "false".'
+    required: false
+    default: 'false'
   strict-relevance:
     description: 'Fail when a tagged test never mentions its criterion, or claims more criteria than max-claims. "true" (default) or "false" (advisory only).'
     required: false
@@ -187,6 +191,7 @@ runs:
         RESULTS: ${{ inputs.results }}
         ALLOW_COMMITTED: ${{ inputs.allow-committed-ledgers }}
         STRICT_ASSERTIONS: ${{ inputs.strict-assertions }}
+        REQUIRE_COMPLETE_RUN: ${{ inputs.require-complete-run }}
         STRICT_RELEVANCE: ${{ inputs.strict-relevance }}
         ALLOW_EMPTY: ${{ inputs.allow-empty }}
         REQUIRE_LINKED: ${{ inputs.require-linked }}
@@ -359,6 +364,7 @@ runs:
         RESULTS: ${{ inputs.results }}
         MIN_LEVEL: ${{ inputs.min-level }}
         REQUIRED: ${{ steps.issues.outputs.required }}
+        OKPROOF_BASELINE: ${{ inputs.baseline }}
       run: node "$GITHUB_ACTION_PATH/scripts/action-outputs.mjs"
 
     - name: Check that changed proof files are linked

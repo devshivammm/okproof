@@ -141,3 +141,18 @@ stopped early or hit a file changed since it ran also fails. When the bug is fix
 delete the repro file in the same pull request. A repro that leaves the app origin is
 refused, and with `--header`, `--storage-state` or `--login` the replay needs `--url`
 and refuses a repro recorded against another origin.
+
+### Require a complete run
+
+Opt into `okproof gate --results report.xml --require-complete-run` (or
+`OKPROOF_REQUIRE_COMPLETE_RUN=1`; the Action input is `require-complete-run: true`).
+Confirmed omissions, truncation and abort markers already detected by the results
+assessment, including a count below a configured baseline, now also block the
+overall gate. Individual-report summary count mismatches block this policy even
+when merging reports would hide them. The individual criterion verdicts and
+evidence levels are unchanged.
+The gate reports a run-level problem in human output, JSON and the Action outputs.
+This requires actual results, not committed ledgers. The default remains advisory;
+missing unique criterion evidence already blocks the gate regardless of the option.
+Absence of detected incompleteness is not proof of suite completeness: reports
+without counts or expected test identities cannot certify all intended tests ran.

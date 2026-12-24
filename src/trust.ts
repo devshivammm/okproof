@@ -166,6 +166,8 @@ export interface GateArgs {
   requireVerify: boolean;
   /** Every criterion not marked pre needs a red-first record (okproof red-first). */
   requireRedFirst: boolean;
+  /** Refuse a known incomplete report without changing individual evidence grades. */
+  requireCompleteRun?: boolean;
   /** Accept manual tester records for criteria with no tagged test (okproof manual add). */
   acceptManual: boolean;
   allowQuarantined: boolean;
@@ -220,6 +222,7 @@ export function parseGateArgs(list: string[]): GateArgs {
     else if (a === '--allow-survivors') out.allowSurvivors = true;
     else if (a === '--require-verify') out.requireVerify = true;
     else if (a === '--require-red-first') out.requireRedFirst = true;
+    else if (a === '--require-complete-run') out.requireCompleteRun = true;
     else if (a === '--accept-manual') out.acceptManual = true;
     else if (a === '--allow-quarantined') out.allowQuarantined = true;
     else if (a === '--json') out.json = true;

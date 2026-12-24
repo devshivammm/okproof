@@ -1582,6 +1582,7 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_REVIEW_BASE` | CLI, Action | Base commit the reviewer table compares against. The Action sets it to the resolved base. |
 | `OKPROOF_RECORDED_COMMIT` | gate | A commit the caller already verified (the split-trust workflow passes the PR head here). |
 | `OKPROOF_BASELINE` | CLI, Action | Baseline results used to detect a partial run (a result file that lost tests). |
+| `OKPROOF_REQUIRE_COMPLETE_RUN` | CLI, Action | `1`: opt in to `gate --require-complete-run`, which requires actual results and blocks detected incomplete runs, including individual-report count mismatches, without changing criterion verdicts or evidence levels. Default: off (ordinary completeness advisories). The Action sets it from its `require-complete-run` input. |
 | `OKPROOF_LINT` | CLI | `off`, `auto`, or a path: whether and where static lint evidence is read. |
 | `OKPROOF_STRICT_RELEVANCE` | CLI, Action | `1`: a test that shares no words with the criterion it claims is an error, not a warning. |
 | `OKPROOF_MAX_CLAIMS` | CLI, Action | Positive integer (up to 6 digits): the most criteria one test may claim. |
@@ -1947,6 +1948,7 @@ because without it the gate would trust ledger files anyone can commit), `dir` (
 `min-level` (default `E2`, see [Evidence levels](evidence-levels.md#evidence-levels)), `base-ref` (branch the proof folder is compared with to allow E4; default the PR base),
 `differential` (`off` default, or `on`, with `test-command`; see Differential proof),
 `lint` (`auto` default scans your test files, marks assertion-less tests weak and counts a real assertion lint finds; a path or glob limits the scan; `off` disables it),
+`require-complete-run` (default `false`: when true, fail the gate and set its `proven` output to false for detected incomplete runs, with no change to individual criterion verdicts),
 `strict-assertions` (default `true`: an unknown assertion count is weak unless lint found a real assertion),
 `strict-relevance` (default `true`: a test that never mentions its criterion, or claims more than `max-claims`, fails),
 `max-claims` (default 3),
@@ -2899,6 +2901,21 @@ stopped early or hit a file changed since it ran also fails. When the bug is fix
 delete the repro file in the same pull request. A repro that leaves the app origin is
 refused, and with `--header`, `--storage-state` or `--login` the replay needs `--url`
 and refuses a repro recorded against another origin.
+
+### Require a complete run
+
+Opt into `okproof gate --results report.xml --require-complete-run` (or
+`OKPROOF_REQUIRE_COMPLETE_RUN=1`; the Action input is `require-complete-run: true`).
+Confirmed omissions, truncation and abort markers already detected by the results
+assessment, including a count below a configured baseline, now also block the
+overall gate. Individual-report summary count mismatches block this policy even
+when merging reports would hide them. The individual criterion verdicts and
+evidence levels are unchanged.
+The gate reports a run-level problem in human output, JSON and the Action outputs.
+This requires actual results, not committed ledgers. The default remains advisory;
+missing unique criterion evidence already blocks the gate regardless of the option.
+Absence of detected incompleteness is not proof of suite completeness: reports
+without counts or expected test identities cannot certify all intended tests ran.
 
 ---
 
