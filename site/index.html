@@ -80,7 +80,13 @@ npx okproof check</code></pre>
 <p>Details, including differential proof (does the PR's change make the tests pass?) and the revert check, are in the <a href="evidence-levels.html">reference</a>.</p>
 
 <h2 id="agents">Use with coding agents</h2>
-<p><code>okproof mcp</code> runs an MCP server over stdio so Claude Code, Cursor and Codex can check the definition of done before they say a task is finished. The tools are <code>okproof_criteria</code>, <code>okproof_status</code>, <code>okproof_ingest_junit</code>, <code>okproof_lint</code> and <code>okproof_add_criterion</code>. A skill file for Claude Code ships in the package. See <a href="reference.html#use-with-coding-agents">Use with coding agents</a>.</p>
+<p><code>okproof mcp</code> runs an MCP server over stdio so Claude Code, Cursor and Codex can check the definition of done before they say a task is finished. It exposes eight tools:</p>
+<ul>
+<li>Read and inspect evidence: <code>okproof_criteria</code>, <code>okproof_status</code>, <code>okproof_explain</code>, <code>okproof_lint</code> and <code>okproof_suggest</code>.</li>
+<li>Write local evidence or criteria: <code>okproof_ingest_junit</code> writes ledgers and <code>okproof_add_criterion</code> appends acceptance criteria.</li>
+<li>Check review findings: <code>okproof_verify_findings</code>. Reproduction commands require explicit opt-in by the server operator and the tool caller. See <a href="review-findings.html">review findings</a>.</li>
+</ul>
+<p>A local verdict does not replace required CI checks. A skill file for Claude Code ships in the package. See <a href="reference.html#use-with-coding-agents">Use with coding agents</a>.</p>
 
 <h2 id="links">Links</h2>
 <ul>
