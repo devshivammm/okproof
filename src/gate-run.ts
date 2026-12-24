@@ -326,7 +326,7 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   }
   if (opts.checks === true) {
     const url = runUrl(process.env as RunEnv);
-    const out = buildCheckOutput(groups, { ok, problems }, { runUrl: url });
+    const out = buildCheckOutput(groups, { ok, problems }, { runUrl: url, advisories: [...incompleteWarnings] });
     const r = await publishCheck(out, undefined, undefined, url);
     checkLine = r.status === 'skipped' ? (r.reason === 'not running in GitHub Actions' ? undefined : `okproof: no check run (${r.reason}); the ledger is in the job summary.`) : `okproof: check run ${r.status} (${r.annotations ?? 0} annotation${r.annotations === 1 ? '' : 's'})`;
   }

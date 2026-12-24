@@ -95,20 +95,17 @@ okproof revert-check --base origin/main --test "npm test" --results junit.xml
 It lists the source files changed between the merge base and HEAD (tests,
 `.okproof/`, docs, lockfiles and images are left out). In a temporary worktree at
 HEAD it reverts each one to its base version, re-runs the tests, and records
-which criteria flip from pass to fail. Then it reverts all of them at once, to
+which criteria have an observed tagged failure after passing at HEAD. Then it reverts all of them at once, to
 catch a criterion that depends on two files together. A criterion whose tests
 stay green no matter what is reverted is `uncovered`: its tests do not exercise
-the change. Each covered criterion lists the files that cover it.
+the change. Each covered criterion lists the files that cover it. Missing or unexecuted tagged tests, skipped-only outcomes, a file-load failure, or a missing report are `inconclusive` unless another revert run supplies an observed tagged failure.
 
 `--max-runs <n>` (default 20) caps the per-file runs; with more files, they are
 grouped by directory. `--issue <n>` limits it to one proof file. The result is
 `.okproof/revert-<issue>.json`. The gate treats `uncovered` as not met, unless
-you pass `--allow-uncovered` to `okproof revert-check` or `okproof gate`.
+you pass `--allow-uncovered` to `okproof revert-check` or `okproof gate`. An inconclusive result blocks the check and supplies no E3 evidence; the allowance does not convert missing evidence into coverage. Version 2 receipts record observed tagged failures, matching passing identities, and unobserved criteria separately. A truncated, aborted or count-mismatched report cannot supply revert coverage. The receipt must include the current proof criteria and all changed-source groups when a criterion passed at HEAD. The exported `RevertFile` is now version 2 and `RevertStatus` includes `inconclusive`. Re-run older revert receipts with the updated command and gate: they cannot distinguish an observed failure from a missing test.
 
-Limitations: both checks only see what your tests report. If reverting a file
-(or running on the base) breaks the whole test run, every criterion counts as
-failing there, which can look like coverage; the run log says when a run wrote no
-results. They need a deterministic test suite, a checkout with history
+Limitations: both checks only see what your tests report. A missing base report in differential mode can look like proof by change; inspect it. In revert mode, when the run breaks before tagged tests execute, the missing evidence is inconclusive rather than coverage. They need a deterministic test suite, a checkout with history
 (`fetch-depth: 0`), and a test command that works in a fresh checkout apart from
 `node_modules`. Only the root `node_modules` is linked.
 
@@ -116,8 +113,9 @@ results. They need a deterministic test suite, a checkout with history
 
 `okproof revert-check --mutate [--max-mutants 20] [--allow-survivors]` also mutates
 the lines the PR added or changed (flipped comparisons and booleans, `+`/`-`,
-`return` values) and re-runs the tests per mutant. A criterion whose tests let a
-mutant survive in code it depends on is `weakly-covered`, and the gate fails
-unless `--allow-survivors`. Result: `.okproof/mutate-<issue>.json`. See
+`return` values) and re-runs the tests per mutant. A survivor across baseline-passing tagged criteria in the
+criterion's estimated region is `weakly-covered`, and the gate fails unless
+`--allow-survivors`. `strong` means no such survivor was observed, not that the
+criterion independently caught every mutant. Result: `.okproof/mutate-<issue>.json`. See
 [docs/mutation-and-revert-check.md](mutation-and-revert-check.md), which also
 says how to use Stryker or PIT instead.

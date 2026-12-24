@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { renderLedgerMarkdown, type Ledger } from '../src/ledger.js';
+import { renderReport } from '../src/comment.js';
+import { cleanEnv } from './helpers/clean-env.js';
+
+const cli = join(process.cwd(), 'dist/src/cli.js');
+test('native JUnit static assertion provenance survives the shared ledger and PR markdown', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'okproof-provenance-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, '.okproof'));
+  writeFileSync(join(root, '.okproof', '77.md'), '## #77 Palette\n- [ ] {#color} Select the color\n');
+  writeFileSync(join(root, 'palette.test.mjs'), "import {test} from 'node:test';import assert from 'node:assert/strict';test('color [okproof:77.color]',()=>assert.equal(['blue'][0],'blue'));");
+  const env = cleanEnv({ NODE_TEST_CONTEXT: undefined, OKPROOF_NO_COMMENT: '1' });
+  const native = spawnSync(process.execPath, ['--test','--test-reporter=junit','palette.test.mjs'], { cwd: root, env, encoding:'utf8' });
+  assert.equal(native.status, 0, native.stderr);
+  assert.match(native.stdout, /<testcase name="color \[okproof:77.color\]"/);
+  assert.doesNotMatch(native.stdout, /\bassertions=/);
+  writeFileSync(join(root,'junit.xml'),native.stdout);
+  const ingest = spawnSync(process.execPath,[cli,'ingest','junit.xml','--strict-assertions','--lint','palette.test.mjs'],{cwd:root,env,encoding:'utf8'});
+  assert.equal(ingest.status,0,ingest.stderr);
+  const ledger: Ledger = JSON.parse(readFileSync(join(root,'.okproof','ledger-77.json'),'utf8'));
+  assert.equal(ledger.entries[0]!.verdict,'met');
+  assert.equal(ledger.entries[0]!.level,2);
+  assert.equal(ledger.entries[0]!.tests[0]!.assertionsFrom,'lint');
+  const ledgerMarkdown = readFileSync(join(root,'.okproof','ledger-77.md'),'utf8');
+  for (const md of [ledgerMarkdown,renderReport([{ledgers:[ledger]}])]) {
+    assert.match(md,/source lint \(runner count unknown\)/);
+    assert.match(md,/met \| E2\/E2/);
+  }
+});
+
+test('rendered assertion provenance keeps old count origin unknown and labels existing manual evidence', () => {
+  const base: Ledger = { issue: '77', title:'Palette', proven:true, entries:[
+    {id:'77.color',text:'Select color',verdict:'met',tests:[{title:'color',status:'passed',assertions:2}]},
+    {id:'77.shape',text:'Preserve shape',verdict:'met',tests:[{title:'shape',status:'passed'}]},
+    {id:'77.manual',text:'Inspect palette',verdict:'met',tests:[],manual:{tester:'fixture',date:'2026-12-23',result:'pass',signed:true}},
+  ] };
+  const before = JSON.stringify(base);
+  const md = renderLedgerMarkdown(base);
+  assert.match(md,/77\.color[^\n]+assertion count recorded \(origin unspecified\)/);
+  assert.match(md,/77\.shape[^\n]+assertion count unknown/);
+  assert.match(md,/77\.manual[^\n]+manual record \(signed; pass\)/);
+  assert.equal(JSON.stringify(base),before);
+});

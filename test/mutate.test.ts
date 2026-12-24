@@ -198,3 +198,45 @@ test('revert-check --mutate: caught mutants are strong, survivors are weakly-cov
     await rm(r.runner, { force: true });
   }
 });
+
+test('native mutation reporting distinguishes criterion-attributed kills from suite survivors', { skip, timeout: 120_000 }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'okproof-mut-native-'));
+  const source = 'export function sumPair(left, right) {\n  return left + right;\n}\n';
+  try {
+    git(root, 'init', '-q');
+    git(root, 'symbolic-ref', 'HEAD', 'refs/heads/main');
+    await put(root, { 'src/sum.mjs': source.replace('left + right', 'left - right'), '.gitignore': 'results.xml\n' });
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'base');
+    git(root, 'checkout', '-q', '-b', 'feature');
+    await put(root, {
+      'src/sum.mjs': source,
+      '.okproof/81.md': '## #81 Numeric pair\n- [ ] {#exact} Return the expected sum\n- [ ] {#type} Return a number\n',
+      'test/sum.test.mjs': "import {test} from 'node:test'; import assert from 'node:assert/strict'; import {sumPair} from '../src/sum.mjs';\ntest('exact sum [okproof:81.exact]',()=>assert.equal(sumPair(4,2),6));\ntest('numeric result [okproof:81.type]',()=>assert.equal(typeof sumPair(4,2),'number'));\n",
+    });
+    git(root,'add','-A');
+    git(root,'commit','-qm','feature');
+    const before = git(root,'rev-parse','HEAD');
+    const env = { ...ENV };
+    delete env.NODE_TEST_CONTEXT;
+    const child = spawnSync(process.execPath, [cli, 'revert-check', '--mutate', '--base', 'main', '--test', 'node --test --test-reporter=junit test/sum.test.mjs > results.xml', '--results', 'results.xml'], { cwd: root, env, encoding:'utf8' });
+    const res = { status: child.status, out: child.stdout + child.stderr };
+    assert.equal(res.status, 0, res.out);
+    const result = JSON.parse(await readFile(join(root,'.okproof/mutate-81.json'),'utf8'));
+    assert.equal(result.mutantsFound,5);
+    assert.equal(result.mutants.length,5,res.out);
+    assert.ok(result.mutants.every((m: {status: string}) => m.status==='killed'));
+    assert.deepEqual(result.criteria.map((c: {id:string,status:string,killed:number,survived:number})=>[c.id,c.status,c.killed,c.survived]),[
+      ['81.exact','strong',5,0],['81.type','strong',3,0],
+    ]);
+    assert.match(res.out,/81\.exact  strong \(suite-relative estimate\)  criterion-attributed kills 5, suite survivors in estimated region 0/);
+    assert.match(res.out,/81\.type  strong \(suite-relative estimate\)  criterion-attributed kills 3, suite survivors in estimated region 0/);
+    assert.match(res.out,/baseline-passing tagged criteria in the selected suite/);
+    assert.match(res.out,/Untagged failures alone are not independently credited as kills/);
+    assert.match(res.out,/not a measure of full criterion strength/);
+    assert.equal(git(root,'rev-parse','HEAD'),before);
+    assert.equal(await readFile(join(root,'src/sum.mjs'),'utf8'),source);
+  } finally {
+    await rm(root,{recursive:true,force:true});
+  }
+});

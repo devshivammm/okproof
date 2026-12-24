@@ -239,6 +239,24 @@ export interface RenderLedgerOptions {
   evidenceUrl?: string;
 }
 
+/** Display only provenance the ledger records; older counts without a source remain unspecified. */
+function assertionEvidenceLabels(entry: LedgerEntry): string[] {
+  if (entry.tests.length === 0 && entry.manual) {
+    return [`manual record (${entry.manual.signed ? 'signed' : 'unsigned'}; ${entry.manual.result})`];
+  }
+  let lint = 0, count = 0, unknown = 0;
+  for (const t of entry.tests) {
+    if (t.assertionsFrom === 'lint') lint++;
+    else if (t.assertions !== undefined) count++;
+    else unknown++;
+  }
+  const labels: string[] = [];
+  if (lint) labels.push(`${lint} test(s): source lint (runner count unknown)`);
+  if (count) labels.push(`${count} test(s): assertion count recorded (origin unspecified)`);
+  if (unknown) labels.push(`${unknown} test(s): assertion count unknown`);
+  return labels;
+}
+
 export function renderLedgerMarkdown(ledger: Ledger, options: RenderLedgerOptions = {}): string {
   const met = ledger.entries.filter((e) => e.verdict === 'met').length;
   const lines = [
@@ -257,6 +275,8 @@ export function renderLedgerMarkdown(ledger: Ledger, options: RenderLedgerOption
       if ((e.verdict === 'partial' || e.verdict === 'wrong-build' || (e.verdict === 'failed' && e.reason?.startsWith('withheld:'))) && e.reason) evidence = e.reason;
       if (e.verdict === 'insufficient' && e.gaps?.[0]) evidence = `needs E${e.required}: ${e.gaps.slice(0, Math.max(1, (e.required ?? 0) - (e.level ?? 0))).join('; then ')}`;
       if (e.verdict === 'flaky') evidence = `passed only on retry: ${e.tests.filter((t) => t.status === 'flaky').map((t) => t.title).join(', ')}`;
+      const provenance = assertionEvidenceLabels(e);
+      if (provenance.length) evidence = [evidence === '—' ? '' : evidence, ...provenance].filter(Boolean).join('; ');
       if (options.evidenceUrl && evidence !== '—') evidence = `[${safeCell(evidence)}](${options.evidenceUrl})`;
       else evidence = safeCell(evidence);
       const level = e.level === undefined || e.required === undefined ? '—' : formatLevel(e.level, e.required);

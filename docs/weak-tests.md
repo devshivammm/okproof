@@ -12,7 +12,7 @@ A criterion gets one of four verdicts:
 
 - `failed`: any claiming test failed, was flaky, skipped or timed out.
 - `unproven` (shown as "UNPROVEN (no assertions)"): the claiming tests passed, but every one of them is weak. The ledger lists the weak test titles.
-- `met`: all claiming tests passed and at least one made a real assertion.
+- `met`: all counted claiming tests passed and at least one qualifies under the assertion policy. A compatibility pass can accept an unknown runner count; explicitly enabled source lint supplies static evidence, not a runner-reported count. A recorded count does not itself prove that the assertions establish the criterion.
 - `untested`: no test claims it.
 
 A test is weak when its assertion count is exactly `0`. On the command line an

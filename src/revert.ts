@@ -6,7 +6,7 @@
 import { safeWriteFile } from './safe-write.js';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
-import { parseProof, type ProofFile } from './proof.js';
+import { claimedCriteria, parseProof, type ProofFile } from './proof.js';
 import { criteriaHash } from './verify/ledger.js';
 import { producedStamp } from './evidence.js';
 import {
@@ -135,6 +135,7 @@ export async function runRevertCheck(opts: RevertOptions): Promise<RevertResult>
 
   const runs: RevertRun[] = [];
   const perCriterion = new Map<string, Set<string>>();
+  const unobservedCriteria = new Set<string>();
   const stateOf = (outcomes: TestOutcome[]): Map<string, SideState> => {
     const m = new Map<string, SideState>();
     for (const proof of proofs) for (const c of proof.criteria) m.set(c.id, sideRecord(outcomes, c.id).state);
@@ -143,11 +144,14 @@ export async function runRevertCheck(opts: RevertOptions): Promise<RevertResult>
 
   const headState = await withWorktree(root, rev.headSha, async (tree) => {
     await overlay(root, tree, proofDirRel, tests);
-    const baseline = await runTests(tree, opts.test, resultsRel, 'head', timeoutMs, opts.format);
+    const baseline = await runTests(tree, opts.test, resultsRel, 'head', timeoutMs, opts.format, true);
     if (baseline.outcomes === undefined) {
       throw new Error(`Unreverted HEAD run ${baseline.problem}.${baseline.run.outputTail ? `\nLast output:\n${lastLines(baseline.run.outputTail)}` : ''}`);
     }
-    const state = stateOf(baseline.outcomes);
+    const baselineOutcomes = baseline.outcomes;
+    const state = stateOf(baselineOutcomes);
+    const identity = (o: TestOutcome): string => JSON.stringify([o.title, o.file ?? null, o.classname ?? null, o.suite ?? null]);
+    const claiming = (outcomes: TestOutcome[], id: string) => outcomes.filter((o) => claimedCriteria(o.title).includes(id));
     const passing = [...state.entries()].filter(([, s]) => s === 'pass').map(([id]) => id);
 
     const runReverted = async (label: string, fileList: Change[], watch: string[]): Promise<void> => {
@@ -158,20 +162,33 @@ export async function runRevertCheck(opts: RevertOptions): Promise<RevertResult>
           await revertFile(tree, rev.baseSha, f);
           done.push(f);
         }
-        r = await runTests(tree, opts.test, resultsRel, 'reverted', timeoutMs, opts.format);
+        r = await runTests(tree, opts.test, resultsRel, 'reverted', timeoutMs, opts.format, true);
       } finally {
         for (const f of done) await restoreFile(tree, rev.headSha, f).catch(() => undefined);
       }
-      if (r.run.timedOut) throw new Error(`Revert run for ${label}: ${r.problem}. Raise --timeout.`);
-      const now = r.outcomes === undefined ? undefined : stateOf(r.outcomes);
-      const flipped = watch.filter((id) => now === undefined || now.get(id) !== 'pass');
-      runs.push({ label, files: fileList.map((f) => f.path), flipped, resultsMissing: r.outcomes === undefined });
+      // An interrupted reversion supplies no observed failure; keep an inconclusive receipt.
+      if (r.run.timedOut) say(`  revert ${label}: ${r.problem}. Raise --timeout.`);
+      // Only an observed failing tagged identity from the complete HEAD run can support a flip.
+      // Missing/changed identities, non-failing unexecuted outcomes and unusable reports are inconclusive.
+      const flipped: string[] = [], unobserved: string[] = [], observedPassing: string[] = [];
+      for (const id of watch) {
+        const before = claiming(baselineOutcomes, id).map(identity).sort();
+        const after = claiming(r.outcomes ?? [], id);
+        if (after.some((o) => o.status === 'failed' && before.includes(identity(o)))) flipped.push(id);
+        else {
+          const identities = after.map(identity).sort();
+          if (after.every((o) => o.status === 'passed') && before.length === identities.length && before.every((name, i) => name === identities[i])) observedPassing.push(id);
+          else unobserved.push(id);
+        }
+      }
+      for (const id of unobserved) unobservedCriteria.add(id);
+      runs.push({ label, files: fileList.map((f) => f.path), flipped, unobserved, observedPassing, resultsMissing: r.outcomes === undefined });
       for (const id of flipped) {
         const set = perCriterion.get(id) ?? new Set<string>();
         set.add(label);
         perCriterion.set(id, set);
       }
-      say(`  revert ${label}: ${flipped.length === 0 ? 'no criterion flipped' : `flipped ${flipped.join(', ')}`}${r.outcomes === undefined ? ` (the run wrote no results: ${r.problem})` : ''}`);
+      say(`  revert ${label}: ${flipped.length === 0 ? 'no criterion flipped' : `flipped ${flipped.join(', ')}`}${unobserved.length > 0 ? `; inconclusive: ${unobserved.join(', ')}` : ''}${r.outcomes === undefined ? ` (the run supplied no usable results: ${r.problem})` : ''}`);
     };
 
     if (passing.length > 0 && sources.length > 0) {
@@ -195,6 +212,7 @@ export async function runRevertCheck(opts: RevertOptions): Promise<RevertResult>
       // Untested, or not passing at HEAD: there is nothing to flip.
       if (s !== 'pass') return { id: c.id, status: s === 'fail' ? 'failing' : 'untested', allowed: false, coveredBy: [] };
       if (covered.length > 0) return { id: c.id, status: 'covered', allowed: false, coveredBy: covered };
+      if (unobservedCriteria.has(c.id)) return { id: c.id, status: 'inconclusive', allowed: false, coveredBy: [], reason: 'a revert run did not observe a tagged failure or complete passing result; re-run after fixing the test run' };
       return {
         id: c.id,
         status: 'uncovered',
@@ -204,7 +222,7 @@ export async function runRevertCheck(opts: RevertOptions): Promise<RevertResult>
       };
     });
     const file: RevertFile = {
-      version: 1,
+      version: 2,
       issue: proof.issue,
       baseRef: rev.baseRef,
       base: rev.baseSha,
@@ -223,7 +241,7 @@ export async function runRevertCheck(opts: RevertOptions): Promise<RevertResult>
     say(`#${proof.issue} ${proof.title}`);
     for (const c of criteria) {
       say(`  ${c.id}  ${c.status}${c.allowed ? ' (allowed)' : ''}${c.coveredBy.length > 0 ? `  - covered by ${c.coveredBy.join(', ')}` : c.reason ? `  - ${c.reason}` : ''}`);
-      if (c.status === 'uncovered' && !c.allowed) ok = false;
+      if (c.status === 'inconclusive' || (c.status === 'uncovered' && !c.allowed)) ok = false;
     }
   }
   return { ok, files, lines, written };

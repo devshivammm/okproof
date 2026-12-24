@@ -4,7 +4,7 @@ Both ask the same question from two sides: do the tests that claim a criterion r
 
 ## `okproof revert-check`
 
-Reverts each changed source file (or group of files) to the base, inside a temporary worktree at HEAD, and re-runs your tests. A criterion whose tests stay green with every changed file reverted is `uncovered`: those tests never exercised the change. Usage is in the README.
+Reverts each changed source file (or group of files) to the base, inside a temporary worktree at HEAD, and re-runs your tests. A criterion whose tests stay green with every changed file reverted is `uncovered`: those tests never exercised the change. Missing or unexecuted tagged outcomes are inconclusive, not coverage; version 2 revert receipts require observed tagged failure. Re-run legacy revert receipts. Mutation mode below retains its separate heuristic. Usage is in the README.
 
 ## `okproof revert-check --mutate`
 
@@ -25,7 +25,8 @@ Comment lines, imports, decorators, string contents and lines over 400 character
 
 In a temporary worktree at HEAD, okproof first runs the tests unmutated, then reverts each mutated file once to learn which criteria depend on it, then runs your test command once per mutant, restoring the file each time. Your working tree is never changed and the worktree is always removed.
 
-A mutant is:
+A mutant is classified across baseline-passing tagged criteria in the selected suite.
+Untagged failures alone are not independently credited as kills. A mutant is:
 
 - `killed` when some criterion that passed unmutated no longer passes (a mutant that makes the run time out counts as killed);
 - `survived` when no criterion noticed;
@@ -33,12 +34,12 @@ A mutant is:
 
 Per criterion, in `.okproof/mutate-<issue>.json`:
 
-- `strong`: every mutant in the region it covers was killed;
-- `weakly-covered`: some mutant there survived. **The gate fails** unless you pass `--allow-survivors` (to the command, or to `okproof gate`);
+- `strong`: no valid selected mutant survived across those baseline-passing tagged criteria within the criterion's estimated region (a suite-relative estimate, not proof of individual criterion strength);
+- `weakly-covered`: some selected mutant there survived across those criteria. **The gate fails** unless you pass `--allow-survivors` (to the command, or to `okproof gate`);
 - `unreached`: its tests do not depend on any mutated file (`revert-check` reports that case as `uncovered`);
 - `failing` / `untested`: not passing unmutated.
 
-The region a criterion covers is estimated, because okproof does not collect line coverage: in each file it depends on, it is the line span of the mutants that criterion's tests killed; a criterion that kills nothing in a file it depends on covers the whole file. A surviving mutant that another criterion killed is not held against this one. Treat a `weakly-covered` result as a pointer to an assertion worth strengthening, not as proof of a bug; some survivors are equivalent mutants. The result file lists every mutant, with its line and the criteria that killed it.
+The region a criterion covers is estimated, because okproof does not collect line coverage: in each file it depends on, it is the line span of the mutants that criterion's tests killed; a criterion that kills nothing in a file it depends on covers the whole file. A mutant another criterion killed does not count as a survivor for this criterion even if its own tests stayed green. The per-criterion `killed` count tracks mutants attributed to that criterion (timeouts are credited to every baseline-passing criterion); `survived` counts survivors across those baseline-passing tagged criteria in its estimated region. Their sum is not a denominator for an individual mutation score. The result file lists the recorded mutants and their attributed criteria. Selection caps, invalid runs and the estimated region limit what this can establish; `strong` does not mean complete semantic strength. Treat `weakly-covered` as an advisory pointer to an assertion worth strengthening, not proof of a bug; some survivors are equivalent mutants.
 
 `mutate-<issue>.json` carries the proof file's `criteriaHash`; if the criteria change afterwards, the gate reports the file as stale until the command is re-run.
 

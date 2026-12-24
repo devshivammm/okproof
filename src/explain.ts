@@ -15,7 +15,7 @@ import { ledgersFromResults, type LintRequest } from './trust.js';
 
 export const EXPLAIN_JSON_VERSION = 1;
 
-/** One sentence on why the entry has its verdict. Pure. */
+/** Plain-language explanation of why the entry has its verdict. Pure. */
 export function whyVerdict(entry: LedgerEntry | undefined, criterion: Pick<Criterion, 'id'>): string {
   if (!entry) return 'no ledger entry: ingest test results first (okproof ingest, or pass --results).';
   if (entry.tests.length === 0 && entry.manual) {
@@ -31,8 +31,34 @@ export function whyVerdict(entry: LedgerEntry | undefined, criterion: Pick<Crite
   }
   const notPassed = entry.tests.filter((t) => t.status !== 'passed');
   switch (entry.verdict) {
-    case 'met':
-      return `${entry.tests.length} claiming test${entry.tests.length === 1 ? '' : 's'} passed cleanly and at least one made a real assertion.${entry.quarantined?.length ? ` ${entry.quarantined.length} quarantined flaky test${entry.quarantined.length === 1 ? ' is' : 's are'} set aside and not counted.` : ''}`;
+    case 'met': {
+      const passed = entry.tests.filter((t) => t.status === 'passed');
+      // Prefer a per-test marker. Legacy title-only markers cannot identify
+      // which of several same-title outcomes supplied static evidence.
+      const explicitTitles = new Set(entry.tests.filter((t) => t.assertionsFrom === 'lint').map((t) => t.title));
+      const titleCounts = new Map<string, number>();
+      for (const t of passed) titleCounts.set(t.title, (titleCounts.get(t.title) ?? 0) + 1);
+      const origin = (t: (typeof passed)[number]): 'lint' | 'ambiguous' | 'unspecified' => {
+        if (t.assertionsFrom === 'lint') return 'lint';
+        if (explicitTitles.has(t.title) || !entry['lint-upgraded']?.includes(t.title)) return 'unspecified';
+        return (titleCounts.get(t.title) ?? 0) > 1 ? 'ambiguous' : 'lint';
+      };
+      const recorded = passed.some((t) => origin(t) === 'unspecified' && t.assertions !== undefined && t.assertions > 0);
+      const inferred = passed.some((t) => origin(t) === 'lint');
+      const ambiguous = passed.some((t) => origin(t) === 'ambiguous');
+      const unknown = passed.some((t) => origin(t) !== 'lint' && t.assertions === undefined);
+      const statements = [
+        String(passed.length) + ' claiming test' + (passed.length === 1 ? '' : 's') + ' passed cleanly.',
+        recorded ? 'At least one passing test records a positive assertion count (source unspecified).'
+          : ambiguous ? 'No positive assertion count can be attributed outside the ambiguous legacy association.'
+          : 'No positive assertion count outside recorded source lint is present.',
+        ...(inferred ? ['Source lint supplied static assertion evidence; the runner count is unknown.'] : []),
+        ...(ambiguous ? ['A legacy source-lint title matches multiple passing tests; assertion provenance is ambiguous.'] : []),
+        ...(unknown ? ['Some passing test assertion counts are unknown. Unknown counts do not establish that assertions ran; the compatibility policy may accept them.'] : []),
+      ];
+      if (entry.quarantined?.length) statements.push(String(entry.quarantined.length) + ' quarantined flaky test' + (entry.quarantined.length === 1 ? ' is' : 's are') + ' set aside and not counted.');
+      return statements.join(' ');
+    }
     case 'failed':
       return notPassed.length > 0
         ? `${notPassed.length} of ${entry.tests.length} claiming test${entry.tests.length === 1 ? '' : 's'} did not pass (${notPassed.map((t) => `${t.status}: ${t.title}`).join('; ')}). Every claiming test must pass.`

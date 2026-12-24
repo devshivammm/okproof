@@ -1,5 +1,5 @@
 // okproof page: one static HTML proof page for a repository, built from its ledgers. For each issue it shows the
-// criteria as rows and the runs (oldest first) as columns, so the history of every criterion's verdict across pull
+// criteria as rows and the runs (in supplied order) as columns, so the history of every criterion's verdict across pull
 // requests reads at a glance, and it lists the sha256 of every ledger file so each one can be verified (`sha256sum`
 // against the listed digest, and `gh attestation verify` for the signed ledger). No hosting: the output is one file
 // with inline CSS, no script and no external asset; publish it wherever static files are served, or keep it as a CI artifact.
@@ -48,7 +48,7 @@ export function buildProofPage(runs: PageRun[], opts: { title?: string } = {}): 
 <title>${esc(title)}</title><style>${CSS}</style></head><body>
 <main>
 <h1>${esc(title)}</h1>
-<p class="mute">${runs.length} ledger${runs.length === 1 ? '' : 's'}, ${byIssue.size} issue${byIssue.size === 1 ? '' : 's'}; runs oldest first. Static file: no scripts, no external assets. Verdicts are copied from the ledgers, not re-judged.</p>
+<p class="mute">${runs.length} ledger${runs.length === 1 ? '' : 's'}, ${byIssue.size} issue${byIssue.size === 1 ? '' : 's'}; runs in supplied order; each issue status is from its last supplied run. Static file: no scripts, no external assets. Verdicts are copied from the ledgers, not re-judged.</p>
 <nav aria-label="On this page"><ul>${contents}<li><a href="#verify-ledgers">Verify the ledgers</a></li></ul></nav>
 ${sections.join('\n')}
 <h2 id="verify-ledgers" tabindex="-1">Verify the ledgers</h2>

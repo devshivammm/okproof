@@ -266,7 +266,7 @@ export function readBaseProofs(root: string, dirRel: string, baseSha: string): M
   const paths = listing.split('\0').filter((path) => {
     const name = path.slice(path.lastIndexOf('/') + 1);
     // direct children only
-    return path !== '' && name.endsWith('.md') && !name.startsWith('ledger-') && (prefix === '' || path === `${prefix}/${name}`);
+    return path !== '' && name.endsWith('.md') && !name.startsWith('ledger-') && path === (prefix === '' ? name : `${prefix}/${name}`);
   });
   // One git process for all of them: a folder of thousands of proof files would otherwise start thousands of processes.
   const blobs = gitBlobs(root, paths.map((path) => `${baseSha}:${path}`), MAX_BASE_PROOF_BYTES);

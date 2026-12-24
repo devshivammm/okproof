@@ -12,6 +12,7 @@ import { realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { parseCTRF } from './ctrf.js';
 import { parseJUnit } from './junit.js';
+import { assessCompleteness, inspectResults } from './results-meta.js';
 import type { TestOutcome } from './ledger.js';
 import { scrubEnv } from './scrub-env.js';
 import { assertSafeRef, gitText, gitTimeoutMs, gitTry } from './git-util.js';
@@ -336,7 +337,7 @@ export interface SideRun {
 }
 
 /** Deletes any old results file, runs the command in `tree`, and reads what it wrote. */
-export async function runTests(tree: string, command: string, resultsRel: string, side: string, timeoutMs: number, format: string | undefined): Promise<SideRun> {
+export async function runTests(tree: string, command: string, resultsRel: string, side: string, timeoutMs: number, format: string | undefined, requireComplete = false): Promise<SideRun> {
   const file = join(tree, resultsRel);
   await rm(file, { force: true });
   const run = await runShell(command, tree, side, timeoutMs);
@@ -348,6 +349,10 @@ export async function runTests(tree: string, command: string, resultsRel: string
     return { run, problem: `the test command wrote no results file at ${resultsRel} (exit ${run.exitCode})` };
   }
   try {
+    if (requireComplete) {
+      const completeness = assessCompleteness(inspectResults(text, file, format));
+      if (run.exitCode === null || completeness.partial || completeness.interrupted?.length) return { run, problem: `the report is incomplete or the runner was interrupted${completeness.reasons.length ? `: ${completeness.reasons.join('; ')}` : ''}` };
+    }
     return { run, outcomes: parseOutcomes(text, file, format) };
   } catch (e) {
     return { run, problem: `could not read ${resultsRel}: ${errorMessage(e)}` };

@@ -9,6 +9,7 @@ import type { Ledger } from './ledger.js';
 import { readJsonFileSafe, type ProofFile } from './proof.js';
 import { criteriaHash } from './verify/ledger.js';
 import { mutateFindings } from './mutate-findings.js';
+import { revertReceiptProblem } from './revert-evidence.js';
 
 export type SideState = 'pass' | 'fail' | 'missing';
 
@@ -48,8 +49,8 @@ export interface DiffFile {
   criteria: DiffCriterion[];
 }
 
-/** covered: reverting some changed source file flips it to failing. uncovered: it never does. */
-export type RevertStatus = 'covered' | 'uncovered' | 'failing' | 'untested';
+/** covered: observed tagged failure; uncovered: every revert was observed green; inconclusive: evidence missing. */
+export type RevertStatus = 'covered' | 'uncovered' | 'inconclusive' | 'failing' | 'untested';
 
 export interface RevertCriterion {
   id: string;
@@ -63,14 +64,18 @@ export interface RevertCriterion {
 export interface RevertRun {
   label: string;
   files: string[];
-  /** Criteria that passed unreverted and did not pass in this run. */
+  /** Criteria that passed unreverted and had an observed tagged failed test in this run. */
   flipped: string[];
-  /** The run wrote no readable results at all (reverting broke the whole run). */
+  /** Previously passing criteria whose outcome was missing or unexecuted, not an observed failure. */
+  unobserved: string[];
+  /** Previously passing criteria whose matching tagged identities all passed in a complete report. */
+  observedPassing: string[];
+  /** The run supplied no usable complete results (missing, incomplete or interrupted). */
   resultsMissing: boolean;
 }
 
 export interface RevertFile {
-  version: 1;
+  version: 2;
   issue: string;
   baseRef: string;
   base: string;
@@ -153,14 +158,19 @@ export async function techniqueFindings(dir: string, proof: ProofFile, allow: Al
 
   const rev = await readJson(dir, `revert-${proof.issue}.json`);
   if (rev.problem) out.push({ message: `#${proof.issue}: ${rev.problem}` });
+  else if (rev.value !== undefined && !isRecord(rev.value)) out.push({ message: `#${proof.issue}: revert-check results lack observed-evidence provenance. Re-run okproof revert-check or delete the file.` });
   else if (isRecord(rev.value)) {
     if (rev.value.criteriaHash !== hash) {
       out.push({ message: `#${proof.issue}: revert-check results are stale (revert-${proof.issue}.json was written for different criteria). Re-run okproof revert-check or delete the file.` });
+    } else if (revertReceiptProblem(rev.value, [...text.keys()])) {
+      out.push({ message: `#${proof.issue}: revert-check results lack observed-evidence provenance. Re-run okproof revert-check or delete the file.` });
     } else if (Array.isArray(rev.value.criteria)) {
       for (const c of rev.value.criteria as RevertCriterion[]) {
         const label = text.get(c.id);
         if (label === undefined) continue;
-        if (c.status === 'uncovered' && !(c.allowed === true || allow.allowUncovered === true)) {
+        if (c.status === 'inconclusive') {
+          out.push({ id: c.id, message: `#${proof.issue} criterion ${c.id} is INCONCLUSIVE: one or more revert runs did not observe its tagged test failure or complete passing result. Fix the test run and re-run okproof revert-check. ${label}` });
+        } else if (c.status === 'uncovered' && !(c.allowed === true || allow.allowUncovered === true)) {
           out.push({
             id: c.id,
             message: `#${proof.issue} criterion ${c.id} is UNCOVERED: its tests stay green when every changed source file is reverted, so they do not exercise this change. Pass --allow-uncovered only if that is expected. ${label}`,

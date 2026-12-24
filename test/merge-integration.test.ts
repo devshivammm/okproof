@@ -66,10 +66,13 @@ test('E3 is read from the diff and revert files exactly as okproof writes them',
   assert.equal((await readAdversarial(dir, proof)).get('7.a')?.byChange, undefined);
 
   await writeFile(join(dir, 'diff-7.json'), '{}');
-  const revert = { version: 1, issue: '7', criteriaHash: hash, criteria: [{ id: '7.a', status: 'covered', allowed: false, coveredBy: ['src/x.ts'] }] };
+  const revert = { version: 2, allowUncovered: false, changedSourceFiles: ['src/x.ts'], issue: '7', criteriaHash: hash, runs: [{ label: 'src/x.ts', files: ['src/x.ts'], flipped: ['7.a'], unobserved: [], observedPassing: [] as string[], resultsMissing: false }], criteria: [{ id: '7.a', status: 'covered', allowed: false, coveredBy: ['src/x.ts'] }] };
   await writeFile(join(dir, 'revert-7.json'), JSON.stringify(revert));
   assert.equal((await readAdversarial(dir, proof)).get('7.a')?.byChange, true);
   revert.criteria[0].status = 'uncovered';
+  revert.criteria[0].coveredBy = [];
+  revert.runs[0].flipped = [];
+  revert.runs[0].observedPassing = ['7.a'];
   await writeFile(join(dir, 'revert-7.json'), JSON.stringify(revert));
   assert.equal((await readAdversarial(dir, proof)).get('7.a')?.byChange, undefined);
 });

@@ -275,7 +275,7 @@ async function checkWorkflows(cwd: string, out: DoctorCheck[]): Promise<void> {
         found = true;
         if (/--results\b/.test(t)) out.push(check('workflow', 'pass', `${n}: okproof gate runs with --results.`));
         else out.push(check('workflow', 'fail', `${n}: okproof gate runs without --results; it would trust committed ledgers.`, 'Pass --results with the test result file.'));
-        if (!/--base/.test(t) && !/OKPROOF_REQUIRE_BASE/.test(text)) out.push(check('base', 'warn', `${n}: okproof gate runs without --base, so weakened criteria and changed tests are not detected. Add --base origin/<branch> and set OKPROOF_REQUIRE_BASE=1 (or --require-base) to fail a run that has no base.`, 'Pass --base origin/<branch> and enable --require-base.'));
+        if (!/(?:^|\s)--base(?:\s|=)/.test(t) && !/OKPROOF_REQUIRE_BASE/.test(text)) out.push(check('base', 'warn', `${n}: okproof gate runs without --base, so weakened criteria and changed tests are not detected. Add --base origin/<branch> and set OKPROOF_REQUIRE_BASE=1 (or --require-base) to fail a run that has no base.`, 'Pass --base origin/<branch> and enable --require-base.'));
       }
     }
     // The criteria and test guards compare with the merge base. A depth-1 checkout has none, so the guards fall back to the base tip and can report changes made on the base branch.

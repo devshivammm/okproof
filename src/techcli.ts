@@ -61,7 +61,7 @@ export async function runDiffCommand(list: string[], format: string | undefined)
   }
 }
 
-/** okproof revert-check: returns the exit code (0 covered, 1 uncovered, 2 could not run). */
+/** okproof revert-check: returns the exit code (0 covered, 1 uncovered or inconclusive, 2 could not run). */
 export async function runRevertCommand(list: string[], format: string | undefined): Promise<number> {
   try {
     const p = parse(list, ['base', 'test', 'results', 'format', 'issue', 'timeout', 'max-runs', 'max-mutants'], ['allow-uncovered', 'mutate', 'allow-survivors', 'inherit-env'], 'revert-check');
@@ -77,7 +77,7 @@ export async function runRevertCommand(list: string[], format: string | undefine
       maxRuns: positiveInt(p, 'max-runs', 20, 1000),
       log: (l) => console.log(l),
     });
-    if (!r.ok) console.error('okproof revert-check: some criteria are uncovered: their tests do not exercise the change.');
+    if (!r.ok) console.error('okproof revert-check: some criteria are uncovered or inconclusive; inspect observed outcomes before claiming coverage.');
     return r.ok ? 0 : 1;
   } catch (e) {
     console.error(errorMessage(e));

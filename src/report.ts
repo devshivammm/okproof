@@ -3,7 +3,7 @@
 // No script, no external asset, no network: inline CSS only, and a CSP meta tag that allows
 // nothing else. Criterion text and test titles come from issues and test files, so every
 // interpolated value goes through esc(). With several ledgers (for example the artifacts of
-// earlier runs, given oldest first) the report shows a history per issue; with one it shows
+// earlier runs, in supplied order) the report shows a history per issue; with one it shows
 // that run.
 import { errorMessage } from './errors.js';
 import { readdir } from 'node:fs/promises';
@@ -98,7 +98,7 @@ function reportDecision(ledger: Ledger): string {
   const metrics = VERDICTS.filter((v) => v === 'met' || counts.verdicts[v] > 0)
     .map((v) => `<div><dt>${esc(v)}</dt><dd class="${esc(v)}">${counts.verdicts[v]}</dd></div>`).join('');
   const liveDetails = live.length ? `<p class="mute">Still needs a live check after deploy: ${live.slice(0, MAX_ATTENTION_ENTRIES).map((v) => esc(`${v.id} (${v.why})`)).join(', ')}${live.length > MAX_ATTENTION_ENTRIES ? `; and ${live.length - MAX_ATTENTION_ENTRIES} more` : ''}.</p>` : '';
-  return `<div class="report-decision"><div><span class="mute">Latest saved result</span><strong class="${status}">${verdict}</strong></div><span class="report-met-count">${counts.verdicts.met} / ${counts.total} criteria met</span></div><dl class="report-counts" aria-label="Latest saved verdict counts">${metrics}</dl>${reason ? `<p>Blocked because ${esc(reason)}</p>` : ''}${liveDetails}`;
+  return `<div class="report-decision"><div><span class="mute">Latest supplied result</span><strong class="${status}">${verdict}</strong></div><span class="report-met-count">${counts.verdicts.met} / ${counts.total} criteria met</span></div><dl class="report-counts" aria-label="Latest supplied verdict counts">${metrics}</dl>${reason ? `<p>Blocked because ${esc(reason)}</p>` : ''}${liveDetails}`;
 }
 
 function reportAttention(ledger: Ledger): string {
@@ -154,7 +154,7 @@ function criteriaTable(ledger: Ledger): string {
   return reportTable(`Criteria for issue #${ledger.issue}`, ['Criterion', 'Text', 'Verdict', 'Level', 'Tests'], body);
 }
 
-/** The report as one HTML document. Runs are in the order given (oldest first). */
+/** The report as one HTML document. Runs are in the supplied order; timestamps do not reorder them. */
 export function buildReportHtml(runs: ReportRun[]): string {
   const issues = new Map<string, ReportRun[]>();
   for (const r of runs) {
@@ -166,8 +166,8 @@ export function buildReportHtml(runs: ReportRun[]): string {
   const contents = issueRuns.map(([issue], i) => `<li><a href="#issue-${i + 1}">Issue #${esc(issue)} summary</a> · <a href="#criteria-${i + 1}">Issue #${esc(issue)} criteria</a></li>`).join('');
   const sections = issueRuns.map(([issue, list], i) => {
     const latest = list[list.length - 1]!;
-    const history = list.length > 1 ? `<h3>History (${list.length} runs, oldest first)</h3>${historyTable(list, `Run history for issue #${issue}`)}` : '';
-    return `<section><h2 id="issue-${i + 1}" tabindex="-1">#${esc(issue)} ${esc(latest.ledger.title)}</h2>${reportDecision(latest.ledger)}${reportAttention(latest.ledger)}${reportSource(latest)}${historyTable([latest], `Latest run for issue #${issue}`)}${history}<h3 id="criteria-${i + 1}" tabindex="-1">Criteria in ${esc(latest.label)}</h3>${criteriaTable(latest.ledger)}</section>`;
+    const history = list.length > 1 ? `<h3>History (${list.length} runs, supplied order)</h3>${historyTable(list, `Run history for issue #${issue}`)}` : '';
+    return `<section><h2 id="issue-${i + 1}" tabindex="-1">#${esc(issue)} ${esc(latest.ledger.title)}</h2>${reportDecision(latest.ledger)}${reportAttention(latest.ledger)}${reportSource(latest)}${historyTable([latest], `Latest supplied run for issue #${issue}`)}${history}<h3 id="criteria-${i + 1}" tabindex="-1">Criteria in ${esc(latest.label)}</h3>${criteriaTable(latest.ledger)}</section>`;
   });
   const wide = wideClaims(runs.map((r) => r.ledger));
   const wideHtml = wide.length ? `<section><h2>Tests claiming more than ${WIDE_CLAIM_NOTE_ABOVE} criteria</h2><p class="mute">One test standing in for many criteria: check it really proves each one, or set a limit with --max-claims.</p><ul>${wide.map((w) => `<li>${esc(w.title)}: ${w.ids.length} criteria (${esc(w.ids.join(', '))})</li>`).join('')}</ul></section>` : '';
@@ -179,7 +179,7 @@ export function buildReportHtml(runs: ReportRun[]): string {
 <title>okproof report</title><style>${CSS}${REPORT_CSS}</style></head><body class="report-ui">
 <main>
 <h1>okproof report</h1>
-<p class="mute">${runs.length} ledger${runs.length === 1 ? '' : 's'}, ${issues.size} issue${issues.size === 1 ? '' : 's'}. Static file: no scripts, no external assets. Verdicts are those in the ledger files; this report does not re-judge them. ${total.flaky} flaky test result${total.flaky === 1 ? '' : 's'} across all runs.</p>
+<p class="mute">${runs.length} ledger${runs.length === 1 ? '' : 's'}, ${issues.size} issue${issues.size === 1 ? '' : 's'}. Runs are in supplied order; each issue status is from its last supplied run. Static file: no scripts, no external assets. Verdicts are those in the ledger files; this report does not re-judge them. ${total.flaky} flaky test result${total.flaky === 1 ? '' : 's'} across all runs.</p>
 ${contents ? `<nav aria-label="On this page"><ul>${contents}</ul></nav>` : ''}
 ${sections.join('\n')}
 ${wideHtml}

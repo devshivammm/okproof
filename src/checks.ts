@@ -113,7 +113,7 @@ function entryMessage(e: LedgerEntry): string {
 }
 
 /** The check run's conclusion, title, summary and annotations. Pure. */
-export function buildCheckOutput(groups: CheckGroup[], gate: { ok: boolean; problems: string[] }, opts: { runUrl?: string } = {}): CheckOutput {
+export function buildCheckOutput(groups: CheckGroup[], gate: { ok: boolean; problems: string[] }, opts: { runUrl?: string; advisories?: readonly string[] } = {}): CheckOutput {
   const annotations: Annotation[] = [];
   let omitted = 0;
   const add = (a: Annotation | undefined): void => {
@@ -147,7 +147,7 @@ export function buildCheckOutput(groups: CheckGroup[], gate: { ok: boolean; prob
   const all = groups.flatMap((g) => g.ledgers.flatMap((l) => l.entries));
   const met = all.filter((e) => e.verdict === 'met').length;
   const title = gate.ok ? `Every criterion proven (${met} of ${all.length})` : `Not proven: ${met} of ${all.length} criteria met`;
-  const body = renderReport(groups.map((g) => ({ dir: g.dir, ledgers: g.ledgers })), gate, { runUrl: opts.runUrl }).split('\n').slice(1).join('\n');
+  const body = renderReport(groups.map((g) => ({ dir: g.dir, ledgers: g.ledgers })), gate, { runUrl: opts.runUrl, advisories: opts.advisories }).split('\n').slice(1).join('\n');
   const summary = truncateAtRow(body, MAX_SUMMARY_CHARS, 'the job summary') + (omitted > 0 ? `\n_${omitted} more annotation${omitted === 1 ? '' : 's'} not shown._\n` : '');
   return { conclusion: gate.ok ? 'success' : 'failure', title, summary, annotations, omitted };
 }

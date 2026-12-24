@@ -6,7 +6,7 @@ Evidence level E3 ("survived adversarial verification") rests on three kinds of 
 | --- | --- | --- |
 | `verify-<n>.json` | `okproof verify` | a criterion's verdict is `held` |
 | `diff-<n>.json` | `okproof diff` (differential proof) | a criterion is `proven-by-change` or `covered` |
-| `revert-<n>.json` | `okproof revert-check` | a criterion is `proven-by-change` or `covered` |
+| `revert-<n>.json` | `okproof revert-check` | version 2 `covered`, backed by an observed tagged failure |
 
 (`mutate-<n>.json` is written the same way and carries the same stamp.) These files are the output of a job. They are not
 something a person or a pull request writes. If anyone could commit them, anyone could claim E3 without a verifier ever running.

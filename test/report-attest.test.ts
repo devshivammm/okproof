@@ -49,14 +49,14 @@ test('report: static, escaped, no script or external asset, counts and history',
   for (const href of links) assert.ok(html.includes(`id="${href!.slice(1)}" tabindex="-1"`));
   assert.match(html, /<nav aria-label="On this page">/);
   assert.match(html, /<main>/);
-  assert.match(html, /<div class="wrap" role="region" aria-label="Latest run for issue #7" tabindex="0"><table><caption>Latest run for issue #7<\/caption>/);
+  assert.match(html, /<div class="wrap" role="region" aria-label="Latest supplied run for issue #7" tabindex="0"><table><caption>Latest supplied run for issue #7<\/caption>/);
   assert.match(html, /<th scope="col">Verdict<\/th>/);
   assert.match(html, /<th scope="row"><code>7\.2<\/code><\/th>/);
   assert.match(html, /<td class="unproven">unproven<\/td>/);
   assert.ok(!html.includes('<img src=x'), 'criterion text is escaped');
   assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
   assert.ok(html.includes('Title &lt;7&gt;'));
-  assert.match(html, /History \(2 runs, oldest first\)/);
+  assert.match(html, /History \(2 runs, supplied order\)/);
   assert.match(html, /#8 /);
   const c = countEntries(ledger('7', ['met', 'failed', 'unproven', 'untested', 'insufficient']).entries);
   assert.deepEqual(c.verdicts, { met: 1, failed: 1, unproven: 1, untested: 1, insufficient: 1, flaky: 0, partial: 0, 'wrong-build': 0 });

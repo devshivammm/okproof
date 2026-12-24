@@ -249,7 +249,7 @@ test('readAdversarial reads verify, diff and revert files and ignores stale or m
     ] }),
   );
   await writeFile(join(dir, 'diff-7.json'), JSON.stringify({ criteriaHash: criteriaHash(proof), results: [{ criterionId: '7.once', verdict: 'proven-by-change' }, { criterionId: '7.1', verdict: 'unchanged' }] }));
-  await writeFile(join(dir, 'revert-7.json'), JSON.stringify({ criteriaHash: criteriaHash(proof), results: { '7.low': 'covered' } }));
+  await writeFile(join(dir, 'revert-7.json'), JSON.stringify({ version: 2, allowUncovered: false, changedSourceFiles: ['src/x.ts'], criteriaHash: criteriaHash(proof), runs: [{ label: 'src/x.ts', files: ['src/x.ts'], flipped: ['7.low'], unobserved: [], observedPassing: [], resultsMissing: false }], criteria: proof.criteria.map((c) => c.id === '7.low' ? { id: c.id, status: 'covered', allowed: false, coveredBy: ['src/x.ts'] } : { id: c.id, status: 'untested', allowed: false, coveredBy: [] }) }));
   const map = await readAdversarial(dir, proof);
   assert.deepEqual(map.get('7.1'), { verified: true });
   assert.deepEqual(map.get('7.once'), { byChange: true });

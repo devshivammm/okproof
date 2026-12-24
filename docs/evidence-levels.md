@@ -13,7 +13,7 @@ a criterion needs.
 | E0 | claimed | The criterion exists. Nothing else. (A failing tagged test, or a verifier refutation, puts a criterion back here.) |
 | E1 | a tagged test passed | At least one test tagged `[okproof:<id>]` passed. |
 | E2 | solid test | Every tagged test not set aside by quarantine passed cleanly, and at least one qualifies under the assertion policy and is not called unrelated by lint: a positive runner count or enabled and permitted source lint; unknown counts can qualify only when strict assertions are off. |
-| E3 | survived adversarial verification | E2, and `okproof verify` ended `held` for the criterion, or a diff or revert file marks it `proven-by-change` or `covered` (below). |
+| E3 | survived adversarial verification | E2, and `okproof verify` ended `held` for the criterion, or a diff marks it `proven-by-change` or a version 2 revert file records observed failure and `covered` (below). |
 | E4 | proven in CI | E3, produced in CI by `okproof gate --results <file>` from this job's own results, on a commit whose `.okproof/` folder is identical to the base branch's. |
 
 **Requiring a level.** Put tokens in one `{...}` block at the start of the
@@ -53,7 +53,7 @@ what is missing:
 ```
 #142 criterion 142.counter has E2 evidence but requires E3: survive adversarial
 verification: run okproof verify until it holds for 142.counter, or add
-.okproof/diff-142.json or revert-142.json marking it proven-by-change or covered.
+.okproof/diff-142.json marking it proven-by-change, or a version 2 revert-142.json recording observed failure and covered.
 ```
 
 The MCP `okproof_status` tool shows the same levels and a "Raise the evidence"
@@ -64,7 +64,7 @@ proof file `<n>.md`:
 
 - `verify-<n>.json`, written by `okproof verify`: a result with verdict `held`.
 - `diff-<n>.json`, written by `okproof diff`: a criterion with status `proven-by-change`.
-- `revert-<n>.json`, written by `okproof revert-check`: a criterion with status `covered`.
+- `revert-<n>.json`, written by `okproof revert-check`: version 2 `covered` backed by an observed tagged failure. Legacy receipts require a fresh run.
 
 [The differential and revert checks](differential-and-revert.md) do not use a
 model. Each file must have a `criteriaHash` matching the current proof criteria.

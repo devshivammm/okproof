@@ -21,6 +21,11 @@ const id = proof.criteria[0]!.id;
 const CI = { ci: { runId: '9001', runAttempt: '1' } };
 const stamp = (runId: string, runAttempt = '1') => ({ runId, runAttempt, repository: 'o/r', sha: 'abc' });
 const change = (h: string | undefined, produced?: unknown) => ({ ...(h === undefined ? {} : { criteriaHash: h }), ...(produced === undefined ? {} : { produced }), criteria: [{ id, status: 'proven-by-change' }] });
+const reverted = (h: string | undefined, produced?: unknown) => ({
+  version: 2, allowUncovered: false, changedSourceFiles: ['src/x.ts'], ...(h === undefined ? {} : { criteriaHash: h }), ...(produced === undefined ? {} : { produced }),
+  runs: [{ label: 'src/x.ts', files: ['src/x.ts'], flipped: [id], unobserved: [], observedPassing: [], resultsMissing: false }],
+  criteria: [{ id, status: 'covered', allowed: false, coveredBy: ['src/x.ts'] }],
+});
 const held = (h: string | undefined, produced?: unknown) => ({
   issue: '7',
   title: 'Counter',
@@ -39,7 +44,7 @@ async function folder(files: Record<string, unknown>): Promise<string> {
 const got = async (dir: string, opts: Parameters<typeof readAdversarial>[2]) => (await readAdversarial(dir, proof, opts)).get(id);
 
 for (const kind of ['diff', 'revert', 'verify'] as const) {
-  const body = (h: string | undefined, p?: unknown) => (kind === 'verify' ? held(h, p) : change(h, p));
+  const body = (h: string | undefined, p?: unknown) => (kind === 'verify' ? held(h, p) : kind === 'revert' ? reverted(h, p) : change(h, p));
   const file = `${kind}-7.json`;
   const mark = (a: { verified?: boolean; byChange?: boolean } | undefined) => (kind === 'verify' ? a?.verified : a?.byChange);
 

@@ -33,7 +33,7 @@ test('latest proven run is separate from historical failures; all known non-met 
   const html = buildReportHtml([{ label: 'prior', ledger: mixed }, { label: 'current', ledger: allMet }]);
   assert.match(html, /class="report-decision"[\s\S]*?<strong class="met">proven<\/strong>[\s\S]*?3 \/ 3 criteria met/);
   assert.doesNotMatch(html, /class="report-attention"/);
-  assert.match(html, /History \(2 runs, oldest first\)/);
+  assert.match(html, /History \(2 runs, supplied order\)/);
   assert.match(html, /prior[\s\S]*?not proven/);
   const ledger: Ledger = { issue: '99', title: '<unsafe>', proven: false, entries: VERDICTS.map((verdict, i) => ({ id: `99.${i + 1}`, text: '<script>criterion</script>', verdict, tests: [], level: 0, required: 2, reason: '<reason>' })) };
   const multi = buildReportHtml([{ label: 'all verdicts', ledger }]);

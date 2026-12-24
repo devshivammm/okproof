@@ -7,6 +7,11 @@ Two settings decide what "unknown" means:
 - **Strict assertions** (`--strict-assertions`, `OKPROOF_STRICT_ASSERTIONS=1`, the reporter option `strictAssertions: true`, the Action input `strict-assertions`, which is `true` by default). With it on, a passing test whose count is unknown is weak. With it off (the command line default), unknown is not weak and the criterion can be `met`. A count of exactly `0` is weak either way.
 - **Lint** (`--lint` on `ingest` and `gate`; the Action's `lint` input, `auto` by default). It reads your test source and can supply an assertion signal for an unknown count, or mark a test weak. The `--exclude-lint-upgraded` policy refuses lint-supplied counts. It never overrides a count the runner reported, with one exception (below).
 
+The ledger Markdown and PR evidence table label source-lint evidence, unknown counts,
+counts with unspecified origin, and existing manual records. An older ledger with a
+count but no recorded source does not gain runtime provenance from this display.
+These labels do not change the criterion's evidence grade or verdict.
+
 ## The table
 
 | Input | How the count is obtained | If unknown | okproof still guarantees | okproof does not guarantee |
@@ -138,7 +143,7 @@ Source: `src/ledger.ts` (`isWeak`, `buildLedger`) and `src/evidence.ts` (`gradeE
 - Every claiming test must be `passed`. Any flaky test makes the criterion `flaky`; anything else not passed makes it `failed`.
 - If every claiming test is weak, the verdict is `unproven`. Otherwise it is `met`, subject to the required level.
 - **`unproven`**: the tagged tests passed, but none is known to have asserted. In the runs it was exit 1 from `gate` and the line `is UNPROVEN (no assertions): add a real assertion to ...`.
-- **`insufficient`**: the tests would make the criterion `met`, but its evidence level is below the level it requires. A criterion written `{E3}` with a passing, counted test gave: `criterion 3.1 has E2 evidence but requires E3: survive adversarial verification ...`, and `explain 3.1` showed `verdict: INSUFFICIENT EVIDENCE   evidence E2/E3`. Assertion counts do not lift a criterion past E2; E3 needs `okproof verify`, or a diff or revert file marking it `proven-by-change` or `covered`.
+- **`insufficient`**: the tests would make the criterion `met`, but its evidence level is below the level it requires. A criterion written `{E3}` with a passing, counted test gave: `criterion 3.1 has E2 evidence but requires E3: survive adversarial verification ...`, and `explain 3.1` showed `verdict: INSUFFICIENT EVIDENCE   evidence E2/E3`. Assertion counts do not lift a criterion past E2; E3 needs `okproof verify`, or a diff marking it `proven-by-change` or a version 2 revert file recording an observed tagged failure and `covered`.
 - Levels: a criterion with a passing tagged test is E1. E2 needs every tagged test passed cleanly, at least one not weak and not called unrelated by lint (`gradeEvidence`). A weak criterion therefore stops at E1.
 - `unproven` does not depend on `--min-level`: with `--min-level E1`, a test that asserted nothing was still `unproven`.
 

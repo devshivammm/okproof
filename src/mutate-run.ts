@@ -32,7 +32,7 @@ export interface MutateOptions {
   log?: (line: string) => void;
 }
 
-/** strong: every mutant in the files it depends on was killed. weakly-covered: some survived. unreached: it depends on no mutated file. */
+/** strong: no survivor across baseline-passing tagged criteria in the estimated region; weakly-covered: some survived there. Neither establishes full criterion strength. */
 export type MutateStatus = 'strong' | 'weakly-covered' | 'unreached' | 'failing' | 'untested';
 
 export interface MutantRecord extends Mutant {
@@ -238,8 +238,12 @@ export async function runMutate(opts: MutateOptions): Promise<MutateResult> {
     written.push(file);
     outFiles.push(path);
     say(`#${proof.issue} ${proof.title}`);
+    say('  Mutation labels use baseline-passing tagged criteria in the selected suite and an estimated region, not a measure of full criterion strength. Untagged failures alone are not independently credited as kills.');
     for (const c of criteria) {
-      say(`  ${c.id}  ${c.status}${c.allowed ? ' (allowed)' : ''}  killed ${c.killed}, survived ${c.survived}${c.reason ? `  - ${c.reason}` : ''}`);
+      const assessed = c.status === 'strong' || c.status === 'weakly-covered';
+      const label = c.status === 'strong' ? 'strong (suite-relative estimate)' : c.status;
+      const counts = assessed ? `criterion-attributed kills ${c.killed}, suite survivors in estimated region ${c.survived}` : 'mutation coverage not assessed';
+      say(`  ${c.id}  ${label}${c.allowed ? ' (allowed)' : ''}  ${counts}${c.reason ? `  - ${c.reason}` : ''}`);
       if (c.status === 'weakly-covered' && !c.allowed) ok = false;
     }
   }
