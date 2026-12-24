@@ -12,12 +12,15 @@ const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 type Criterion = { id: string; verdict: string; level: number; required: number };
 const tuple = (c: Criterion) => [c.id, c.verdict, c.level, c.required];
 
-// Read the displayed cells, not markup, styles or accessibility attributes.
+// Capture only the fixed neutral fixture IDs and verdict text in generated matrix rows.
 function displayedRows(html: string): Array<[string, string]> {
   return [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].flatMap(row => {
-    const cells = [...row[1]!.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)]
-      .map(cell => cell[1]!.replace(/<[^>]*>/g, '').trim());
-    return /^71\.\w+$/.test(cells[0] ?? '') ? [[cells[0]!, cells[2]!] as [string, string]] : [];
+    const cells = [...row[1]!.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)];
+    const id = /(?:^|>)\s*(71\.\w+)\s*(?:<|$)/.exec(cells[0]?.[1] ?? '')?.[1];
+    if (id === undefined) return [];
+    const verdict = /(?:^|>)\s*([a-z-]+)\s*(?:<|$)/.exec(cells[2]?.[1] ?? '')?.[1];
+    assert.ok(verdict, 'criterion row displays a verdict');
+    return [[id, verdict]];
   });
 }
 
