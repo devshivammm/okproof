@@ -53,6 +53,7 @@ test('saved report prints with readable light colors in either theme without cha
       const report = spawnSync(process.execPath, [cli, 'report', '--out', file, ...order.map(i => runs[i]!.path)], { cwd: root, env, encoding: 'utf8' });
       assert.equal(report.status, 0, report.stderr);
       let lightPalette: string[] | undefined;
+      let lightLogo: string | undefined;
       for (const theme of ['light', 'dark'] as const) {
         const page = await browser.newPage();
         try {
@@ -62,9 +63,16 @@ test('saved report prints with readable light colors in either theme without cha
           await page.goto(pathToFileURL(file).href);
           const palette = () => page.evaluate<string[]>(`(() => { const style = getComputedStyle(document.documentElement); return ['--bg','--fg','--mute','--line','--ok','--bad','--warn','--link'].map(name => style.getPropertyValue(name).trim()); })()`);
           const content = () => page.evaluate<string[]>(`[...document.querySelectorAll('.report-decision, .run-advisories, .report-attention, table')].map(e => e.textContent)`);
+          const logo = () => page.evaluate<string>(`getComputedStyle(document.querySelector('h1'), '::before').backgroundImage`);
           const screenPalette = await palette();
-          if (theme === 'light') lightPalette = screenPalette;
-          else assert.notDeepEqual(screenPalette, lightPalette, 'dark screen palette is preserved');
+          const screenLogo = await logo();
+          if (theme === 'light') {
+            lightPalette = screenPalette;
+            lightLogo = screenLogo;
+          } else {
+            assert.notDeepEqual(screenPalette, lightPalette, 'dark screen palette is preserved');
+            assert.notEqual(screenLogo, lightLogo, 'dark screen logo is preserved');
+          }
           const screen = await content();
           assert.match(screen.join(' '), /Recorded incomplete-run advisory/);
           await page.press('Tab');
@@ -78,17 +86,21 @@ test('saved report prints with readable light colors in either theme without cha
             await page.setViewport(width!, 840);
             await media('print');
             assert.deepEqual(await palette(), lightPalette, 'print uses the same light palette in both themes');
+            assert.equal(await logo(), lightLogo, 'the printed logo uses the light-background mark in both themes');
             assert.deepEqual(await content(), screen, 'print keeps the recorded verdicts and advisory');
             // Let Chromium select print media itself for the real PDF.
             await media('');
-            const pdf = await browser.cdp.send<{ data: string }>('Page.printToPDF', {
-              printBackground: false, displayHeaderFooter: false, paperWidth, paperHeight,
-              marginTop: .4, marginBottom: .4, marginLeft: .4, marginRight: .4,
-            }, page.sessionId);
-            assert.equal(Buffer.from(pdf.data, 'base64').subarray(0, 5).toString(), '%PDF-');
+            for (const printBackground of [false, true]) {
+              const pdf = await browser.cdp.send<{ data: string }>('Page.printToPDF', {
+                printBackground, displayHeaderFooter: false, paperWidth, paperHeight,
+                marginTop: .4, marginBottom: .4, marginLeft: .4, marginRight: .4,
+              }, page.sessionId);
+              assert.equal(Buffer.from(pdf.data, 'base64').subarray(0, 5).toString(), '%PDF-');
+            }
           }
           await media('screen');
           assert.deepEqual(await palette(), screenPalette, 'returning from print restores the same screen theme');
+          assert.equal(await logo(), screenLogo, 'returning from print restores the same screen logo');
         } finally { await page.close(); }
       }
     }
