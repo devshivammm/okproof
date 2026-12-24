@@ -8,9 +8,8 @@ import { parseProof } from '../src/proof.js';
 import { streamResultsFile } from '../src/results-stream.js';
 import { parseResults } from '../src/trust.js';
 
-// Native CTest 3.31.6 --output-junit, from madler/zlib at
-// 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf. The upstream example and example64
-// test names were given neutral criterion tags; example64 had DISABLED TRUE.
+// Sanitized native CTest 3.31.6 --output-junit report: neutral names, tags,
+// timestamp and output; native counts, statuses and disabled diagnostic retained.
 const fixture = fileURLToPath(new URL('../../test/fixtures/runners/ctest-3.31.6-disabled.xml', import.meta.url));
 const xml = readFileSync(fixture, 'utf8');
 
@@ -18,7 +17,7 @@ test('native CTest disabled testcase cannot prove its criterion in compatibility
   const outcomes = parseJUnit(xml);
   assert.deepEqual(outcomes.map(o => o.status), ['passed', 'skipped']);
   assert.deepEqual(parseResults(xml, fixture), outcomes);
-  const proof = parseProof('## #901 zlib\n- [ ] {#roundtrip} Demonstrates byte-for-byte round trips\n- [ ] {#largefile} Passes with large-file interface\n');
+  const proof = parseProof('## #901 Token checks\n- [ ] {#roundtrip} Demonstrates byte-for-byte round trips\n- [ ] {#largefile} Passes with large-file interface\n');
   assert.deepEqual(buildLedger(proof, outcomes).entries.map(e => e.verdict), ['met', 'failed']);
 });
 
