@@ -1,32 +1,32 @@
 {
-  "uuid": "4a85de3b-a7a8-49b9-a864-c4995090a849",
-  "historyId": "04baa638ea4c8842f77d1c47420f78f6",
-  "testCaseId": "36fe52fbbfe3f22dfca6e4fa09575967",
-  "name": "String interpolation",
-  "fullName": "tests.test_markupsafe#test_string_interpolation",
+  "uuid": "00000000-0000-4000-8000-000000000005",
+  "historyId": "00000000000000000000000000000004",
+  "testCaseId": "00000000000000000000000000000010",
+  "name": "Palette tokens",
+  "fullName": "tests.test_palette#test_palette_tokens",
   "status": "failed",
   "parameters": [
     {
-      "name": "_mod",
-      "value": "markupsafe._native"
+      "name": "variant",
+      "value": "fixture.backend"
     },
     {
-      "name": "template",
-      "value": "'%i'"
+      "name": "pattern",
+      "value": "pattern-red"
     },
     {
-      "name": "data",
-      "value": "3.14"
+      "name": "input",
+      "value": "token-one"
     },
     {
-      "name": "expect",
-      "value": "'3'"
+      "name": "expected",
+      "value": "result-three"
     }
   ],
   "labels": [
     {
       "name": "tag",
-      "value": "okproof:906.interpolate"
+      "value": "okproof:73.color"
     },
     {
       "name": "parentSuite",
@@ -34,7 +34,7 @@
     },
     {
       "name": "suite",
-      "value": "test_markupsafe"
+      "value": "test_palette"
     }
   ]
 }

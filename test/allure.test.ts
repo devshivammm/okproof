@@ -113,8 +113,8 @@ test('allure: ingest writes a ledger from an allure-results folder', async () =>
 });
 
 test('allure: native shared display title preserves parameter histories while merging a retry', async () => {
-  // Derived from a real allure-pytest + pytest-rerunfailures MarkupSafe run.
-  // Nonessential fields and the local module path are omitted.
+  // Sanitized native Allure report shape; fixture names, parameter values and IDs
+  // are neutral replacements that preserve the observed identity relationships.
   const fixture = fileURLToPath(new URL('../../test/fixtures/runners/allure-parameterized', import.meta.url));
   const r = await loadResults([fixture]);
   assert.equal(r.files.length, 5);
@@ -123,7 +123,7 @@ test('allure: native shared display title preserves parameter histories while me
   assert.equal(r.outcomes.filter((o) => o.status === 'failed').length, 1);
   assert.equal(new Set(r.outcomes.map((o) => o.allureHistoryId)).size, 4);
   assert.ok(r.outcomes.every((o) => o.allureHistoryId));
-  assert.ok(r.outcomes.every((o) => o.title === 'String interpolation [okproof:906.interpolate]'));
+  assert.ok(r.outcomes.every((o) => o.title === 'Palette tokens [okproof:73.color]'));
 });
 
 test('allure: same native history merges conservatively; absent history keeps legacy title merge', () => {

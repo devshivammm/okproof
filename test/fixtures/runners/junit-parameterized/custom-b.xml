@@ -1,14 +1,14 @@
 <?xml version='1.0' encoding='utf-8'?>
 <testsuites>
-  <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="2" time="0.035">
-    <testcase classname="tests.test_markupsafe" name="test_string_interpolation[markupsafe._native-%i-3.14-3]" file="tests/test_markupsafe.py" line="19" time="0.002">
+  <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="2" time="0.050">
+    <testcase classname="tests.test_palette" name="test_palette_tokens[fixture.backend-pattern-red-token-one-result-three]" file="tests/test_palette.py" line="12" time="0.004">
       <properties>
-        <property name="okproof" value="906.interpolate" />
+        <property name="okproof" value="73.color" />
       </properties>
     </testcase>
-    <testcase classname="tests.test_markupsafe" name="test_string_interpolation[markupsafe._native-%.2f-3.14-3.14]" file="tests/test_markupsafe.py" line="19" time="0.001">
+    <testcase classname="tests.test_palette" name="test_palette_tokens[fixture.backend-pattern-blue-token-one-result-one]" file="tests/test_palette.py" line="12" time="0.003">
       <properties>
-        <property name="okproof" value="906.interpolate" />
+        <property name="okproof" value="73.color" />
       </properties>
     </testcase>
   </testsuite>
