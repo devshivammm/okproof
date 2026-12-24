@@ -12,7 +12,7 @@ import { readFileCapped } from './proof.js';
 import { safeWriteFile } from './safe-write.js';
 import { ledgerSourceLabels } from './ledger-source-labels.js';
 import { validateLedger, type Ledger } from './ledger.js';
-import { CSS, esc, reportTable } from './report.js';
+import { CSS, esc, reportTable, reportRunAdvisories } from './report.js';
 
 export interface PageRun {
   label: string;
@@ -39,12 +39,13 @@ export function buildProofPage(runs: PageRun[], opts: { title?: string } = {}): 
       .map((id) => `<tr><th scope="row"><code>${esc(id)}</code></th><td>${esc(text.get(id))}</td>${list.map((r) => cell(r.ledger.entries.find((e) => e.id === id)?.verdict)).join('')}</tr>`)
       .join('');
     const state = latest.ledger.proven ? '<span class="met">proven</span>' : '<span class="failed">not proven</span>';
-    return `<section><h2 id="issue-${i + 1}" tabindex="-1">#${esc(issue)} ${esc(latest.ledger.title)} ${state}</h2>${reportTable(`Criterion history for issue #${issue}`, ['Criterion', 'Text', ...list.map((r) => r.label)], rows)}</section>`;
+    return `<section><h2 id="issue-${i + 1}" tabindex="-1">#${esc(issue)} ${esc(latest.ledger.title)} ${state}</h2>${reportRunAdvisories(list)}${reportTable(`Criterion history for issue #${issue}`, ['Criterion', 'Text', ...list.map((r) => r.label)], rows)}</section>`;
   });
   const digests = runs.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>#${esc(r.ledger.issue)}</td><td><code>${esc(r.sha256)}</code></td></tr>`).join('');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<style>@media print{html:root{color-scheme:light;--bg:#fff;--fg:#1c1f23;--mute:#5b636d;--line:#d6dae0;--ok:#116329;--bad:#b3261e;--warn:#8a5a00;--link:#134da5}[aria-label="Ledger digests"] td code{overflow-wrap:anywhere}}</style>
 <title>${esc(title)}</title><style>${CSS}</style></head><body>
 <main>
 <h1>${esc(title)}</h1>
