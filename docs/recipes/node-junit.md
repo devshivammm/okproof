@@ -57,13 +57,16 @@ test('boolean option leaves following token positional [okproof:71.boolean]', ()
 });
 ```
 
-Run `npx okproof check` to see the exact tags, then run the native tests in
-a POSIX shell and write the JUnit report:
+Run `npx okproof check` to see the exact tags, then run the native tests and
+let Node write the JUnit report:
 
 ```bash
-node --test --test-reporter=junit > junit.xml
+node --test --test-reporter=junit --test-reporter-destination=junit.xml
 npx okproof gate --results junit.xml --require-issues 71 --strict-assertions --lint
 ```
+
+Letting Node write the file avoids shell-specific output encodings; Windows
+PowerShell 5.1 writes UTF-16LE with `>`.
 
 The runner reports whether tests passed; the gate should report 2/2
 criteria met in this clean example. The native JUnit report carries
@@ -79,7 +82,7 @@ and use the normal [assertion evidence rules](../assertion-proof.md).
 Run just the first test and re-evaluate its actual report:
 
 ```bash
-node --test --test-reporter=junit test/literal.test.mjs > junit.xml
+node --test --test-reporter=junit --test-reporter-destination=junit.xml test/literal.test.mjs
 npx okproof gate --results junit.xml --require-issues 71 --strict-assertions --lint
 ```
 
@@ -116,7 +119,7 @@ that step with the native report command for your project:
 
 ```yaml
 - name: Run tests (JUnit)
-  run: node --test --test-reporter=junit > junit.xml
+  run: node --test --test-reporter=junit --test-reporter-destination=junit.xml
 ```
 
 Keep the separately generated okproof Action step, including its release
