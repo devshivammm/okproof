@@ -23,24 +23,24 @@ and it works on top of all of them.
    reproduces on a model-free replay counts. A model's opinion never decides a
    verdict.
 4. **Graded evidence, not pass/fail.** Evidence comes in levels (below).
-   Today the ledger records the verdict and the evidence behind it; the full
-   ladder is planned.
+   The ledger records the verdict and level for each criterion.
 5. **Neutral across vendors.** okproof audits runs from any agent or test
    runner (Playwright, Vitest, Jest, pytest, Cypress, Go) through open
    JUnit XML and CTRF formats. It does not care which agent wrote the change.
 
-### Evidence Levels (planned model)
+### Evidence levels
 
-| Level | Meaning | Status |
-|---|---|---|
-| E0 | Claimed: the agent or author says it is done | baseline, no evidence |
-| E1 | A test tagged to the criterion passed | shipped (`met` requires at least this) |
-| E2 | The passing test makes a real, relevant assertion | partly shipped: zero-assertion tests are `unproven` and `lint` flags them; relevance is not judged |
-| E3 | Survived adversarial attack | partly shipped: the optional verifier plus model-free replay; the Anthropic adapter is untested against the live API |
-| E4 | Verified in CI from the base branch | **shipped** (`gate --results`); an optional Sigstore attestation of the ledgers is the Action's `attest: true` |
+| Level | Automated evidence |
+|---|---|
+| E0 | Claimed, without a passing test; a failed claim or verifier refutation returns here. |
+| E1 | A tagged test passed. |
+| E2 | All claiming tests not set aside by quarantine pass cleanly; at least one qualifies under the assertion policy and is not flagged as unrelated by lint: a positive runner count or enabled and permitted source lint. Compatibility can accept unknown counts. |
+| E3 | E2 plus qualifying verifier, differential or revert evidence. |
+| E4 | E3 from the CI job's own results, with the proof folder confirmed identical to the base branch's and qualifying red-first evidence when required. |
 
-The ledger does not yet print a level per criterion; levels are the model the
-roadmap builds toward.
+E2 is required by default. These are evidence grades, not proof of correctness.
+See [Evidence levels](docs/evidence-levels.md) for the policy and the separate
+opt-in manual evidence path.
 
 ## What is checked today
 
