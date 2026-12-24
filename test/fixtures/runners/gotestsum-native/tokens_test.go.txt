@@ -1,0 +1,18 @@
+package palette
+
+import (
+ "os"
+ "strings"
+ "testing"
+)
+
+func TestPalette(t *testing.T) {
+ t.Run("equal_tokens[okproof:1.1]", func(t *testing.T) {
+  if got := strings.ToLower("BLUE"); got != "blue" { t.Fatalf("token mismatch: %s", got) }
+ })
+ t.Run("join_tokens[okproof:1.2]", func(t *testing.T) {
+  want := "blue,green"
+  if os.Getenv("NEUTRAL_TEST_FAIL") == "1" { want = "green,blue" }
+  if got := strings.Join([]string{"blue", "green"}, ","); got != want { t.Fatalf("join mismatch: %s", got) }
+ })
+}

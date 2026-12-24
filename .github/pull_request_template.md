@@ -5,11 +5,11 @@
 ## Acceptance checklist (see CONTRIBUTING.md)
 
 - [ ] One focused change, described above
-- [ ] A test that fails without the change and passes with it
+- [ ] Behaviour changes have a test that fails without the change and passes with it; documentation-only changes have verified links, commands, and examples
 - [ ] `npm test` passes locally (Chrome tests may skip on my machine)
-- [ ] `node scripts/pack-smoke.mjs` passes (if I touched package.json, the CLI or the exports)
+- [ ] `npm run smoke` passes (if I touched package.json, the CLI or the exports)
 - [ ] Every commit is signed off (`git commit -s`)
 - [ ] First PR only: I have commented "I have read the okproof CLA and I agree to it."
 - [ ] No new runtime dependency, no `RegExp` built from input, no secrets in code, tests or logs
 - [ ] Docs updated, with a fragment in changelog.d/ (see changelog.d/README.md; do not edit CHANGELOG.md)
-- [ ] Untested, flaky or assertion-less results still never count as proven
+- [ ] Untested, flaky, skipped or known-zero results do not supply proof; unknown counts are distinguished from measured assertions under compatibility and strict policy

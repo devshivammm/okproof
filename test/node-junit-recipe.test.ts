@@ -21,14 +21,17 @@ test('native Node JUnit recipe is linked and preserves test-step failure in CI',
   const doc = await readFile(recipe, 'utf8');
   assert.match(await readFile('docs/recipes/README.md', 'utf8'), /\]\(node-junit\.md\)/);
   assert.match(await readFile('docs/results-and-runners.md', 'utf8'), /\]\(recipes\/node-junit\.md\)/);
-  assert.match(doc, /node --test --test-reporter=junit > junit\.xml/);
+  const directReport = /node --test --test-reporter=junit --test-reporter-destination=junit\.xml/;
+  assert.match(doc, directReport);
+  assert.match(await readFile('README.md', 'utf8'), directReport);
+  assert.match(await readFile('docs/results-and-runners.md', 'utf8'), directReport);
   assert.match(doc, /npx okproof gate --results junit\.xml --require-issues 71 --strict-assertions --lint/);
   assert.match(doc, /npx okproof ingest junit\.xml --strict-assertions --lint/);
   assert.match(doc, /npx okproof report --out proof\.html \.okproof\/ledger-71\.json/);
   assert.match(doc, /npx okproof init --issue 71 --title "Parser token behavior" --workflow --runner junit/);
   assert.match(doc, /if: \$\{\{ !cancelled\(\) \}\}/);
   const yaml = snippet(doc, 'yaml', '- name: Run tests (JUnit)');
-  assert.match(yaml, /run: node --test --test-reporter=junit > junit\.xml/);
+  assert.match(yaml, directReport);
   assert.doesNotMatch(yaml, /continue-on-error|\|\| true/);
 });
 
@@ -57,13 +60,18 @@ test('copyable native Node recipe blocks produce complete, missing, and failed p
   assert.match(workflow, /run: npm test/);
   assert.match(workflow, /if: \$\{\{ !cancelled\(\) \}\}/);
 
-  const report = async (expectedRunner: number, paths: string[] = []) => {
-    const result = run(['--test', '--test-reporter=junit', ...paths]);
+  const report = async (expectedRunner: number, command: string) => {
+    const [node, ...args] = command.split(' ');
+    assert.equal(node, 'node');
+    const result = run(args);
     assert.equal(result.status, expectedRunner, result.stdout + result.stderr);
-    assert.match(result.stdout, /<testsuites/);
-    await writeFile(join(cwd, 'junit.xml'), result.stdout);
-    return result.stdout;
+    const xml = await readFile(join(cwd, 'junit.xml'), 'utf8');
+    assert.match(xml, /<testsuites/);
+    return xml;
   };
+  const wholeSuite = snippet(doc, 'bash', 'node --test ').split('\n')[0]!;
+  const missingTest = doc.split('\n').find((line) => line.startsWith('node --test ') && line.includes('test/literal.test.mjs'));
+  assert.ok(missingTest);
   function gate(expected: number) {
     const result = run([cli, 'gate', '--results', 'junit.xml', '--require-issues', '71', '--strict-assertions', '--lint', '--json']);
     assert.equal(result.status, expected, result.stdout + result.stderr);
@@ -71,7 +79,7 @@ test('copyable native Node recipe blocks produce complete, missing, and failed p
     return Object.fromEntries(json.dirs[0]!.ledgers[0]!.criteria.map(({ id, verdict, level }) => [id, [verdict, level]]));
   }
 
-  const complete = await report(0);
+  const complete = await report(0, wholeSuite);
   assert.match(complete, /\[okproof:71\.literal\]/);
   assert.match(complete, /\[okproof:71\.boolean\]/);
   assert.deepEqual(gate(0), { '71.literal': ['met', 2], '71.boolean': ['met', 2] });
@@ -82,14 +90,14 @@ test('copyable native Node recipe blocks produce complete, missing, and failed p
   assert.equal(html.status, 0, html.stdout + html.stderr);
   assert.match(await readFile(join(cwd, 'proof.html'), 'utf8'), /71\.literal/);
 
-  const missing = await report(0, ['test/literal.test.mjs']);
+  const missing = await report(0, missingTest);
   assert.doesNotMatch(missing, /\[okproof:71\.boolean\]/);
   assert.deepEqual(gate(1), { '71.literal': ['met', 2], '71.boolean': ['untested', 0] });
 
   const wrong = booleanSource.replace("assert.deepEqual(parsed.positionals, ['circle']);", "assert.deepEqual(parsed.positionals, ['triangle']);");
   assert.notEqual(wrong, booleanSource, 'negative control must change the assertion');
   await writeFile(booleanPath, wrong);
-  const failed = await report(1);
+  const failed = await report(1, wholeSuite);
   assert.match(failed, /<failure/);
   assert.deepEqual(gate(1), { '71.literal': ['met', 2], '71.boolean': ['failed', 0] });
 });

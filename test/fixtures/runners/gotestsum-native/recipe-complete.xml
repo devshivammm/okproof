@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="3" failures="0" errors="0" time="0.007577">
+	<testsuite tests="3" failures="0" time="0.008000" name="example.invalid/neutralpalette" timestamp="2026-12-24T16:47:01+05:30">
+		<properties>
+			<property name="go.version" value="go1.24.6 linux/amd64"></property>
+		</properties>
+		<testcase classname="example.invalid/neutralpalette" name="TestPalette/equal_tokens[okproof:1.1]" time="0.000000"></testcase>
+		<testcase classname="example.invalid/neutralpalette" name="TestPalette/join_tokens[okproof:1.2]" time="0.000000"></testcase>
+		<testcase classname="example.invalid/neutralpalette" name="TestPalette" time="0.000000"></testcase>
+	</testsuite>
+</testsuites>

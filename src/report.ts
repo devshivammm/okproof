@@ -53,6 +53,7 @@ export const CSS = `
 :root{color-scheme:light dark;--bg:#fff;--fg:#1c1f23;--mute:#5b636d;--line:#d6dae0;--ok:#116329;--bad:#b3261e;--warn:#8a5a00;--link:#134da5}
 @media (prefers-color-scheme:dark){:root{--bg:#14171a;--fg:#e6e8eb;--mute:#9aa3ad;--line:#2d333b;--ok:#56d364;--bad:#ff7b72;--warn:#e3b341;--link:#8ab4ff}}
 body{margin:0 auto;max-width:64rem;padding:1.5rem 1rem;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+h1,h2,h3{overflow-wrap:anywhere}
 h1{font-size:1.4rem}h2{font-size:1.15rem;margin-top:2rem}table{border-collapse:collapse;width:100%;margin:.5rem 0}
 caption{font-weight:600;text-align:left;padding:.25rem 0}
 th,td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:600}
@@ -60,6 +61,7 @@ th,td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;v
 a{color:var(--link)}:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 main > nav a{display:inline-block;box-sizing:border-box;min-width:24px;min-height:24px;padding:.125rem .25rem}
 .wrap{overflow-x:auto}code{font-family:ui-monospace,monospace;font-size:.9em}
+.run-advisories{border-inline-start:3px solid var(--warn);padding:.25rem .75rem;margin:1rem 0;overflow-wrap:anywhere}.run-advisories h3{margin:.25rem 0}.run-advisories ul{padding-inline-start:1.25rem}.run-advisories p{margin:.35rem 0}
 `;
 
 // Report-only styles keep the history/proof-page presentation and its keyboard contract unchanged.
@@ -68,7 +70,7 @@ const REPORT_CSS = `
 .report-ui{max-width:58rem;font-size:15px}.report-ui h1{display:flex;align-items:center;gap:.6rem;font-size:1.5rem;margin:0 0 1rem}
 .report-ui h1::before{content:"";display:block;width:1.9rem;height:1.9rem;flex:none;background:center/contain no-repeat url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzYgMTM4IiB3aWR0aD0iMTM2IiBoZWlnaHQ9IjEzOCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJva3Byb29mIGV2aWRlbmNlIGdhdGUgbWFyayBjb25jZXB0Ij48dGl0bGU+b2twcm9vZiBldmlkZW5jZSBnYXRlIG1hcmsgY29uY2VwdDwvdGl0bGU+PHBhdGggZD0iTTEzIDM2IEw3NyA5IFE4MyA2IDg3IDEwIFE5MCAxMyA5MCAxOCBMOTAgMzIgTDM2IDU1IEwzNiAxMDAgTDEzIDExMCBaIiBmaWxsPSIjMTAyYjI0Ii8+PHBhdGggZD0iTTQyIDU4IEwxMDYgMzEgUTExMyAyOCAxMTcgMzIgUTEyMCAzNSAxMjAgNDEgTDEyMCA5OCBMOTggMTA3IEw5OCA2NSBMNjUgNzkgTDY1IDEyMCBMNDIgMTMwIFoiIGZpbGw9IiMwYTZiM2EiLz48L3N2Zz4=)}
 @media (prefers-color-scheme:dark){.report-ui h1::before{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzYgMTM4IiB3aWR0aD0iMTM2IiBoZWlnaHQ9IjEzOCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJva3Byb29mIEV2aWRlbmNlIEdhdGUgbWFyayBmb3IgZGFyayBzdXJmYWNlcyI+PHRpdGxlPm9rcHJvb2YgRXZpZGVuY2UgR2F0ZSBtYXJrIGZvciBkYXJrIHN1cmZhY2VzPC90aXRsZT48cGF0aCBkPSJNMTMgMzYgTDc3IDkgUTgzIDYgODcgMTAgUTkwIDEzIDkwIDE4IEw5MCAzMiBMMzYgNTUgTDM2IDEwMCBMMTMgMTEwIFoiIGZpbGw9IiNmNGZmZjciLz48cGF0aCBkPSJNNDIgNTggTDEwNiAzMSBRMTEzIDI4IDExNyAzMiBRMTIwIDM1IDEyMCA0MSBMMTIwIDk4IEw5OCAxMDcgTDk4IDY1IEw2NSA3OSBMNjUgMTIwIEw0MiAxMzAgWiIgZmlsbD0iIzU1OWQ3NSIvPjwvc3ZnPg==)}}
-.report-ui section{margin-block:2rem;padding-block-start:.25rem}.report-ui h2{font-size:1.2rem;margin:0 0 .8rem;overflow-wrap:anywhere}
+.report-ui section{margin-block:2rem;padding-block-start:.25rem}.report-ui h2{font-size:1.2rem;margin:0 0 .8rem}
 .report-decision{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:1rem}
 .report-decision:has(.failed){border-left-color:var(--bad)}.report-decision:has(.met){border-left-color:var(--ok)}.report-decision strong{font-size:1.5rem;display:block;text-transform:capitalize}
 .report-decision .report-met-count{font-size:1.2rem;font-weight:700;text-align:end}
@@ -88,6 +90,23 @@ const NEXT_STEP: Record<Exclude<LedgerEntry['verdict'], 'met'>, string> = {
   partial: 'Obtain complete results and rerun.',
   'wrong-build': 'Confirm the tested build identity and rerun.',
 };
+
+/** Surface only stored run advisories, independently of the saved criterion verdicts. */
+export function reportRunAdvisories(runs: readonly ReportRun[]): string {
+  const affected = runs.filter(({ ledger }) => (ledger.incomplete?.length ?? 0) > 0);
+  if (affected.length === 0) return '';
+  const limit = MAX_ATTENTION_ENTRIES;
+  const latest = runs[runs.length - 1];
+  const short = (value: string): string => esc(value.length > 300 ? value.slice(0, 300) + '…' : value);
+  const items = affected.slice(-limit).map(run => {
+    const reasons = run.ledger.incomplete!;
+    const details = reasons.slice(0, limit).map(short).join('; ');
+    const more = reasons.length > limit ? `; ${reasons.length - limit} more recorded reasons` : '';
+    return `<li><strong>${short(run.label)}${run === latest ? ' (latest supplied run)' : ''}:</strong> ${details}${more}</li>`;
+  }).join('');
+  const omitted = affected.length > limit ? `<p class="mute">${affected.length - limit} earlier affected runs not shown.</p>` : '';
+  return `<div class="run-advisories"><h3>Recorded incomplete-run advisory</h3><p>A failing result may be missing; rerun the tests before trusting a met criterion. Saved verdicts are unchanged.</p>${omitted}<ul>${items}</ul></div>`;
+}
 
 function reportDecision(ledger: Ledger): string {
   const counts = countEntries(ledger.entries);
@@ -167,7 +186,7 @@ export function buildReportHtml(runs: ReportRun[]): string {
   const sections = issueRuns.map(([issue, list], i) => {
     const latest = list[list.length - 1]!;
     const history = list.length > 1 ? `<h3>History (${list.length} runs, supplied order)</h3>${historyTable(list, `Run history for issue #${issue}`)}` : '';
-    return `<section><h2 id="issue-${i + 1}" tabindex="-1">#${esc(issue)} ${esc(latest.ledger.title)}</h2>${reportDecision(latest.ledger)}${reportAttention(latest.ledger)}${reportSource(latest)}${historyTable([latest], `Latest supplied run for issue #${issue}`)}${history}<h3 id="criteria-${i + 1}" tabindex="-1">Criteria in ${esc(latest.label)}</h3>${criteriaTable(latest.ledger)}</section>`;
+    return `<section><h2 id="issue-${i + 1}" tabindex="-1">#${esc(issue)} ${esc(latest.ledger.title)}</h2>${reportDecision(latest.ledger)}${reportRunAdvisories(list)}${reportAttention(latest.ledger)}${reportSource(latest)}${historyTable([latest], `Latest supplied run for issue #${issue}`)}${history}<h3 id="criteria-${i + 1}" tabindex="-1">Criteria in ${esc(latest.label)}</h3>${criteriaTable(latest.ledger)}</section>`;
   });
   const wide = wideClaims(runs.map((r) => r.ledger));
   const wideHtml = wide.length ? `<section><h2>Tests claiming more than ${WIDE_CLAIM_NOTE_ABOVE} criteria</h2><p class="mute">One test standing in for many criteria: check it really proves each one, or set a limit with --max-claims.</p><ul>${wide.map((w) => `<li>${esc(w.title)}: ${w.ids.length} criteria (${esc(w.ids.join(', '))})</li>`).join('')}</ul></section>` : '';

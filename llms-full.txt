@@ -77,7 +77,7 @@ test('The palette includes blue [okproof:142.blue]', () => {
 **Run the test and gate its results.**
 
 ```bash
-node --test --test-reporter=junit tests/palette.test.mjs > junit.xml
+node --test --test-reporter=junit --test-reporter-destination=junit.xml tests/palette.test.mjs
 npx okproof gate --results junit.xml --require-issues 142 --strict-assertions --lint
 ```
 
@@ -3041,7 +3041,8 @@ npx okproof page .okproof          # every ledger-*.json in a folder, by name
 ```
 
 Pass ledgers oldest first if you want chronological history. Both the page and report display runs in supplied order (a folder contributes its files sorted by name); neither sorts by timestamps. Each issue status is from its last supplied run. Run labels include parent-folder suffixes when short labels collide. A cell labeled “Not in this run” means the criterion was absent.
-Verdicts are copied from the ledgers, never re-judged. In both `okproof page` and `okproof report`, use Tab and Enter to
+Verdicts are copied from the ledgers, never re-judged. Both views show recorded incomplete-run advisories, including
+when all criteria are met and for affected historical runs. They are not a new gate decision. In both `okproof page` and `okproof report`, use Tab and Enter to
 jump to a section, and Tab again to focus its table for horizontal scrolling with the arrow keys.
 
 ## No hosting
@@ -3251,15 +3252,17 @@ A test claims a criterion by carrying `[okproof:<id>]` in the title the runner r
 
 | Stack | How to tag and export |
 | --- | --- |
-| Native Node test runner | Tag the leaf `node:test` title and run `node --test --test-reporter=junit > junit.xml`. See [native Node JUnit recipe](recipes/node-junit.md) for strict source lint, CI, and local reports. |
+| Native Node test runner | Tag the leaf `node:test` title and run `node --test --test-reporter=junit --test-reporter-destination=junit.xml`. See [native Node JUnit recipe](recipes/node-junit.md) for strict source lint, CI, and local reports. |
 | Bats (Bash) | Tag the `@test` title and export native TAP or JUnit. See [Bats native TAP and JUnit](#bats-native-tap-and-junit) for compatibility and strict limits. |
 | pytest | The tag must be in the test id. Use `@pytest.mark.parametrize("x", [...], ids=["case a [okproof:1.1]", ...])`, or a function name with the tag in a `pytest.param(..., id="... [okproof:1.1]")`. A tag only in a docstring or comment is not in the JUnit name. Or mark the test `@pytest.mark.okproof("1.1")` and record it with a conftest fixture (see [other ways to attach](other-ways-to-attach.md)). Set `junit_family=xunit1` (in `pytest.ini`) so `classname` and `file` are written. |
-| Go | `gotestsum --junitfile junit.xml ./...` and `t.Run("works [okproof:1.1]", ...)`; subtests report as `Test/works_[okproof:1.1]` and still carry the tag. |
+| Go | `gotestsum --junitfile junit.xml ./...` and `t.Run("equal_tokens[okproof:1.1]", ...)`; subtests report as `Test/equal_tokens[okproof:1.1]`. See the naming note below for strict source lint. |
 | JUnit 5 (Java, Kotlin) | `@DisplayName("formats bytes [okproof:1.1]")` may carry the criterion when the producer puts the display name in the testcase name; inspect the generated XML. Configure the reporter as needed (for example Surefire `reportNameFormat` or Gradle JUnit XML). Kotlin may name the method in backticks. See [JUnit Platform Console legacy XML](#junit-platform-console-legacy-xml) for method-name reports. |
 | .NET | `dotnet test --logger "junit;LogFilePath=junit.xml"` (the JUnit logger package) or convert a `.trx` file with a JUnit converter first. `[Fact(DisplayName = "signs in [okproof:1.1]")]`. |
 | RSpec | `rspec --format RspecJunitFormatter --out junit.xml` (the `rspec_junit_formatter` gem); put the tag in the `it "..."` string. |
 | Cypress | `--reporter junit --reporter-options mochaFile=results/junit-[hash].xml`, then `--results 'results/*.xml'`. A single `mochaFile=junit.xml` is overwritten by each spec. |
 | Playwright | Shards write one file each; ingest them with a glob. The okproof reporter counts `expect` steps. |
+
+**Go JUnit with source lint.** Go replaces spaces with underscores in subtest names. A spaced title may still claim the criterion, but the reported name may not match lint’s source title. Use underscores in the source title without a space before the tag, as above. Go JUnit from gotestsum 1.12.3 has no assertion count; `okproof gate --results junit.xml --strict-assertions --lint --tests path/to/token_test.go` can supply static evidence, not a runtime assertion count, when the source match is eligible. A criterion relying only on unknown counts without eligible lint remains unproven in strict mode.
 
 `okproof lint` scans JavaScript, TypeScript, Python, Go, Java, Kotlin and C# test files (`*.test.*`, `*.spec.*`, `*.e2e.*`, Cypress `*.cy.*`, files under `__tests__/`, and the Python, Go, Java, Kotlin and C# conventions). It also reads Ruby (RSpec `*_spec.rb`, `*_test.rb`), PHP (PHPUnit and Pest `*Test.php`) and Rust (`tests/*.rs`, `*_test.rs`; name a `src/` file with `--tests` for unit tests) and flags a test with no assertion or only constant ones (`expect(true).to eq(true)`, `$this->assertTrue(true)`, `assert!(true)`). In Ruby the tag goes in the `it` string; in PHP in the docblock, a comment or the Pest `it('...')` title; in Rust in a comment above the `#[test]` function (a Rust test name cannot carry a tag, so attach it with the mapping file). For Java, Kotlin and C# the tag normally sits in an annotation or attribute; lint judges the next method body. A method with no block body (an abstract method, a Kotlin or C# expression body) is not judged. Assertion words it recognises: `assertEquals`, `assertThat`, `Assert.`, `Assertions.`, `.Should()` and the other assertion words listed above.
 
@@ -3396,7 +3399,10 @@ Source file: docs/results-formats.md
 Notes: none of them carry an assertion count, so a criterion's evidence level is judged as for JUnit
 ("assertions unknown"). A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
 incomplete. A TAP `# SKIP` directive may be spelled `# SKIPPED` (as TAP::Parser reads it). A Jest test file that failed
-to run, or a TRX run whose `ResultSummary` outcome is `Aborted`, also marks the run incomplete. In Cucumber JSON a scenario tag `@okproof:7.1` becomes `[okproof:7.1]` on the test title; a scenario
+to run, or a TRX run whose `ResultSummary` outcome is `Aborted`, also marks the run incomplete. For a VSTest
+`Failed` summary, the explicit English error `RunInfo` text "The active test run was aborted." (with or without
+a "Reason: ..." suffix) also marks the run incomplete. Ordinary errors and unrecognized messages, including
+localized abort messages, are not inferred to be aborts. In Cucumber JSON a scenario tag `@okproof:7.1` becomes `[okproof:7.1]` on the test title; a scenario
 with any failed step or failed hook (the `before`/`after` lists Cucumber-JVM and Ruby write, on the scenario or on a step) fails, one with undefined or skipped steps counts as skipped. In Allure results each test is its own file: pass the glob `'allure-results/*-result.json'` (quoted), or the
 `allure-results` folder, which stands for the `*-result.json` files directly inside it (container files, attachments and
 `environment.properties` are ignored). `broken` counts as failed, `skipped` as skipped, `unknown` as not passed; a passed

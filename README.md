@@ -69,7 +69,7 @@ test('The palette includes blue [okproof:142.blue]', () => {
 **Run the test and gate its results.**
 
 ```bash
-node --test --test-reporter=junit tests/palette.test.mjs > junit.xml
+node --test --test-reporter=junit --test-reporter-destination=junit.xml tests/palette.test.mjs
 npx okproof gate --results junit.xml --require-issues 142 --strict-assertions --lint
 ```
 
