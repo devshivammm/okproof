@@ -129,6 +129,7 @@ test('site: markdown is escaped, never passed through as HTML', () => {
   const root = tmp();
   mkdirSync(join(root, 'docs'));
   mkdirSync(join(root, 'site'));
+  writeFileSync(join(root, 'site', 'published-version.txt'), '9.9.9\n');
   writeFileSync(join(root, 'package.json'), '{"version":"9.9.9"}');
   writeFileSync(join(root, 'site', 'index.html'), '<!doctype html><title>x</title>');
   writeFileSync(join(root, 'README.md'), '# Readme\n\nHello.\n');

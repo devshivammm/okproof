@@ -43,6 +43,7 @@ test('reference: compatibility markup is narrow and cannot shadow existing fragm
   const dir = workspace(t);
   const out = join(dir, 'out');
   mkdirSync(join(dir, 'site'));
+  writeFileSync(join(dir, 'site', 'published-version.txt'), '1.0.0\n');
   mkdirSync(join(dir, 'docs'));
   writeFileSync(join(dir, 'site', 'index.html'), '<!doctype html><title>Fixture</title>');
   writeFileSync(join(dir, 'package.json'), '{"version":"1.0.0"}');

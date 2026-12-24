@@ -15,6 +15,14 @@ On the CLI, bare `--lint` discovers test source, or use an explicit path such as
 `--lint test`. The GitHub Action uses `lint: auto`; the equivalent environment
 setting is `OKPROOF_LINT=auto`.
 
+For Python projects, `okproof init --runner pytest --workflow` (also with
+`--split`) selects Python 3.12, installs pytest and a root `requirements.txt`
+when present, and writes `junit.xml`. Review the generated Python version and
+replace its install step with your project's locked or custom dependency setup
+as needed; keep the results path consistent. Use parameterized IDs containing
+`[okproof:<id>]`, or the opt-in [pytest marker adapter](../other-ways-to-attach.md)
+for custom markers.
+
 ## What to check on your producer
 
 1. **The tag reaches the XML.** The test title the runner puts in `<testcase name="...">` must contain `[okproof:<issue>.<n>]`. Look at the file, not the source.

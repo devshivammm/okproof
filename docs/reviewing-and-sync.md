@@ -73,14 +73,15 @@ This writes `.okproof/142.md` (or the `[dir]` you pass; it must be inside the cu
 - The file is rewritten from the issue, so hand-added notes in it are lost. An edited checkbox counts as one removed and one added.
 - With `--body-file` the title comes from `--title`, else the first heading that is not "Acceptance criteria", else the file's current title.
 - `--check` fails with "proof file is out of date with issue #n; run okproof sync", and says why: the issue changed since the last sync, the proof file was edited locally, both, or (for a file written before this existed) that it cannot tell.
-- **Provenance.** `sync` writes one comment line under the heading, `<!-- okproof:issue updated_at=... sha256=... proof_sha256=... -->`. `sha256` is a digest of the issue's title and criteria at the sync, `proof_sha256` a digest of the proof file itself, and `updated_at` is the issue's timestamp for people to read. `--check` compares the recorded digests with the issue and the file, so it can tell "the issue changed" from "someone edited the proof file". `updated_at` is never compared (labels and comments change it). Files without the line behave as before; the next `sync` adds it, keeping any notes in a file that is already in step. Not built yet: `sync --push` (writing criteria back to the issue; it would need `issues: write`) and a text hash in the tag (`[okproof:142.3#a1b2]`).
+- **Provenance.** `sync` writes one comment line under the heading, `<!-- okproof:issue updated_at=... sha256=... proof_sha256=... -->`. `sha256` is a digest of the issue's title and criteria at the sync, `proof_sha256` a digest of the proof file itself, and `updated_at` is the issue's timestamp for people to read. `--check` compares the recorded digests with the issue and the file, so it can tell "the issue changed" from "someone edited the proof file". `updated_at` is never compared (labels and comments change it). Files without the line behave as before; the next `sync` adds it, keeping any notes in a file that is already in step.
 - A `--results` gate rebuilds its ledger from this job's tests, so it cannot see that a positional id was re-pointed since the tests were tagged. Where a committed ledger exists, the gate fails it as STALE (naming the edited ids). Stable ids avoid the problem.
 
 `okproof sync --issue 142 --push` (opt-in) first appends criteria that only the
 proof file has to the issue body (append only; needs `issues: write`), then syncs.
 
-Tags may carry a text hash, `[okproof:142.3#a1b2]` (`okproof tag-hash 142.3` prints
-it). If the criterion text is edited later, the gate and `okproof lint` report
+Tags may carry a text hash, `[okproof:142.3#a1b2c3d4]` (`okproof tag-hash 142.3` prints
+it). New tags use 8 hex digits; older tags with 4 hex digits remain compatible.
+If the criterion text is edited later, the gate and `okproof lint` report
 "criterion text changed since this test was tagged". Tags without a hash work as before.
 
 In the Action, `sync: check` (the default) does this on every run. It uses the `issue` input, or else the issues the PR body closes ("Closes #N", "Fixes #N", "Resolves #N" in the same repo, ignoring code blocks and HTML comments) that already have a proof file in `dir`. `sync: write` only rewrites the files in the workspace; committing them is up to your workflow. `sync: off` skips it.

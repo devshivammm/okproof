@@ -772,12 +772,12 @@ Source file: docs/assertion-proof.md
 
 # What counts as an assertion, runner by runner
 
-okproof never calls a criterion `met` unless a tagged test passed **and** made an assertion. That rule is the same for every input. What differs is how okproof learns that a test made an assertion: some inputs carry a count, some carry none, and for those okproof can only read your test source. This page says, per input, where the count comes from, what happens when it is unknown, and what is still guaranteed. The behaviour described here was checked against the code and by running the CLI on small repros; what was run is listed at the end.
+For automated evidence, all claiming tests not set aside by quarantine must pass cleanly, and at least one must qualify under the assertion policy. A recorded zero cannot supply that evidence. With strict assertions on, an unknown count cannot qualify unless enabled and permitted source lint supplies assertion evidence; with strict assertions off, unknown counts can qualify for compatibility, not because a runtime assertion was observed. Explicitly accepted [manual evidence](manual-evidence.md) is a separate path only when no tagged test claims the criterion. This page describes each input and what its evidence means.
 
 Two settings decide what "unknown" means:
 
 - **Strict assertions** (`--strict-assertions`, `OKPROOF_STRICT_ASSERTIONS=1`, the reporter option `strictAssertions: true`, the Action input `strict-assertions`, which is `true` by default). With it on, a passing test whose count is unknown is weak. With it off (the command line default), unknown is not weak and the criterion can be `met`. A count of exactly `0` is weak either way.
-- **Lint** (`--lint` on `ingest` and `gate`; the Action's `lint` input, `auto` by default). It reads your test source and can replace an unknown count with a real one, or mark a test weak. It never overrides a count the runner reported, with one exception (below).
+- **Lint** (`--lint` on `ingest` and `gate`; the Action's `lint` input, `auto` by default). It reads your test source and can supply an assertion signal for an unknown count, or mark a test weak. The `--exclude-lint-upgraded` policy refuses lint-supplied counts. It never overrides a count the runner reported, with one exception (below).
 
 ## The table
 
@@ -786,7 +786,7 @@ Two settings decide what "unknown" means:
 | Playwright with the okproof reporter | Counts `expect` steps in the result's step tree, nested and `expect.soft` included | Only when the result has no step list at all. A step list with no `expect` in it is a count of 0 | A test with no `expect` step is `unproven` even without strict mode; a retried pass is `flaky` | That an `expect` step checks something relevant; assertions from `node:assert` or chai are not steps and count as 0 |
 | Playwright's own JUnit output | None. Playwright writes no `assertions` attribute | Always unknown | Status of each test; with strict mode and no lint, every such criterion is `unproven` | That a retried test was flaky: a pass on retry looks like a plain pass |
 | CTRF JSON | `extra.assertions` on a test, when it is a whole number of 0 or more | Unknown when the field is missing, a string, negative or fractional | Status, flaky (`flaky: true` or `retries` above 0), and the count when given | That the number is true: okproof trusts the reporter that wrote it |
-| Generic JUnit XML | The `assertions` attribute of `<testcase>` (PHPUnit style), digits only | Unknown when absent or not a whole number; the `<testsuite>` attribute is not read | Status, and flaky from `<flakyFailure>`, `<flakyError>`, `<rerunFailure>`, `<rerunError>` or a non-zero `rerun` property | That a runner that wrote a count counted real assertions |
+| Generic JUnit XML | The `assertions` attribute of `<testcase>`, or a testcase property named `assertions` / `okproof.assertions` when the attribute is absent or invalid; 1 to 9 trimmed digits | Unknown when neither source provides a valid count; the `<testsuite>` attribute is not read | Status, and flaky from `<flakyFailure>`, `<flakyError>`, `<rerunFailure>`, `<rerunError>` or a non-zero `rerun` property | That a runner that wrote a count counted real assertions |
 | Static lint of test source | Finds assertion words in the tagged test body; not a count, a yes or no | A language or file lint does not read is simply not judged | Catches a test with no assertion, and five weak patterns (below) | Anything lint cannot see: helpers, page objects, a meaningless assertion that is not trivial |
 
 ## Playwright with the okproof reporter
@@ -863,7 +863,7 @@ CTRF has no standard assertion count. A CTRF writer has to put the number in `ex
 
 Source: `src/junit.ts`, function `outcomeOf` (the `counted` line).
 
-Two things supply a count: the `assertions` attribute on `<testcase>`, or, when that is absent, a `<property name="assertions" value="N"/>` (or `okproof.assertions`) inside the `<testcase>`, for reporters that can attach properties but not attributes. Either is read only if its trimmed value is 1 to 9 digits. Checked with `assertions=" 4 "` (read as 4), `assertions="1.5"` (unknown), and `assertions="9"` on the `<testsuite>` (ignored). In CTRF the count is `extra.assertions` on the test (a non-negative integer). No other attribute, tag or property supplies a count. When it is absent the count is unknown; strict mode then makes the test weak, lint can then rescue it, and nothing else can.
+Two things supply a count: the `assertions` attribute on `<testcase>`, or, when that is absent or invalid, a `<property name="assertions" value="N"/>` (or `okproof.assertions`) inside the `<testcase>`, for reporters that can attach properties but not attributes. Either is read only if its trimmed value is 1 to 9 digits. Checked with `assertions=" 4 "` (read as 4), `assertions="1.5"` (unknown), and `assertions="9"` on the `<testsuite>` (ignored). In CTRF the count is `extra.assertions` on the test (a non-negative integer). No other attribute, tag or property supplies a count. When it is absent the count is unknown; strict mode then makes the test weak, enabled, permitted source lint can supplement it.
 
 JUnit does carry flaky information in some runners: `<flakyFailure>`, `<flakyError>`, `<rerunFailure>`, `<rerunError>`, and a `<property name="rerun" ...>` (also `reruns`, `rerun_count`) whose value is not `0`, empty or `false`. A testcase with one of these is `flaky`. Some runners write a retried test as several `<testcase>` entries instead (same file, classname, suite and name) in one file. If every failure comes before a pass (fail-pass, fail-fail-pass), the group is one `flaky` outcome that takes its assertion count from the last passing attempt. A failure after a pass (pass-fail, fail-pass-fail) or no pass at all (fail-fail) stays `failed`, skipped attempts are ignored, and the same test in two different results files is not merged. Checked with `<flakyFailure>` and a `rerun=1` property: both criteria were `flaky`, with or without strict mode.
 
@@ -916,7 +916,7 @@ Source: `src/ledger.ts` (`isWeak`, `buildLedger`) and `src/evidence.ts` (`gradeE
 
 ## If your runner is not listed
 
-1. **Preferred: CTRF with `extra.assertions`.** If you can write the report yourself (a small custom reporter or a post-processing script), emit a CTRF test object with `"extra": { "assertions": <whole number> }`. This is the only route that carries a count for a runner okproof has no reporter for. Use a number your runner counted, not a constant: okproof cannot tell.
+1. **Preferred: CTRF with `extra.assertions`.** If you can write the report yourself (a small custom reporter or a post-processing script), emit a CTRF test object with `"extra": { "assertions": <whole number> }`. JUnit can also carry counts through the testcase attribute or property described above. Use a number your runner counted, not a constant: okproof cannot tell.
 2. **Or let lint read the source** (`--lint`, on by default in the Action). That works only for the languages above, and only finds out whether an assertion word is present, not how many ran.
 3. **Or relax strict mode** (`strict-assertions: false`), accepting that an unknown count is not weak. Then a test with no assertion that lint cannot read will be `met` if it passes. Do this knowingly.
 4. If you can do neither, keep strict mode on. The criterion will say `unproven` and tell you to add a real assertion, which is the safe failure.
@@ -1623,7 +1623,7 @@ a criterion needs.
 | --- | --- | --- |
 | E0 | claimed | The criterion exists. Nothing else. (A failing tagged test, or a verifier refutation, puts a criterion back here.) |
 | E1 | a tagged test passed | At least one test tagged `[okproof:<id>]` passed. |
-| E2 | solid test | Every tagged test passed cleanly (no flake, no skip), at least one made a real, non-trivial assertion, and `okproof lint` does not call that test unrelated to the criterion. |
+| E2 | solid test | Every tagged test not set aside by quarantine passed cleanly, and at least one qualifies under the assertion policy and is not called unrelated by lint: a positive runner count or enabled and permitted source lint; unknown counts can qualify only when strict assertions are off. |
 | E3 | survived adversarial verification | E2, and `okproof verify` ended `held` for the criterion, or a diff or revert file marks it `proven-by-change` or `covered` (below). |
 | E4 | proven in CI | E3, produced in CI by `okproof gate --results <file>` from this job's own results, on a commit whose `.okproof/` folder is identical to the base branch's. |
 
@@ -1651,8 +1651,8 @@ Once a block has a recognised token, an unknown or malformed one (`{E5}`, `{e3}`
 `--min-level E3` (on `ingest`, `gate`, or the Action's `min-level` input) or
 `OKPROOF_MIN_LEVEL`. A line's own `{E..}` always wins, so `--min-level` raises or
 lowers only the lines that name nothing. `E0` and `E1` never loosen the test
-rules: a criterion is **met** only when the tests make it met (a clean pass with a
-real assertion) **and** its level reaches the requirement. `{E1}` is the way to
+rules: a criterion is **met** only when the tests make it met under the configured
+assertion policy **and** its level reaches the requirement. [Manual evidence](manual-evidence.md) is a separate opt-in path only when no tagged test claims the criterion. `{E1}` is the way to
 accept a test that lint calls unrelated.
 
 **What you see.** Ledger entries carry `level`, `required` and `gaps`. The
@@ -2230,6 +2230,8 @@ A command that reports findings can return exit 1 and still provide a complete J
 ## gate
 
 `{ schemaVersion, command: "gate", ok, problems, notes, warnings, dirs: [{ dir, ok, problems, notes, ledgers? }] }`
+
+The `warnings` array includes an already-detected incomplete results warning (for example, fewer testcases than an explicit baseline); the same warning remains on stderr. It is advisory when every criterion still has qualifying evidence. An ordinary passing gate does not attest that every expected shard arrived.
 
 `ledgers` (only with `--results`): `[{ issue, title, proven, criteria: [{ id, text, verdict, level?, required?, tests }] }]`. `verdict` is one of the eight verdicts: `met`, `failed`, `flaky`, `unproven`, `untested`, `insufficient`, `partial` (the results file lost tests, see `--baseline`) and `wrong-build` (the tests ran against a different commit or URL than expected). The ledger files okproof writes (`ledger-<issue>.json`) carry `"schemaVersion": 1`; a ledger without the field (older okproof) is accepted, any other value is refused ("upgrade okproof"). Every ledger read from disk is validated first: an invalid one (wrong shape, unknown verdict, level outside 0 to 4, or `proven` disagreeing with its entries) is a gate problem naming the file, never a pass. With several proof folders, top-level `problems` are prefixed with `[dir]`. Exit code: 0 ok, 1 not proven, 2 usage or read error (no document).
 
@@ -3226,6 +3228,7 @@ A test claims a criterion by carrying `[okproof:<id>]` in the title the runner r
 | Stack | How to tag and export |
 | --- | --- |
 | Native Node test runner | Tag the leaf `node:test` title and run `node --test --test-reporter=junit > junit.xml`. See [native Node JUnit recipe](recipes/node-junit.md) for strict source lint, CI, and local reports. |
+| Bats (Bash) | Tag the `@test` title and export native TAP or JUnit. See [Bats native TAP and JUnit](#bats-native-tap-and-junit) for compatibility and strict limits. |
 | pytest | The tag must be in the test id. Use `@pytest.mark.parametrize("x", [...], ids=["case a [okproof:1.1]", ...])`, or a function name with the tag in a `pytest.param(..., id="... [okproof:1.1]")`. A tag only in a docstring or comment is not in the JUnit name. Or mark the test `@pytest.mark.okproof("1.1")` and record it with a conftest fixture (see [other ways to attach](other-ways-to-attach.md)). Set `junit_family=xunit1` (in `pytest.ini`) so `classname` and `file` are written. |
 | Go | `gotestsum --junitfile junit.xml ./...` and `t.Run("works [okproof:1.1]", ...)`; subtests report as `Test/works_[okproof:1.1]` and still carry the tag. |
 | JUnit 5 (Java, Kotlin) | `@DisplayName("formats bytes [okproof:1.1]")` may carry the criterion when the producer puts the display name in the testcase name; inspect the generated XML. Configure the reporter as needed (for example Surefire `reportNameFormat` or Gradle JUnit XML). Kotlin may name the method in backticks. See [JUnit Platform Console legacy XML](#junit-platform-console-legacy-xml) for method-name reports. |
@@ -3235,6 +3238,63 @@ A test claims a criterion by carrying `[okproof:<id>]` in the title the runner r
 | Playwright | Shards write one file each; ingest them with a glob. The okproof reporter counts `expect` steps. |
 
 `okproof lint` scans JavaScript, TypeScript, Python, Go, Java, Kotlin and C# test files (`*.test.*`, `*.spec.*`, `*.e2e.*`, Cypress `*.cy.*`, files under `__tests__/`, and the Python, Go, Java, Kotlin and C# conventions). It also reads Ruby (RSpec `*_spec.rb`, `*_test.rb`), PHP (PHPUnit and Pest `*Test.php`) and Rust (`tests/*.rs`, `*_test.rs`; name a `src/` file with `--tests` for unit tests) and flags a test with no assertion or only constant ones (`expect(true).to eq(true)`, `$this->assertTrue(true)`, `assert!(true)`). In Ruby the tag goes in the `it` string; in PHP in the docblock, a comment or the Pest `it('...')` title; in Rust in a comment above the `#[test]` function (a Rust test name cannot carry a tag, so attach it with the mapping file). For Java, Kotlin and C# the tag normally sits in an annotation or attribute; lint judges the next method body. A method with no block body (an abstract method, a Kotlin or C# expression body) is not judged. Assertion words it recognises: `assertEquals`, `assertThat`, `Assert.`, `Assertions.`, `.Should()` and the other assertion words listed above.
+
+### Bats native TAP and JUnit
+
+With Bats 1.12.0 and okproof 0.5.0, the native TAP and JUnit formatters
+preserve tagged test titles. With Bats and Node installed, in an empty
+project run `npm init -y`, `npm install --save-dev --save-exact okproof@0.5.0`,
+and `mkdir -p .okproof test`. Save these files:
+
+```markdown
+<!-- .okproof/75.md -->
+## #75 Text formatting
+- [ ] {#lines} Two lines can be counted.
+- [ ] {#case} A lowercase token can be uppercased.
+```
+
+```bash
+# test/lines.bats
+@test "counts two lines [okproof:75.lines]" {
+  run bash -c 'printf "blue\nred\n" | wc -l'
+  [ "$status" -eq 0 ]
+  [ "$output" -eq 2 ]
+}
+```
+
+```bash
+# test/case.bats
+@test "uppercases a token [okproof:75.case]" {
+  run bash -c 'printf blue | tr a-z A-Z'
+  [ "$status" -eq 0 ]
+  [ "$output" = BLUE ]
+}
+```
+
+Run either native formatter and gate its own report (do not merge the
+two reports of the same run):
+
+```bash
+bats --formatter tap test/lines.bats test/case.bats > results.tap
+npx okproof gate --results results.tap --require-issues 75
+bats --formatter junit test/lines.bats test/case.bats > junit.xml
+npx okproof gate --results junit.xml --require-issues 75
+```
+
+The complete compatibility-mode gate should exit 0 with 2/2 criteria met.
+Run either formatter with only `test/lines.bats` for an omitted-test
+control: the gate exits 1 with `75.case` untested. Temporarily change
+`BLUE` to `RED` in the second test and run both; the runner and gate exit 1
+with `75.case` failed. Run the gate separately after a failed test and
+preserve the runner's exit status in CI. Restore the assertion afterwards.
+
+The native formats don't report assertion counts, and okproof
+does not support Bash/Bats source scanning. With
+`--strict-assertions` the passing native reports leave those criteria
+unproven (E1) even when `--lint --tests 'test/*.bats'` is supplied.
+The compatibility result is E2, not strict assertion evidence; do not
+relax a project's strict policy to make this example green. See
+[assertion evidence](assertion-proof.md).
 
 ### JUnit Platform Console legacy XML
 
@@ -3539,14 +3599,15 @@ This writes `.okproof/142.md` (or the `[dir]` you pass; it must be inside the cu
 - The file is rewritten from the issue, so hand-added notes in it are lost. An edited checkbox counts as one removed and one added.
 - With `--body-file` the title comes from `--title`, else the first heading that is not "Acceptance criteria", else the file's current title.
 - `--check` fails with "proof file is out of date with issue #n; run okproof sync", and says why: the issue changed since the last sync, the proof file was edited locally, both, or (for a file written before this existed) that it cannot tell.
-- **Provenance.** `sync` writes one comment line under the heading, `<!-- okproof:issue updated_at=... sha256=... proof_sha256=... -->`. `sha256` is a digest of the issue's title and criteria at the sync, `proof_sha256` a digest of the proof file itself, and `updated_at` is the issue's timestamp for people to read. `--check` compares the recorded digests with the issue and the file, so it can tell "the issue changed" from "someone edited the proof file". `updated_at` is never compared (labels and comments change it). Files without the line behave as before; the next `sync` adds it, keeping any notes in a file that is already in step. Not built yet: `sync --push` (writing criteria back to the issue; it would need `issues: write`) and a text hash in the tag (`[okproof:142.3#a1b2]`).
+- **Provenance.** `sync` writes one comment line under the heading, `<!-- okproof:issue updated_at=... sha256=... proof_sha256=... -->`. `sha256` is a digest of the issue's title and criteria at the sync, `proof_sha256` a digest of the proof file itself, and `updated_at` is the issue's timestamp for people to read. `--check` compares the recorded digests with the issue and the file, so it can tell "the issue changed" from "someone edited the proof file". `updated_at` is never compared (labels and comments change it). Files without the line behave as before; the next `sync` adds it, keeping any notes in a file that is already in step.
 - A `--results` gate rebuilds its ledger from this job's tests, so it cannot see that a positional id was re-pointed since the tests were tagged. Where a committed ledger exists, the gate fails it as STALE (naming the edited ids). Stable ids avoid the problem.
 
 `okproof sync --issue 142 --push` (opt-in) first appends criteria that only the
 proof file has to the issue body (append only; needs `issues: write`), then syncs.
 
-Tags may carry a text hash, `[okproof:142.3#a1b2]` (`okproof tag-hash 142.3` prints
-it). If the criterion text is edited later, the gate and `okproof lint` report
+Tags may carry a text hash, `[okproof:142.3#a1b2c3d4]` (`okproof tag-hash 142.3` prints
+it). New tags use 8 hex digits; older tags with 4 hex digits remain compatible.
+If the criterion text is edited later, the gate and `okproof lint` report
 "criterion text changed since this test was tagged". Tags without a hash work as before.
 
 In the Action, `sync: check` (the default) does this on every run. It uses the `issue` input, or else the issues the PR body closes ("Closes #N", "Fixes #N", "Resolves #N" in the same repo, ignoring code blocks and HTML comments) that already have a proof file in `dir`. `sync: write` only rewrites the files in the workspace; committing them is up to your workflow. `sync: off` skips it.

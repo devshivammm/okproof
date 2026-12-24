@@ -19,3 +19,15 @@ test('generic JUnit recipe points readers to the current runner command guide', 
   assert.doesNotMatch(doc, /table in the README/);
   assert.match(doc, /\[runner guides\]\(\.\.\/results-and-runners\.md#runner-and-language-guides\)/);
 });
+
+
+test('Bats recipe documents native results and unknown assertion limits', () => {
+  const doc = readFileSync('docs/results-and-runners.md', 'utf8');
+  const recipe = doc.split('### Bats native TAP and JUnit')[1]?.split('\n### ')[0] ?? '';
+  assert.ok(recipe);
+  assert.ok(recipe.includes('bats --formatter tap test/lines.bats test/case.bats > results.tap'));
+  assert.ok(recipe.includes('bats --formatter junit test/lines.bats test/case.bats > junit.xml'));
+  assert.ok(recipe.includes('does not support Bash/Bats source scanning'));
+  assert.ok(recipe.includes('--strict-assertions'));
+  assert.ok(readFileSync('docs/recipes/README.md', 'utf8').includes('../results-and-runners.md#bats-native-tap-and-junit'));
+});

@@ -25,13 +25,47 @@ published tarball is the one built, tested, and attested by CI.
    to update `v0` after publishing. The repository's default Actions permissions
    can stay read-only; the workflow grants each job the permissions it needs.
 
+## Release version decision (reviewed once per release)
+
+Keep the working branch's package version unchanged while integrating individual
+PRs. Group reviewed changes and decide the next release version from the
+changes since the last published stable release, not the number of merged PRs:
+
+| Classification | Next release |
+| --- | --- |
+| Compatible fixes only | 0.6.1, then 0.6.2 for the next fix batch |
+| New features or a breaking change before 1.0 | 0.7.0 |
+| Compatible fixes after 1.0 | Next patch version |
+| Compatible new functionality after 1.0 | Next minor version |
+| Breaking changes from 1.0 onward | Next major version |
+
+Classify the complete release delta during review. Changelog fragments are
+inputs, not a substitute for reviewing the public CLI, formats, API, Action
+inputs, and migration needs. Do not automatically infer compatibility from
+labels, filenames, or test results. Document breaking changes and migrations
+under the deprecation policy below. A mixed batch uses the highest applicable
+release classification.
+
+The package version is canonical stable `X.Y.Z` (no leading zeros), the
+GitHub release tag is exactly `vX.Y.Z`, and the release workflow rejects
+prerelease/build suffixes. The moving `v0` tag is not a package version. Only a published GitHub release
+with an explicit boolean false prerelease flag enters the publish job; an
+unknown or malformed flag is refused. Prerelease publishing would require a separately reviewed release policy.
+
+Until a release decision is approved, do not bump versions, assemble release
+notes, create a tag or publish. A branch named `release/<version>` is only
+a preparation branch, not evidence that the version exists on npm.
+
 ## Every release
 
-1. Pick the version (Semantic Versioning; the `v0` tag line only covers
-   `v0.x.y`).
+1. Approve the version classification above based on the reviewed delta and
+   recorded migration needs.
 2. On a release-preparation branch (`release/<version>`), bump `version` in `package.json` (and run
    `npm install --package-lock-only --ignore-scripts` so `package-lock.json`
-   matches). CI and CodeQL run on pushes to these branches before the PR is
+   matches). Synchronize the package metadata, launcher versions, MCP server
+   manifest, citation and changelog for the selected version; verify the existing
+   release-hygiene and version-sync tests. Keep advertised install instructions
+   tied to a registry-verified published version. CI and CodeQL run on pushes to these branches before the PR is
    opened. Publishing still requires a release tag on `main`; these branch
    filters do not configure protection rules or publish releases.
 3. On the release-preparation branch, run `node scripts/changelog.mjs --release`
@@ -89,6 +123,17 @@ gh attestation verify okproof-X.Y.Z.tgz --repo okproof/okproof
 # The moving tag:
 git ls-remote --tags https://github.com/okproof/okproof v0 vX.Y.Z   # compares current v0 with the release tag
 ```
+
+### Update the public installation pin
+
+The site uses the reviewed stable version in `site/published-version.txt` for both
+its install command and its structured software-version metadata. A development
+version bump must not advance that marker. After the publish succeeds, confirm
+that `npm view okproof@X.Y.Z version dist.tarball` resolves the exact released
+version and run the first-proof quick start in a clean project using that exact
+package. Then update the marker through a reviewed follow-up on main; check
+`node scripts/build-site.mjs` and verify the deployed homepage shows the same
+version in both places. The Pages build is offline and never queries npm.
 
 ## If something fails
 

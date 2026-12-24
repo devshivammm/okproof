@@ -48,6 +48,8 @@ export interface FromResultsOptions {
   strictAssertions?: boolean;
   lint?: LintRequest;
   report?: (line: string) => void;
+  /** Optional dedicated reporter for the existing incomplete-run warning. */
+  reportIncomplete?: (line: string) => void;
   minLevel?: EvidenceLevel;
   /** Policy: E4 also needs a red-first record for every criterion not marked pre. */
   requireRedFirst?: boolean;
@@ -87,7 +89,7 @@ export async function ledgersFromResults(dir: string, results: string | string[]
   const assessed = await assessMetas(loaded.metas);
   const incomplete = incompleteRunWarning(assessed);
   // Callers without a reporter (matrix, review, MCP) must still see it: stderr, never stdout (the MCP protocol channel).
-  if (incomplete) (opts.report ?? ((m: string) => void process.stderr.write(`${m}\n`)))(incomplete);
+  if (incomplete) (opts.reportIncomplete ?? opts.report ?? ((m: string) => void process.stderr.write(`${m}\n`)))(incomplete);
   const ledgers: Ledger[] = [];
   for (const name of await proofNames(proofDir)) {
     const read = await readProofFileSafe(join(proofDir, name));

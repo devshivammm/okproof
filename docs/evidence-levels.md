@@ -12,7 +12,7 @@ a criterion needs.
 | --- | --- | --- |
 | E0 | claimed | The criterion exists. Nothing else. (A failing tagged test, or a verifier refutation, puts a criterion back here.) |
 | E1 | a tagged test passed | At least one test tagged `[okproof:<id>]` passed. |
-| E2 | solid test | Every tagged test passed cleanly (no flake, no skip), at least one made a real, non-trivial assertion, and `okproof lint` does not call that test unrelated to the criterion. |
+| E2 | solid test | Every tagged test not set aside by quarantine passed cleanly, and at least one qualifies under the assertion policy and is not called unrelated by lint: a positive runner count or enabled and permitted source lint; unknown counts can qualify only when strict assertions are off. |
 | E3 | survived adversarial verification | E2, and `okproof verify` ended `held` for the criterion, or a diff or revert file marks it `proven-by-change` or `covered` (below). |
 | E4 | proven in CI | E3, produced in CI by `okproof gate --results <file>` from this job's own results, on a commit whose `.okproof/` folder is identical to the base branch's. |
 
@@ -40,8 +40,8 @@ Once a block has a recognised token, an unknown or malformed one (`{E5}`, `{e3}`
 `--min-level E3` (on `ingest`, `gate`, or the Action's `min-level` input) or
 `OKPROOF_MIN_LEVEL`. A line's own `{E..}` always wins, so `--min-level` raises or
 lowers only the lines that name nothing. `E0` and `E1` never loosen the test
-rules: a criterion is **met** only when the tests make it met (a clean pass with a
-real assertion) **and** its level reaches the requirement. `{E1}` is the way to
+rules: a criterion is **met** only when the tests make it met under the configured
+assertion policy **and** its level reaches the requirement. [Manual evidence](manual-evidence.md) is a separate opt-in path only when no tagged test claims the criterion. `{E1}` is the way to
 accept a test that lint calls unrelated.
 
 **What you see.** Ledger entries carry `level`, `required` and `gaps`. The

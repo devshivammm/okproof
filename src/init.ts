@@ -73,6 +73,7 @@ export const HOOK_PROTECT_SCRIPT = '.claude/hooks/okproof-protect.mjs';
 // Pins copied from this repo's own workflows (see .github/workflows/ci.yml).
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1';
 const SETUP_NODE = 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0';
+const SETUP_PYTHON = 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0';
 // Same pins as .github/workflows/release.yml (upload-artifact v4.6.2, download-artifact v4.3.0).
 const UPLOAD_ARTIFACT = 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2';
 const DOWNLOAD_ARTIFACT = 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0';
@@ -221,7 +222,18 @@ function runnerSteps(runner: Runner): { setup: string; results: string } {
       break;
     case 'pytest':
       results = 'junit.xml';
-      setup = `      # Set up Python and install your dependencies here (for example actions/setup-python).
+      setup = `      - uses: ${SETUP_PYTHON}
+        with:
+          python-version: '3.12'
+      # Review the Python version and dependency install step for your project's locked environment.
+      - name: Install Python dependencies
+        run: |
+          python -m pip install pytest
+          if test -f requirements.txt; then
+            python -m pip install -r requirements.txt
+          fi
+      # Put [okproof:<id>] in a parameterized case id, or opt in to the okproof_pytest marker adapter.
+      # See https://github.com/okproof/okproof/blob/main/docs/other-ways-to-attach.md
       - name: Run tests (JUnit)
         run: python -m pytest --junitxml=junit.xml`;
       break;

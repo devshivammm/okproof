@@ -6,6 +6,7 @@ okproof does not run tests. It reads the results your runner already writes and 
 | --- | --- |
 | Playwright Test | [playwright.md](playwright.md) |
 | Native Node test runner (JUnit) | [node-junit.md](node-junit.md) |
+| Bats (native TAP or JUnit) | [Bats native TAP and JUnit](../results-and-runners.md#bats-native-tap-and-junit) |
 | A CTRF JSON report (any CTRF reporter) | [ctrf.md](ctrf.md) |
 | An end-to-end tool or any runner that writes JUnit XML | [e2e-junit.md](e2e-junit.md) |
 

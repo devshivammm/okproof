@@ -9,7 +9,7 @@
 // (default <root>/_site). The markdown converter handles only the subset the
 // docs use and never passes raw HTML through: every character of the source is
 // escaped.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 /** True for a regular file or folder, false for a symbolic link: the site is built from files in the repository, never from where a link points. */
 const notLink = (p) => !lstatSync(p).isSymbolicLink();
@@ -593,7 +593,30 @@ ${body}
 export function buildSite({ root = process.cwd(), out = join(root, '_site') } = {}) {
   root = resolve(root);
   out = resolve(out);
-  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  // This is a reviewed release marker, not the development package version.
+  // Validate before touching the output directory; the build stays offline.
+  const marker = join(root, 'site', 'published-version.txt');
+  let publishedVersion;
+  let markerFd;
+  try {
+    // Validate and read the same open file, rather than checking a path then reopening it.
+    markerFd = openSync(marker, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    const opened = fstatSync(markerFd);
+    if (!opened.isFile()) throw new Error('Not a regular file');
+    // Where O_NOFOLLOW is unavailable, confirm the directory entry is this regular file.
+    if (constants.O_NOFOLLOW === undefined) {
+      const entry = lstatSync(marker);
+      if (!entry.isFile() || entry.dev !== opened.dev || entry.ino !== opened.ino) throw new Error('Not a regular file');
+    }
+    publishedVersion = readFileSync(markerFd, 'utf8').trim();
+  } catch {
+    throw new Error('site/published-version.txt must be a regular file containing the published stable version');
+  } finally {
+    if (markerFd !== undefined) closeSync(markerFd);
+  }
+  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(publishedVersion)) {
+    throw new Error('site/published-version.txt must contain a stable version (X.Y.Z)');
+  }
   const sources = discoverSources(root);
   const outBySrc = new Map(sources.map((s) => [s.src, s.out]));
 
@@ -604,10 +627,11 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
   const siteDir = join(root, 'site');
   if (existsSync(siteDir) && notLink(siteDir)) {
     for (const f of readdirSync(siteDir)) {
+      if (f === 'published-version.txt') continue;
       const from = join(siteDir, f);
       if (!notLink(from)) continue;
       if (/\.(html|xml|txt|css|svg)$/.test(f)) {
-        const text = readFileSync(from, 'utf8').replace(/\{\{version\}\}/g, pkg.version);
+        const text = readFileSync(from, 'utf8').replace(/\{\{version\}\}/g, publishedVersion);
         writeFileSync(join(out, f), text);
       } else copyFileSync(from, join(out, f));
     }
