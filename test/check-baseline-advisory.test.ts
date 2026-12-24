@@ -169,9 +169,9 @@ test('complete run policy remembers individual count mismatches hidden by mergin
     await writeFile(join(dir, '.okproof/7.md'), '## #7 Demo\n- [ ] Preserve token order\n');
     await writeFile(join(dir, 'parser.mjs'), "export const parse = value => value.split(',');\n");
     const reports: string[] = [];
-    for (const [index, input] of ['blue,green', 'red,white'].entries()) {
-      const file = 'test/' + index + '.test.mjs';
-      await writeFile(join(dir, file), `import {test} from 'node:test'; import assert from 'node:assert/strict'; import {parse} from '../parser.mjs'; test('preserve token order ${index} [okproof:7.1]', () => assert.deepEqual(parse('${input}'), ${JSON.stringify(input.split(','))}));\n`);
+    await writeFile(join(dir, 'test/0.test.mjs'), "import {test} from 'node:test'; import assert from 'node:assert/strict'; import {parse} from '../parser.mjs'; test('preserve token order 0 [okproof:7.1]', () => assert.deepEqual(parse('blue,green'), ['blue','green']));\n");
+    await writeFile(join(dir, 'test/1.test.mjs'), "import {test} from 'node:test'; import assert from 'node:assert/strict'; import {parse} from '../parser.mjs'; test('preserve token order 1 [okproof:7.1]', () => assert.deepEqual(parse('red,white'), ['red','white']));\n");
+    for (const file of ['test/0.test.mjs', 'test/1.test.mjs']) {
       const native = spawnSync(process.execPath, ['--test', '--test-reporter=junit', file], { cwd: dir, env: cleanEnv({ NODE_TEST_CONTEXT: undefined }), encoding: 'utf8', timeout: 15_000 });
       assert.equal(native.status, 0, native.stderr);
       assert.match(native.stdout, /<testsuites>/);
