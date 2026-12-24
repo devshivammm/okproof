@@ -10,7 +10,7 @@ import { buildReportHtml } from '../src/report.js';
 import { cleanEnv } from './helpers/clean-env.js';
 
 const cli = join(process.cwd(), 'dist/src/cli.js');
-test('native JUnit static assertion provenance survives the shared ledger, PR markdown and saved HTML', (t) => {
+test('native JUnit static assertion provenance survives the shared ledger and PR markdown', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'okproof-provenance-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, '.okproof'));
