@@ -42,7 +42,9 @@ test('review Markdown exposes the stored sync record and local match without cla
     const json = run([...review, '--json']);
     assert.equal(md.status, 0, md.stdout + md.stderr);
     assert.equal(json.status, 0, json.stdout + json.stderr);
-    assert.doesNotMatch(json.stdout, /recorded source digest|recorded sync proof digest|live source not checked/i);
+    assert.match(md.stdout, /Unverified local sync-marker records/);
+    assert.match(md.stdout, /Local proof status is only a comparison of local content with the recorded digest; it does not authenticate the marker or the source\./);
+    assert.doesNotMatch(json.stdout, /unverified local sync-marker records|recorded source digest|recorded sync proof digest|live source not checked/i);
     assert.ok(!json.stdout.includes(marker.issueSha256!));
     return { md: md.stdout, json: json.stdout };
   };

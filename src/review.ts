@@ -171,8 +171,8 @@ function sourceLocation(title: string, claims: SourceClaim[], file: string | und
   return ambiguous ? undefined : best;
 }
 
-// Inspect the local marker only, not the external source. If the proof cannot
-// be matched to the exact text reviewed, do not attribute a marker to it.
+// Inspect the unauthenticated local marker only. The raw hash comparison
+// checks consistency with the proof text reviewed, not marker or source authenticity.
 async function reviewSourceNote(dir: string, ledger: Ledger, folder?: number): Promise<string> {
   const label = `#${ledger.issue}${folder === undefined ? '' : ` (proof folder ${folder})`}`;
   let text: string | undefined;
@@ -300,7 +300,7 @@ export function renderReviewMarkdown(r: Review): string {
 function renderReviewWithNotes(r: Review, sourceNotes: string[]): string {
   const lines: string[] = ['### okproof · reviewer table', ''];
   for (const w of r.warnings) lines.push(`> ${cell(w.replace(/^okproof: /, ''))}`, '');
-  if (sourceNotes.length > 0) lines.push('**Recorded proof source (local sync markers only):**', ...sourceNotes, '');
+  if (sourceNotes.length > 0) lines.push('**Unverified local sync-marker records:**', 'Local proof status is only a comparison of local content with the recorded digest; it does not authenticate the marker or the source.', ...sourceNotes, '');
   if (r.rows.length === 0 && r.removed.length === 0) return lines.concat('No criteria to review.').join('\n');
   if (!r.base) lines.push('_No base given: the criteria-change and "test changed" columns are blank. Pass `--base <ref>`._', '');
   lines.push('| Criterion | Change | Result | Level | Claiming tests | Flags |', '| --- | --- | --- | --- | --- | --- |');
