@@ -11,7 +11,7 @@ import { cleanEnv } from './helpers/clean-env.js';
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const actionOutputs = fileURLToPath(new URL('../../scripts/action-outputs.mjs', import.meta.url));
 const warning = 'warning: the test results look incomplete:';
-test('native shard baseline advisories remain non-blocking by default and can block the run', { timeout: 120_000 }, async () => {
+test('native shard baseline advisories survive to a mocked check without changing its conclusion', { timeout: 120_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'okproof-check-advisory-'));
   const cwd = process.cwd(), oldEnv = { ...process.env }, log = console.log, error = console.error, fetchBefore = globalThis.fetch;
   const setEnv = (env: NodeJS.ProcessEnv) => { for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]; Object.assign(process.env, env); };
