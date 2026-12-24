@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseCTRF } from './ctrf.js';
+import { commonRetryHistory } from './retry-history.js';
 import { EXTRA_FORMATS, convertExtraFormat } from './formats.js';
 import { inspectResults, type ResultsMeta } from './results-meta.js';
 import { MAX_RESULTS_BYTES, parseJUnit } from './junit.js';
@@ -191,6 +192,9 @@ export function mergeOutcomes(parts: TestOutcome[][]): TestOutcome[] {
         const a = weaker(cur.assertions, o.assertions);
         if (a === undefined) delete merged.assertions;
         else merged.assertions = a;
+        const retryHistory = cur.status === o.status ? commonRetryHistory(cur.retryHistory, o.retryHistory) : undefined;
+        if (retryHistory) merged.retryHistory = retryHistory;
+        else delete merged.retryHistory;
         out[prior.index] = merged;
         continue;
       }

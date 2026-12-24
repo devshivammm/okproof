@@ -1,4 +1,5 @@
 import { errorMessage } from './errors.js';
+import { retryHistoryForStatus, type RetryAttempt } from './retry-history.js';
 import { claimedCriteria, type ProofFile } from './proof.js';
 import { applyRunAssessment, type BuildCheck, type RunAssessment } from './build-identity.js';
 import { renderDecision } from './decision.js';
@@ -38,6 +39,8 @@ export interface TestOutcome {
   evidence?: string;
   /** Assertions the test made. Undefined means the runner did not say. */
   assertions?: number;
+  /** Complete observed producer attempt sequence; absent means history is unknown. Never grades proof. */
+  retryHistory?: RetryAttempt[];
   /** Set to `lint` when the runner gave no count and `assertions` was filled in because lint found a real assertion in the source (static evidence, recorded in the ledger as `lint-upgraded`). */
   assertionsFrom?: 'lint';
   /** Set by lint: criterion ids this test claims but shares no key word with. Such a test cannot lift those criteria to E2. */
@@ -399,6 +402,7 @@ function check(value: unknown, problems: string[]): void {
         if (str(t.status, `${where}.tests[${j}].status`) && t.status === '') problems.push(`${where}.tests[${j}].status must not be empty`);
         optStr(t.evidence, `${where}.tests[${j}].evidence`);
         if (t.assertions !== undefined && !(typeof t.assertions === 'number' && Number.isInteger(t.assertions) && t.assertions >= 0)) problems.push(`${where}.tests[${j}].assertions must be a whole number`);
+        if (t.retryHistory !== undefined && !retryHistoryForStatus(t.retryHistory, t.status)) problems.push(`${where}.tests[${j}].retryHistory must be a bounded contiguous sequence of observed retry ordinals and statuses`);
       });
     if (e.quarantined !== undefined) {
       if (!Array.isArray(e.quarantined) || e.quarantined.length > MAX_LIST) problems.push(`${where}.quarantined must be an array`);

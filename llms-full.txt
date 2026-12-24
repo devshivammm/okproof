@@ -805,6 +805,14 @@ That gives three behaviours, each seen in a run of the reporter against a two-cr
 - The step list holds only `pw:api` and hook steps: count 0, the ledger says `1 unproven (no assertions)`, **with or without strict mode**.
 - No step list: unknown. With default settings the ledger said `1/2 criteria met`; with `strictAssertions: true` it said `0/2 criteria met, 1 unproven (no assertions)`.
 
+The okproof Playwright reporter also records a bounded observed `retryHistory` in test entries in ledger JSON:
+ordered `{ retry, status }` values, with retry ordinal 0 for the first attempt. Its CTRF output carries the same optional
+sequence in `extra.okproofRetryHistory`. Absent history (including older producers, gaps, malformed or contradictory
+metadata, or more than 32 attempts) means unknown, not zero retries. Identical histories from duplicate reports are retained once; differing or unavailable
+histories for the same merged test are omitted rather than joined. This is advisory metadata only; final verdicts and
+assertion-evidence policy are unchanged. Other producers' standard retry flags still affect flakiness as before, but
+this field does not infer their attempt histories.
+
 The reporter does not run lint, and it only turns strict mode on from the `strictAssertions` option or the `OKPROOF_STRICT_ASSERTIONS=1` environment variable. The Action's `strict-assertions` default applies to the Action's own `ingest` and `gate` steps, not to a reporter running inside your `playwright test` process.
 
 A test that passes only after a retry (`result.retry > 0`) is recorded as `flaky` and its criterion is `flaky`, never `met`.

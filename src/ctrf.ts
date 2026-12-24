@@ -3,6 +3,7 @@
 import { errorMessage } from './errors.js';
 import { EXPECTED_FAILURE, type TestOutcome } from './ledger.js';
 import { MAX_RESULTS_BYTES, oneLine } from './junit.js';
+import { retryHistoryForStatus } from './retry-history.js';
 
 interface CtrfAttachment {
   name?: string;
@@ -21,7 +22,7 @@ interface CtrfTest {
   filePath?: string;
   suite?: unknown;
   attachments?: CtrfAttachment[];
-  extra?: { assertions?: unknown };
+  extra?: { assertions?: unknown; okproofRetryHistory?: unknown };
 }
 
 function statusOf(t: CtrfTest): string {
@@ -75,6 +76,7 @@ export function parseCTRF(input: string | object): TestOutcome[] {
     const status = statusOf(t);
     const n = t.extra?.assertions;
     const assertions = typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : undefined;
+    const retryHistory = retryHistoryForStatus(t.extra?.okproofRetryHistory, status);
     // CTRF carries the suite as a string (older readers) or an array of names, outermost first.
     const suite = Array.isArray(t.suite) ? t.suite.filter((s): s is string => typeof s === 'string' && s !== '').join(' > ') : typeof t.suite === 'string' ? t.suite : '';
     return {
@@ -82,6 +84,7 @@ export function parseCTRF(input: string | object): TestOutcome[] {
       status,
       evidence: oneLine(evidenceOf(t, status)),
       ...(assertions !== undefined ? { assertions } : {}),
+      ...(retryHistory ? { retryHistory } : {}),
       ...(typeof t.filePath === 'string' && t.filePath !== '' ? { file: oneLine(t.filePath) } : {}),
       ...(suite !== '' ? { suite: oneLine(suite) } : {}),
     };

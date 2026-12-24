@@ -8,6 +8,7 @@ import { safeWriteFile } from './safe-write.js';
 import { dirname, isAbsolute, relative, basename } from 'node:path';
 import { finalize, type FinalizeOptions } from './finalize.js';
 import { EXPECTED_FAILURE, type TestOutcome } from './ledger.js';
+import { readRetryHistory, retryHistoryForStatus, MAX_RETRY_HISTORY } from './retry-history.js';
 
 interface PwTestCase {
   title: string;
@@ -133,12 +134,13 @@ export function outcomesToCtrf(outcomes: TestOutcome[]): object {
   const tests = outcomes.map((o) => {
     const flaky = o.status === 'flaky';
     const status = o.status === 'passed' || flaky ? 'passed' : o.status === 'skipped' ? 'skipped' : o.status === EXPECTED_FAILURE ? EXPECTED_FAILURE : 'failed';
+    const retryHistory = retryHistoryForStatus(o.retryHistory, o.status);
     return {
       name: o.title,
       status,
       ...(flaky ? { flaky: true } : {}),
       ...(o.file ? { filePath: o.file } : {}),
-      ...(o.evidence ? { extra: { evidence: o.evidence, ...(o.assertions !== undefined ? { assertions: o.assertions } : {}) } } : o.assertions !== undefined ? { extra: { assertions: o.assertions } } : {}),
+      ...(o.evidence || o.assertions !== undefined || retryHistory ? { extra: { ...(o.evidence ? { evidence: o.evidence } : {}), ...(o.assertions !== undefined ? { assertions: o.assertions } : {}), ...(retryHistory ? { okproofRetryHistory: retryHistory } : {}) } } : {}),
     };
   });
   return { results: { tool: { name: 'okproof-playwright' }, summary: { tests: tests.length }, tests } };
@@ -165,6 +167,12 @@ export default class OkproofPlaywrightReporter {
 
   onTestEnd(test: PwTestCase, result: PwTestResult): void {
     const key = test.id ?? test.titlePath().join(' > ');
+    const previous = this.results.get(key);
+    const observed = { retry: result.retry, status: STATUS[result.status] };
+    // A gap, ambiguous event or over-cap run is unknown rather than a guessed history.
+    const retryHistory = !previous ? readRetryHistory([observed])
+      : previous.retryHistory && previous.retryHistory.length < MAX_RETRY_HISTORY
+        ? readRetryHistory([...previous.retryHistory, observed]) : undefined;
     let status = STATUS[result.status];
     if (status === 'passed' && result.retry > 0) status = 'flaky';
     // A test.fail() test that happens to pass is still one Playwright expected not to pass: never credit it.
@@ -174,7 +182,7 @@ export default class OkproofPlaywrightReporter {
     const assertions = countAssertions(result.steps);
     const base = titleWithSuiteTags(test.title, test.titlePath(), test.location?.file);
     const viaAnnotation = annotationTags(base, test.annotations);
-    this.results.set(key, { title: viaAnnotation.length === 0 ? base : `${base} ${viaAnnotation.join(' ')}`, ...(test.location?.file ? { file: test.location.file } : {}), status, evidence, ...(assertions !== undefined ? { assertions } : {}) });
+    this.results.set(key, { title: viaAnnotation.length === 0 ? base : `${base} ${viaAnnotation.join(' ')}`, ...(test.location?.file ? { file: test.location.file } : {}), status, evidence, ...(assertions !== undefined ? { assertions } : {}), ...(retryHistory ? { retryHistory } : {}) });
   }
 
   async onEnd(): Promise<void> {
