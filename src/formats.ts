@@ -58,6 +58,11 @@ export function trxToCtrf(xml: string): CtrfLike {
   const rows: Array<{ name: string; status: string; duration?: number; testId?: string }> = [];
   let unitId: string | undefined;
   let aborted = false;
+  // VSTest can report an aborted run as Failed, with the abort stated in a run-level diagnostic.
+  let depth = 0;
+  let summaryDepth = -1;
+  let infosDepth = -1;
+  let errorDepth = -1;
   let i = 0;
   const n = xml.length;
   while (i < n) {
@@ -92,17 +97,37 @@ export function trxToCtrf(xml: string): CtrfLike {
     // TRX writes camelCase attributes (testName, className); read them case-insensitively.
     for (const k of Object.keys(tag.attrs)) if (k !== k.toLowerCase() && !(k.toLowerCase() in tag.attrs)) tag.attrs[k.toLowerCase()] = tag.attrs[k]!;
     if (tag.closing) {
+      depth = Math.max(0, depth - 1);
       if (tag.name === 'unittest') unitId = undefined;
+      if (depth === errorDepth) errorDepth = -1;
+      if (depth === infosDepth) infosDepth = -1;
+      if (depth === summaryDepth) summaryDepth = -1;
       continue;
     }
     if (tag.name === 'unittest') unitId = tag.attrs.id;
     else if (tag.name === 'testmethod' && unitId !== undefined && tag.attrs.classname) classOf.set(unitId, tag.attrs.classname);
-    else if (tag.name === 'resultsummary' && (tag.attrs.outcome ?? '').toLowerCase() === 'aborted') aborted = true;
-    else if (tag.name === 'unittestresult' && tag.attrs.testname !== undefined) {
+    else if (tag.name === 'resultsummary') {
+      const outcome = (tag.attrs.outcome ?? '').toLowerCase();
+      if (outcome === 'aborted') aborted = true;
+      if (outcome === 'failed' && !tag.selfClosing) summaryDepth = depth;
+    } else if (tag.name === 'runinfos' && summaryDepth >= 0 && depth === summaryDepth + 1 && !tag.selfClosing) {
+      infosDepth = depth;
+    } else if (tag.name === 'runinfo' && infosDepth >= 0 && depth === infosDepth + 1 && !tag.selfClosing) {
+      if ((tag.attrs.outcome ?? '').toLowerCase() === 'error') errorDepth = depth;
+    } else if (tag.name === 'text' && errorDepth >= 0 && depth === errorDepth + 1 && !tag.selfClosing) {
+      // Only the producer's plain diagnostic, not assertion text or console output.
+      const end = xml.indexOf('<', i);
+      const close = end === -1 ? undefined : readTag(xml, end)?.tag;
+      if (close?.closing && close.name === 'text') {
+        const message = xml.slice(i, end).trim();
+        if (message === 'The active test run was aborted.' || message.startsWith('The active test run was aborted. Reason: ')) aborted = true;
+      }
+    } else if (tag.name === 'unittestresult' && tag.attrs.testname !== undefined) {
       const status = TRX_STATUS[(tag.attrs.outcome ?? '').toLowerCase()] ?? 'other';
       const duration = trxSeconds(tag.attrs.duration);
       rows.push({ name: tag.attrs.testname, status, ...(duration !== undefined ? { duration } : {}), ...(tag.attrs.testid ? { testId: tag.attrs.testid } : {}) });
     }
+    if (!tag.selfClosing) depth++;
   }
   const tests = rows.map((r) => {
     const cls = r.testId ? classOf.get(r.testId) : undefined;
