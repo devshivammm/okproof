@@ -99,6 +99,18 @@ test('native partial and recovered reports retain readable summary counts and re
           assert.deepEqual(layout.history.values, count === 2 ? ['0', '1'] : ['0', '1', '0']);
           assert.deepEqual(layout.latest.values, count === 2 ? ['1'] : []);
           assert.deepEqual(layout.verdicts, ['met', count === 2 ? 'partial' : 'met']);
+          const colors = await page.evaluate<{ partial: string[]; warn: string; status: string | null; metric: string | null }>(`(() => {
+            const color = selector => { const el = document.querySelector(selector); return el ? getComputedStyle(el).color : null; };
+            return {partial:[...document.querySelectorAll('td.partial')].map(e=>getComputedStyle(e).color),
+              warn:color('[aria-label="Run history for issue #77"] td.unproven'),
+              status:color('.report-status.partial'),metric:color('.report-counts .partial')};
+          })()`);
+          assert.ok(colors.partial.length > 0);
+          assert.ok(colors.partial.every(color => color === colors.warn), 'partial table cells use the established warning color');
+          if (count === 2) {
+            assert.equal(colors.status, colors.warn);
+            assert.equal(colors.metric, colors.warn);
+          }
           assert.match(layout.advisory, /2 testcases is fewer than the baseline of 3/);
           if (count === 2) {
             assert.match(layout.action, /Next: Obtain complete results and rerun\./);
