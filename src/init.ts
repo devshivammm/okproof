@@ -684,8 +684,9 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     lines.push('     If the reporter omits assertion counts, use an assertion-aware reporter or add --lint for supported test source; a recorded zero cannot be upgraded.');
     lines.push('     To persist a local ledger for a report or Stop hook: npx okproof ingest ctrf-report.json --strict-assertions (add --lint when needed as above).');
   } else {
-    lines.push('  4. Run your tests with a JUnit reporter, then: npx okproof gate --results junit.xml');
-    lines.push('     Use npx okproof ingest junit.xml only when a local ledger is needed (e.g. a report or the Stop hook).');
+    lines.push('  4. Run your tests with a JUnit reporter, then: npx okproof gate --results junit.xml --strict-assertions --strict-relevance --lint');
+    lines.push("     These flags match the Action's default assertion and relevance settings (with source lint); an unknown count needs qualifying source-lint evidence. Local status is not CI approval.");
+    lines.push('     Use npx okproof ingest junit.xml --strict-assertions --strict-relevance --lint only when a local ledger is needed (e.g. a report or the Stop hook).');
   }
   if (!opts.workflow) lines.push('  5. Add CI with: npx okproof init --workflow --runner <runner>');
   else if (opts.split) lines.push('  5. Commit the two files in .github/workflows/ (okproof-tests.yml, okproof-gate.yml) to the default branch and make the "okproof" check required. See docs/fork-pull-requests.md.');

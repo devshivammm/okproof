@@ -198,11 +198,17 @@ test('CTRF init prints fresh runner-appropriate next steps, with or without work
 });
 
 test('runner-specific guidance leaves existing JUnit and Playwright paths intact', async () => {
-  const junit = await runInit({ cwd: await tmp(), runner: 'junit', workflow: true });
-  const junitSteps = junit.lines.join('\n');
-  assert.match(junitSteps, /JUnit reporter/);
-  assert.match(junitSteps, /(?:ingest junit\.xml && npx okproof gate|gate --results junit\.xml)/);
-  assert.doesNotMatch(junitSteps, /ctrf-report\.json/);
+  for (const options of [[], ['--workflow'], ['--workflow', '--split']]) {
+    const cwd = await tmp();
+    const r = spawnSync(process.execPath, [cli, 'init', '--runner', 'junit', ...options], { cwd, encoding: 'utf8', env: cleanEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /JUnit reporter/);
+    assert.match(r.stdout, /gate --results junit\.xml --strict-assertions --strict-relevance --lint/);
+    assert.match(r.stdout, /ingest junit\.xml --strict-assertions --strict-relevance --lint/);
+    assert.match(r.stdout, /Action's default assertion and relevance settings/);
+    assert.match(r.stdout, /unknown count.*qualifying.*evidence/i);
+    assert.doesNotMatch(r.stdout, /ctrf-report\.json/);
+  }
   const pw = await runInit({ cwd: await tmp(), runner: 'playwright', workflow: true });
   assert.match(pw.lines.join('\n'), /gate --results okproof-results\.json --strict-assertions/);
 });
