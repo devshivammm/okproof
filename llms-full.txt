@@ -3608,7 +3608,7 @@ This writes `.okproof/142.md` (or the `[dir]` you pass; it must be inside the cu
 - `- [ ]`, `- [x]` and `* [ ]` lines count; checkboxes inside fenced code blocks do not.
 - If the issue has a heading named "Acceptance criteria" (any level), only the checkboxes under it count, up to the next heading of the same or higher level. Otherwise all checkboxes count.
 - On an existing file, criteria already there keep their order and ids, new ones are appended, deleted ones are removed. Reordering in the issue alone is not drift.
-- Ids are positional (`142.<n>`), so removing a middle criterion renumbers the later ones. okproof prints a warning listing `[okproof:142.3] -> [okproof:142.2]` so you can re-tag those tests.
+- New criteria get stable ids by default; removing an earlier criterion may renumber later positional ids. Review the warning and re-tag affected tests.
 - The file is rewritten from the issue, so hand-added notes in it are lost. An edited checkbox counts as one removed and one added.
 - With `--body-file` the title comes from `--title`, else the first heading that is not "Acceptance criteria", else the file's current title.
 - `--check` fails with "proof file is out of date with issue #n; run okproof sync", and says why: the issue changed since the last sync, the proof file was edited locally, both, or (for a file written before this existed) that it cannot tell.
