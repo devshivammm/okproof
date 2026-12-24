@@ -15,10 +15,23 @@ export function completeHelp(usage: string): string {
         .replace('<junit.xml|ctrf.json>', '<file|glob>...')
         .replace('--format junit|ctrf', `--format ${formatNames}`);
     }
+    if (/^  okproof (?:review|matrix|explain|suggest) /.test(line)) {
+      line = line.replace('--results <file|glob>...', `--results <file|glob>... [--format ${formatNames}]`);
+    }
+    if (/^  okproof (?:explain|suggest) /.test(line)) {
+      line = line.replace('[--json]', '[--dir d]... [--json]');
+    }
+    if (line.startsWith('  okproof explain ')) {
+      line = line.replace('[--json]', '[--lint [path|glob]] [--json]');
+    }
     if (line.startsWith('  okproof suggest ')) {
       line = line.replace('[--json]', '[--max <n>] [--json] (candidates per criterion: 1..20, default 3)');
     }
-    return evidenceCommands.test(line) ? `${line} [--strict-assertions]` : line;
+    if (evidenceCommands.test(line)) line += ' [--strict-assertions]';
+    if (line.startsWith('  okproof review ')) return line + ' (requires Git checkout; uses source lint; exit 0 means diagnosis completed, not proof passed)';
+    if (line.startsWith('  okproof matrix ')) return line + ' (uses source lint)';
+    if (line.startsWith('  okproof explain ')) return line + ' (use --lint to enable source lint; exit 0 means diagnosis completed, not proof passed)';
+    return line;
   }).join('\n');
   const evidenceNote = 'When evaluating fresh results (ingest, review, matrix; gate and explain with --results), --strict-assertions makes passing tests with unknown assertion counts weak unless qualifying evidence is available. Known-zero counts are weak either way. Saved ledgers are not re-evaluated; use --results for fresh strict evaluation. The standalone CLI uses compatibility mode unless strict assertions are enabled.';
   const extra = [PAGE_USAGE, HARDEN_USAGE, 'okproof help [command]', 'okproof version'];

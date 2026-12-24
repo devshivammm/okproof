@@ -137,3 +137,27 @@ test('gate and ingest help list accepted result formats and suggest help describ
     }
   }
 });
+
+test('read-only diagnostic help exposes format, directory, lint and verdict semantics', () => {
+  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS].join('|');
+  const global = run('--help');
+  for (const command of ['review', 'matrix', 'explain', 'suggest']) {
+    for (const r of [global, run('help', command), run(command, '--help')]) {
+      assert.equal(r.status, 0, r.stderr);
+      const line = r.stdout.split('\n').find(l => l.startsWith('  okproof ' + command + ' '));
+      assert.ok(line);
+      assert.ok(line.includes('[--format ' + formats + ']'), line);
+      assert.match(line, /\[--dir d\]\.\.\./);
+      if (command === 'explain') {
+        assert.match(line, /\[--lint \[path\|glob\]\]/);
+        assert.match(line, /exit 0 means diagnosis completed, not proof passed/);
+      }
+      if (command === 'review') assert.match(line, /requires Git checkout.*exit 0 means diagnosis completed, not proof passed/);
+      if (command === 'review' || command === 'matrix') assert.match(line, /uses source lint/);
+    }
+  }
+  const reference = readFileSync('docs/reviewing-and-sync.md', 'utf8');
+  assert.match(reference, /review.*matrix.*use source lint/);
+  assert.match(reference, /explain --results.*explicit.*--lint/);
+  assert.match(reference, /exit 0.*diagnosis completed, not proof passed/);
+});
