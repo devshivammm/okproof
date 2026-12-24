@@ -614,7 +614,7 @@ async function planHooks(cwd: string): Promise<HookPlan> {
 
 async function applyHooks(t: Tracker, cwd: string, plan: HookPlan, yes: boolean): Promise<void> {
   for (const script of plan.foreign) {
-    t.skipped.push(`${script} (exists with different content than okproof's script; kept as it is and no settings entry was added for it. Review it, or delete it and re-run to install okproof's)`);
+    t.skipped.push(`${script} (exists with different content than okproof's script; kept as it is and no settings entry was added for it. Review and preserve your script before resolving the conflict and re-running)`);
   }
   if (plan.additions.length === 0) {
     if (plan.foreign.length === 0) t.skipped.push(`${HOOK_SETTINGS} (okproof hooks already present)`);
@@ -693,13 +693,18 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   if (opts.hooks && hookPlan) {
     const installed = hookPlan.additions.length === 0 || !hookPlan.settingsExists || opts.yes === true;
     if (hookPlan.foreign.length > 0) {
-      lines.push(`  Hooks: WARNING ${hookPlan.foreign.join(' and ')} already exist with other content than okproof's, so okproof kept them and did not add a settings entry for them. Review or delete them, then re-run init --hooks.`);
+      lines.push(`  Hooks: WARNING ${hookPlan.foreign.join(' and ')} already exist with other content than okproof's, so okproof kept them and did not add a settings entry for them. Review and preserve your scripts before resolving the conflicts and re-running init --hooks.`);
     }
-    if (installed && hookPlan.foreign.length < 2) {
-      lines.push('  Hooks: the Stop hook blocks the agent from finishing while okproof gate fails; the PreToolUse hook blocks edits under .okproof/.');
-      lines.push(`  To remove them: delete ${HOOK_STOP_SCRIPT} and ${HOOK_PROTECT_SCRIPT}, then delete the two entries in ${HOOK_SETTINGS} whose command names those scripts (hooks.Stop and hooks.PreToolUse). Limits: ${HOOKS_DOC}`);
+    if (!installed) {
+      lines.push(`  Hooks: not installed yet. Re-run with --yes to apply the proposed settings changes to the existing ${HOOK_SETTINGS}.`);
+    } else if (hookPlan.foreign.length === 2) {
+      lines.push(`  Hooks: setup blocked by script conflicts. Neither script was installed by okproof; --yes does not resolve these conflicts. See ${HOOKS_DOC}`);
+    } else if (hookPlan.foreign.length === 1) {
+      const managed = hookPlan.foreign.includes(HOOK_STOP_SCRIPT) ? 'PreToolUse' : 'Stop';
+      lines.push(`  Hooks: partial setup. Managed hook: ${managed}. Leave user-owned scripts and settings intact. See ${HOOKS_DOC} for limits and removal guidance.`);
     } else {
-      lines.push(`  Hooks: not installed yet. Re-run with --yes to add them to the existing ${HOOK_SETTINGS}.`);
+      lines.push('  Hooks: the Stop hook can block the agent from finishing while okproof gate fails; the PreToolUse hook can block edits under .okproof/.');
+      lines.push(`  To remove them: delete ${HOOK_STOP_SCRIPT} and ${HOOK_PROTECT_SCRIPT} if they are still okproof-owned, then remove only their okproof settings entries in ${HOOK_SETTINGS} (hooks.Stop and hooks.PreToolUse). Limits: ${HOOKS_DOC}`);
     }
   }
   lines.push('  Tip: protect .okproof/ (the proof files and quarantine.json) with CODEOWNERS (for example "/.okproof/ @your-team") so criteria cannot change without review.');

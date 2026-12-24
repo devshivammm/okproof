@@ -101,3 +101,18 @@ test('draft help identifies the default extension for each runner and the overri
   }
   assert.match(r.stdout, /--tests-out/);
 });
+
+// These are the result-based commands that pass strictAssertions into evidence evaluation.
+// An agent relying on installed help must be able to discover this existing policy option.
+test('result-based evidence help discloses strict assertion policy and its limits', () => {
+  for (const command of ['ingest', 'gate', 'explain', 'review', 'matrix']) {
+    for (const result of [run('help', command), run(command, '--help')]) {
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /\[--strict-assertions\]/, `${command}: existing opt-in flag is not discoverable`);
+      assert.match(result.stdout, /unknown assertion counts/i);
+      assert.match(result.stdout, /fresh results/i);
+      assert.match(result.stdout, /saved ledgers are not re-evaluated/i);
+      assert.match(result.stdout, /gate and explain.*--results/i);
+    }
+  }
+});

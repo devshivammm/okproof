@@ -4,7 +4,7 @@
 // result, the evidence level against the level required, the tests that claim it (file and
 // line when lint can find them) and whether each claiming test file changed in this pull
 // request, and the flags a reviewer should look at. It reads files only; it never runs tests.
-import { diffCriteria, describeChange, proofDirRelative, resolveCriteriaBase, type CriteriaChange } from './criteria-diff.js';
+import { diffCriteria, describeChange, proofDirRelative, resolveCriteriaBaseInfo, type CriteriaChange } from './criteria-diff.js';
 import { gitTimeoutMs } from './git-util.js';
 import { formatLevel, type EvidenceLevel } from './evidence.js';
 import type { TagScope } from './tag-scope.js';
@@ -46,7 +46,7 @@ export interface Review {
   schemaVersion: 1;
   base?: string;
   rows: ReviewRow[];
-  /** Notes about the results files themselves (for example that retries are invisible in Playwright's JUnit output). */
+  /** Notes about comparison scope and results files (for example invisible retries in Playwright's JUnit output). */
   warnings: string[];
   /** Criteria changes with no row to attach to (removed criteria). */
   removed: CriteriaChange[];
@@ -173,7 +173,8 @@ export async function buildReview(opts: ReviewOptions): Promise<Review> {
   const inputCwd = resolve(opts.cwd ?? process.cwd());
   const root = physicalPath(repoRoot(inputCwd));
   const cwd = physicalPath(inputCwd);
-  const baseSha = opts.base === undefined ? undefined : resolveCriteriaBase(root, opts.base);
+  const baseInfo = opts.base === undefined ? undefined : resolveCriteriaBaseInfo(root, opts.base);
+  const baseSha = baseInfo?.sha;
   const paths: ReviewPaths = {
     root,
     cwd,
@@ -184,7 +185,7 @@ export async function buildReview(opts: ReviewOptions): Promise<Review> {
   };
   const rows: ReviewRow[] = [];
   const removed: CriteriaChange[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = baseInfo?.note ? [baseInfo.note] : [];
   // Lint's glob matcher uses paths relative to its scan directory. An absolute literal path already works as-is.
   const lintSpec = opts.lint?.tests;
   const lintRequest: LintRequest = {
@@ -262,8 +263,8 @@ export const cell = (s: string): string => s.replace(/\\/g, '\\\\').replace(/\|/
 
 export function renderReviewMarkdown(r: Review): string {
   const lines: string[] = ['### okproof · reviewer table', ''];
+  for (const w of r.warnings) lines.push(`> ${cell(w.replace(/^okproof: /, ''))}`, '');
   if (r.rows.length === 0 && r.removed.length === 0) return lines.concat('No criteria to review.').join('\n');
-  for (const w of r.warnings) lines.push(`> ${w.replace(/^okproof: /, '')}`, '');
   if (!r.base) lines.push('_No base given: the criteria-change and "test changed" columns are blank. Pass `--base <ref>`._', '');
   lines.push('| Criterion | Change | Result | Level | Claiming tests | Flags |', '| --- | --- | --- | --- | --- | --- |');
   for (const row of r.rows) {

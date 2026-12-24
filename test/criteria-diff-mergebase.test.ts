@@ -1,7 +1,7 @@
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -94,4 +94,43 @@ test('tamper-check prints the same note in a shallow clone and none with full hi
   assert.match(shallow.stderr, /no merge base in this clone/);
   const full = run(await clone(origin, undefined), ['tamper-check', '--base', 'origin/main']);
   assert.doesNotMatch(full.stderr, /no merge base/);
+});
+
+test('review shows the tip fallback in JSON and Markdown instead of silently presenting base-only changes', async (t) => {
+  const origin = await originWithMovedBase();
+  t.after(() => rm(origin, { recursive: true, force: true }));
+  const dir = await clone(origin, 1);
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, 'playlist.test.mjs'), `import { test } from 'node:test';
+import assert from 'node:assert/strict';
+test('play starts the selected track [okproof:7.play]', () => {
+  const playlist = ['blue', 'red'];
+  assert.equal(playlist[0], 'blue');
+});
+`);
+  const runner = spawnSync(process.execPath, ['--test', '--test-reporter=junit', 'playlist.test.mjs'], { cwd: dir, encoding: 'utf8', env: cleanEnv() });
+  assert.equal(runner.status, 0, runner.stderr);
+  await writeFile(join(dir, 'junit.xml'), runner.stdout);
+  const args = ['review', '--results', 'junit.xml', '--base', 'origin/main'];
+  const fallback = run(dir, [...args, '--json']);
+  assert.equal(fallback.status, 0, fallback.stderr);
+  const data = JSON.parse(fallback.stdout);
+  assert.equal(data.base, git(dir, 'rev-parse', 'origin/main').trim());
+  assert.ok(data.removed.some((c: { id: string }) => c.id === '7.skip'), 'tip fallback includes a base-only criterion');
+  assert.equal(data.warnings.filter((w: string) => /no merge base in this clone/.test(w)).length, 1);
+  const md = run(dir, args);
+  assert.equal(md.status, 0, md.stderr);
+  assert.match(md.stdout, /no merge base in this clone: comparing with the tip of origin\/main/);
+  assert.match(md.stdout, /fetch-depth: 0/);
+  // Even an empty review explains why its comparison was not exact.
+  await mkdir(join(dir, 'empty'));
+  assert.match(run(dir, [...args, '--dir', 'empty']).stdout, /no merge base in this clone/);
+  git(dir, 'fetch', '-q', '--no-tags', '--unshallow', 'origin', 'pr', 'main:refs/remotes/origin/main');
+  const exact = run(dir, [...args, '--json']);
+  assert.equal(exact.status, 0, exact.stderr);
+  const full = JSON.parse(exact.stdout);
+  assert.equal(full.base, git(dir, 'merge-base', 'origin/main', 'HEAD').trim());
+  assert.deepEqual(full.removed, []);
+  assert.ok(full.warnings.every((w: string) => !/no merge base/.test(w)));
+  assert.doesNotMatch(run(dir, args).stdout, /no merge base/);
 });

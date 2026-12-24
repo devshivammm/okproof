@@ -304,6 +304,49 @@ test('an existing hook script with other content is kept, not reused: no setting
   assert.ok(r.created.includes(HOOK_STOP_SCRIPT));
 });
 
+test('init --hooks reports only the managed hook when the other script is user-owned', async () => {
+  for (const foreign of [HOOK_STOP_SCRIPT, HOOK_PROTECT_SCRIPT]) {
+    const cwd = await tmp();
+    try {
+      await mkdir(join(cwd, '.claude', 'hooks'), { recursive: true });
+      const original = '// neutral user-owned script\n';
+      await writeFile(join(cwd, foreign), original);
+      const result = spawnSync(process.execPath, [cli, 'init', '--hooks'], { cwd, encoding: 'utf8', env: cleanEnv() });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /Hooks: partial setup/);
+      const managed = foreign === HOOK_STOP_SCRIPT ? 'PreToolUse' : 'Stop';
+      assert.match(result.stdout, new RegExp('Managed hook: ' + managed));
+      assert.doesNotMatch(result.stdout, /To remove them: delete/);
+      assert.equal(await read(cwd, foreign), original);
+      const settings = await readJson(cwd, HOOK_SETTINGS);
+      assert.equal(settings.hooks[managed].length, 1);
+      assert.equal(settings.hooks[managed === 'Stop' ? 'PreToolUse' : 'Stop'], undefined);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  }
+});
+
+test('init --hooks reports both script conflicts rather than suggesting --yes', async () => {
+  const cwd = await tmp();
+  try {
+    await mkdir(join(cwd, '.claude', 'hooks'), { recursive: true });
+    const original = '// neutral user-owned script\n';
+    await writeFile(join(cwd, HOOK_STOP_SCRIPT), original);
+    await writeFile(join(cwd, HOOK_PROTECT_SCRIPT), original);
+    const result = spawnSync(process.execPath, [cli, 'init', '--hooks'], { cwd, encoding: 'utf8', env: cleanEnv() });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Hooks: setup blocked by script conflicts/);
+    assert.doesNotMatch(result.stdout, /Re-run with --yes/);
+    assert.doesNotMatch(result.stdout, /To remove them: delete/);
+    assert.equal(await read(cwd, HOOK_STOP_SCRIPT), original);
+    assert.equal(await read(cwd, HOOK_PROTECT_SCRIPT), original);
+    await assert.rejects(read(cwd, HOOK_SETTINGS));
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test('a hook script from an older okproof release (other version pin) is still recognised as okproof\'s', async () => {
   const cwd = await tmp();
   await runInit({ cwd, hooks: true });
