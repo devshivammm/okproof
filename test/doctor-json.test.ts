@@ -14,7 +14,8 @@ const fixture = new URL('../../test/fixtures/doctor-v1-offline.json', import.met
 function command(cwd: string, args: string[]) {
   const result = spawnSync(process.execPath, [cli, 'doctor', ...args], {
     cwd, encoding: 'utf8', timeout: 30_000,
-    env: cleanEnv({ GITHUB_TOKEN: '', GH_TOKEN: '', GITHUB_API_URL: '' }),
+    // This fixture describes setup without the optional configured-browser diagnostic.
+    env: cleanEnv({ GITHUB_TOKEN: '', GH_TOKEN: '', GITHUB_API_URL: '', OKPROOF_CHROME: undefined }),
   });
   assert.ifError(result.error);
   return result;

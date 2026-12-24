@@ -12,7 +12,10 @@ A `[okproof:<id>]` tag in the test title is the default. Three more ways, for te
   ```
 
   The tag is added to the matching test's title when the results are read (ingest, gate, review). Entries that match
-  no test are listed, and the file is under the same CODEOWNERS rule as the proof files. With `--base`, the gate lists
+  no test are listed, and a file-qualified mapping requires matching source-file metadata in the report. A matching
+  title alone is not enough. For pytest JUnit use `-o junit_family=xunit1` so the report includes testcase files; its
+  default xunit2 family can omit them. The mapping warning distinguishes absent title, missing file metadata, and
+  a different reported file. The file is under the same CODEOWNERS rule as the proof files. With `--base`, the gate lists
   each entry added since the base, and `--require-new-tests-for-new-claims` fails it (see [trust.md](trust.md)).
 - **pytest marker.** `@pytest.mark.okproof("7.1")` claims criterion `7.1`.
   pytest does not add marks to JUnit by default. Opt in to the module

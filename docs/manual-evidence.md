@@ -48,6 +48,8 @@ criteria, `manual add` starts a new history for them.
 ## Renewal reminders
 
 `okproof manual check` lists the expiry date of each selected record or says it has no expiry.
+Manual histories without a matching readable proof file are listed as ignored, not treated as evidence.
+Use `manual check --issue <id>` to limit both active and ignored histories to one issue.
 Expired records are still reported as ignored. A selected record expiring within 14 UTC calendar
 days gets an advisory note naming its criterion and exact expiry date. When manual evidence is
 accepted, the gate prints the same notes and includes them in its existing JSON `notes`.
@@ -69,7 +71,7 @@ the gate unless a reviewer adds the override label):
 ```
 
 Create a key with `ssh-keygen -t ed25519 -f okproof_ed25519` and sign with `--sign-key <private key file>` (an
-unencrypted key file).
+unencrypted key file). Relative key paths are resolved from the directory where you invoke okproof.
 
 GnuPG signatures are not supported; only SSH.
 

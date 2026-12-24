@@ -11,18 +11,31 @@ is not finished until okproof says so.
 1. Call `okproof_criteria` to see the criteria and the tag for each, e.g. `[okproof:142.1]`.
 2. Write or update tests so each criterion has a test whose title contains its tag,
    e.g. `test('member changes the theme [okproof:142.1]', ...)`.
-3. Run the tests with the okproof reporter, or with a JUnit reporter and then call
-   `okproof_ingest_junit`.
-4. **Before saying the task is done, call `okproof_status`.** If it says "Not done",
-   work through its "Next steps". Do not report completion while any criterion is
-   failed or untested. `okproof_explain` with a criterion id (e.g. `142.3`) says why one
-   criterion is in its state and which tests claim it.
+3. Run the tests and keep the fresh report. Prefer the okproof Playwright reporter
+   with a results file (or a compatible CTRF reporter) when retry evidence matters;
+   JUnit alone cannot express a Playwright retry-pass.
+4. **Before saying the task is done, evaluate the fresh report.** Call `okproof_status` with `{"results": "results.xml"}`
+   (replace the path with one current JUnit XML or CTRF JSON report). Add `"json": true` if the installed tool schema offers `json`;
+   otherwise read the text response. For an unmet criterion, call `okproof_explain`
+   with the criterion id (e.g. `142.3`) and the current results path. Re-run tests
+   after fixes; then evaluate the new report. Do not report completion until the
+   current gate reports proven. Keep the project's evidence settings, including
+   strict assertions. Local status is not CI approval.
 
 If the okproof tools (`okproof_criteria`, `okproof_status`, ...) are not available in this session, the
 MCP server is not connected. Do not skip the check: use the CLI from the repo root instead.
-`npx okproof check` lists the criteria, and `npx okproof gate --results <junit.xml|ctrf.json>` gives the
-same verdict as `okproof_status`. To connect the server, run `npx okproof init --agents` or add
-`npx okproof mcp` to the agent's MCP settings (see the README, "Use with coding agents").
+Use your project's installed version: `npx okproof check` lists the criteria, and
+`npx okproof gate --results <junit.xml|ctrf.json>` evaluates the report without a
+ledger write. Use the same policy and assertion/lint settings for that local gate
+as your project requires; CI independently evaluates its own results. For several
+report files, use the CLI gate rather than the single-path MCP status tool.
+To connect the server, run `npx okproof init --agents` or add `npx okproof mcp` to the
+agent's MCP settings (see the README, "Use with coding agents").
+
+Use `okproof_ingest_junit` (or `npx okproof ingest <results>`) only when you need
+persisted ledgers, such as a local HTML report, the Claude Code Stop hook, or a
+later workflow that reads the ledger. Ingest writes ledger files; it is not needed
+for a fresh read-only status or gate call.
 
 Rules:
 

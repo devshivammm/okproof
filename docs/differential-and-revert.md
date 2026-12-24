@@ -30,7 +30,7 @@ with `--format ctrf`) from each, and compares them per criterion:
 The result is written to `.okproof/diff-<issue>.json`, with the base and head
 commits and a hash of the criteria. `okproof ingest` and `okproof gate` read it:
 a `not-differential` criterion is **not met** and `regressed` fails the gate. A
-criterion that was already true before the PR is fine; say so on its line with a
+criterion independently verified as already true before the PR is fine; say so on its line with a
 `pre` token in the leading block (`{pre}`, or `{#id E3 pre}`; see "Evidence
 levels"). A bare `{pre}` anywhere in an older proof file's criterion text still
 works:
@@ -41,6 +41,25 @@ works:
 
 or pass `--allow-preexisting` to `okproof diff` (or `okproof gate`) to accept all
 of them. `--timeout <seconds>` limits each side (default 600).
+
+### A real assertion may still check the wrong behavior
+
+Consider a one-line CSV parser with a criterion to preserve a quoted comma in
+the first field. A test checking only the row count can pass both before and
+after a fix that changes how fields are split. An exact test checking both
+returned field values fails on that representative defective base and passes
+on the fixed head.
+
+With the same criterion and tag, ordinary strict assertion evidence can be E2
+for both tests on the fixed code. Differential verification distinguishes this
+particular change: passing on both revisions is `not-differential` (the gate
+blocks even if the ordinary ledger still says met); failing before and passing
+after is `proven-by-change` (E3 when its other evidence checks hold). Use a real
+test report on each revision, not an invented counterexample or assertion
+count. Inspect what the assertion checks and choose a representative defect.
+Do not mark a criterion preexisting simply because a weak test passed.
+Differential proof establishes sensitivity to this change, not general
+semantic sufficiency or coverage of all possible inputs.
 
 Your working tree, index, branches and git config are never touched, and the
 worktrees are removed even when the test command fails or times out. The

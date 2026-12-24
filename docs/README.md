@@ -12,7 +12,7 @@ Every page in this folder, grouped by what you are trying to do. New here? Read 
 - [GitHub Action](github-action.md)
 - [Adopter due-diligence checklist](adopter-checklist.md)
 - [Pilot guide: the first 3 to 5 projects](adoption.md) and the [pilot plan template](pilot-plan.md)
-- [Recipes](recipes/README.md): Playwright, CTRF, end-to-end JUnit
+- [Recipes](recipes/README.md): Playwright, [native Node JUnit](recipes/node-junit.md), CTRF, end-to-end JUnit
 
 ## Use
 

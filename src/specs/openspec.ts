@@ -32,9 +32,12 @@ export function parseOpenSpec(text: string, omissions?: SpecOmission[]): SpecCri
     });
     requirement = undefined;
   };
-  let current: { id: string; name: string; steps: string[] } | undefined;
+  let current: { id: string; name: string; line: number; steps: string[] } | undefined;
   const flush = (): void => {
     if (!current) return;
+    if (current.steps.length === 0) omissions?.push({
+      line: current.line, kind: 'unrecognized', reason: 'OpenSpec scenario has no supported steps; use GIVEN, WHEN, THEN, AND or BUT list items',
+    });
     out.push({ id: current.id, text: current.steps.length > 0 ? `${current.name}: ${current.steps.join(' ')}` : current.name });
     current = undefined;
   };
@@ -65,7 +68,7 @@ export function parseOpenSpec(text: string, omissions?: SpecOmission[]): SpecCri
       }
       if (sc !== undefined && sc !== '' && !skip) {
         const id = withLetter([req, slug(sc)].filter((p) => p !== '').join('-'), 'sc');
-        current = { id, name: sc, steps: [] };
+        current = { id, name: sc, line: b.line, steps: [] };
       }
       continue;
     }

@@ -189,7 +189,7 @@ test('release workflow: tests run before the commit is stamped, and publish does
   const yml = await readFile(join(root, '.github', 'workflows', 'release.yml'), 'utf8');
   const testAt = yml.indexOf('- run: npm test');
   const stampAt = yml.indexOf('node scripts/stamp-release.mjs');
-  const packAt = yml.indexOf('npm pack');
+  const packAt = yml.indexOf('node scripts/pack-smoke.mjs --runner-matrix --retain-tarball');
   assert.ok(testAt > 0 && stampAt > testAt, 'npm test must run before the release commit is stamped');
   assert.ok(packAt > stampAt, 'the package must be packed after it is stamped and rebuilt');
   assert.match(yml, /npm publish [^\n]*--ignore-scripts/, 'publish must not run prepublishOnly on the stamped tree');

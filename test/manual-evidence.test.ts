@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -384,6 +384,48 @@ test('okproof manual add and check, then gate --accept-manual, end to end', asyn
     const wrong = run('manual', 'add', '--issue', '9', '--criterion', 'nope', '--tester', 'a', '--result', 'pass', '--build', BUILD, '.okproof');
     assert.equal(wrong.status, 2);
     assert.match(wrong.out, /not in the proof file/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('manual signing key paths resolve from the caller and preserve verification', { skip: skipSsh }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'okproof-manual-key-path-'));
+  try {
+    const dir = join(root, '.okproof');
+    const keys = join(root, 'fixture keys');
+    const signingTemp = join(root, 'signing temp');
+    await mkdir(dir);
+    await mkdir(keys);
+    await mkdir(signingTemp);
+    await writeFile(join(dir, '9.md'), PROOF);
+    const { key, pub } = await keypair(keys, 'synthetic');
+    await writeFile(join(dir, 'testers.json'), JSON.stringify({ testers: [{ name: 'local-demo', publicKey: pub }] }));
+    const env = { ...cleanEnv({}), TMPDIR: signingTemp, TEMP: signingTemp, TMP: signingTemp };
+    const args = ['manual', 'add', '--issue', '9', '--criterion', 'look', '--tester', 'local-demo', '--result', 'pass', '--build', BUILD, '--date', '2026-12-01', '--sign-key'];
+    const run = (...a: string[]) => spawnSync(process.execPath, [cli, ...a], { cwd: root, env, encoding: 'utf8' });
+    const record = join(dir, 'manual-9.json');
+    const invalid = run(...args, join('fixture keys', 'missing'));
+    assert.equal(invalid.status, 2, invalid.stderr);
+    await assert.rejects(readFile(record), { code: 'ENOENT' });
+    assert.deepEqual(await readdir(signingTemp), []);
+    const relative = run(...args, join('fixture keys', 'synthetic'));
+    assert.equal(relative.status, 0, relative.stderr);
+    const first = JSON.parse(await readFile(record, 'utf8')) as ManualFile;
+    assert.match(first.records[0]!.signature!, /BEGIN SSH SIGNATURE/);
+    const checked = run('manual', 'check');
+    assert.equal(checked.status, 0, checked.stderr);
+    assert.match(checked.stdout, /9\.look .*signed \(E2\)/);
+    assert.deepEqual(await readdir(signingTemp), []);
+    const absolute = run(...args, key);
+    assert.equal(absolute.status, 0, absolute.stderr);
+    const second = JSON.parse(await readFile(record, 'utf8')) as ManualFile;
+    assert.equal(second.records.length, 1);
+    assert.equal(second.records[0]!.sha256, first.records[0]!.sha256);
+    const rechecked = run('manual', 'check');
+    assert.equal(rechecked.status, 0, rechecked.stderr);
+    assert.match(rechecked.stdout, /9\.look .*signed \(E2\)/);
+    assert.deepEqual(await readdir(signingTemp), []);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -159,6 +159,22 @@ does exactly what it is meant to (for example, `sync` writing the issue checklis
 into the proof file), explain that in the PR and the maintainer will dismiss it
 with a recorded reason.
 
+### Workflow syntax pilot
+
+Pull requests changing `.github/workflows/` or the actionlint configuration run a
+separate, read-only **Workflow lint** job. It checks all GitHub Actions workflow
+files with [actionlint v1.7.12](https://github.com/rhysd/actionlint/releases/tag/v1.7.12);
+the workflow pins the Linux archive and checks the published SHA-256 before
+extracting or running it. This pilot is not a new required status check and does
+not change the existing CI matrix or protection rules.
+
+To reproduce locally with that verified release binary, run `actionlint -shellcheck= -pyflakes= -no-color`
+from the repository root. This is workflow structural and expression validation,
+not shell or Python script lint: optional ShellCheck and Pyflakes checks are
+explicitly disabled so the run does not depend on runner-installed tools. Review
+any reported error instead of adding a blanket ignore. Measure hosted execution
+time and findings before deciding whether to require this job.
+
 ## Pull request flow
 
 1. Fork the repository and create a branch from `main`

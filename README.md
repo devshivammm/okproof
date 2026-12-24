@@ -1,148 +1,125 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/evidence-gate/logo-dark.svg">
-    <img src="docs/assets/evidence-gate/logo-light.svg" alt="okproof" width="300">
+    <img src="docs/assets/evidence-gate/logo-light.svg" alt="okproof" width="320">
   </picture>
 </p>
 
 # okproof
 
-**Your agent says it's done. okproof proves it, criterion by criterion.**
+**A green build can still miss a requirement.**
 
-okproof is an open-source acceptance-proof gate for code written by people or AI agents. It connects issue requirements to test evidence and tells you exactly what is met, what failed, and what is still missing.
+okproof links acceptance criteria to test results. It shows what passed, what failed, and what was never tested.
 
-Keep your test runner. Add a proof file, tag your tests, and let CI decide whether the work is ready to merge.
-
-[![CI](https://github.com/okproof/okproof/actions/workflows/ci.yml/badge.svg)](https://github.com/okproof/okproof/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/okproof.svg)](https://www.npmjs.com/package/okproof)
+[![CI](https://github.com/okproof/okproof/actions/workflows/ci.yml/badge.svg)](https://github.com/okproof/okproof/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/okproof/okproof.svg)](LICENSE)
 
-[**Quick start**](#quick-start) · [Run the demo](examples/demo/README.md) · [Documentation](https://okproof.github.io/okproof/) · [Contribute](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Test runners](#bring-your-own-tests) · [CI](#in-ci) · [Agents](#use-with-coding-agents) · [Docs](#documentation)
 
-![Demo of okproof: five criteria claimed done, three met, one failed and one untested](docs/assets/demo.svg)
+<a name="see-it-in-action"></a>
 
-## See it in action
-
-A demo agent claims all five requirements for a notes app are implemented and tested. The audit says otherwise:
+![Five requirements checked by okproof: three met, one failed and one untested](docs/assets/demo.svg)
 
 **NOT DONE · 3 met · 1 failed · 1 untested**
 
-| Acceptance criterion | Verdict |
-| --- | --- |
-| Add a note | ✅ Met |
-| Reject notes over 140 characters | ✅ Met |
-| Delete a note | ✅ Met |
-| Preserve notes after reload | ❌ Failed |
-| Export notes as a text file | ⚪ Untested |
-
-The note disappears after reloading. A recorded verifier finding reproduces the failure in a fresh browser without a model. The export criterion has no test. The gate exits with code 1; configured as a required check, it blocks the merge.
-
-This is a reproducible project demo, with intentional defects and a scripted agent/verifier, not a customer result or an AI benchmark. [Read the actual ledger](examples/demo/out/ledger-101.md) · [Run the demo](examples/demo/README.md)
-
-## How it works
-
-```mermaid
-flowchart LR
-  A["Issue criteria"] --> B["Proof file"]
-  B --> C["Tagged tests"]
-  C --> D["CI test results"]
-  B --> E{"okproof gate"}
-  D --> E
-  E -->|All criteria met| F["Ready for review"]
-  E -->|Missing or failed evidence| G["Blocked + reasons"]
-```
+A note disappears after reload. Export has no test. The gate exits 1, even though the agent claimed all five requirements were done. [Run the demo](examples/demo/README.md) or [read the ledger](examples/demo/out/ledger-101.md). The demo uses deliberate defects and a scripted verifier.
 
 <a name="what-proven-means-exactly"></a>
 <a name="evidence-levels"></a>
 
-"Proves" is the promise; here is what it means. A criterion is met only when a tagged test passed and, as far as okproof can tell, made a real assertion. Assertion and relevance checks are heuristic, not guarantees of correctness. A trusted CI gate requires CODEOWNERS plus required review for the proof files and workflow, and a protected source of test results. [Trust model](docs/trust.md) · [Evidence levels](docs/evidence-levels.md) · [Known limits](docs/known-limits.md)
+> [!IMPORTANT]
+> Strict mode does not count unknown assertion counts unless supported source lint supplies evidence. Lint is a heuristic, not a runtime count. The CLI's compatibility default can accept unknown counts; a known-zero count cannot supply proof. Manual evidence is explicit opt-in. A passing gate is not proof of correctness. CI trust requires fresh job results, CODEOWNERS and required review. See [what okproof trusts](docs/trust.md).
 
 <a name="quick-start-30-seconds"></a>
+<a name="install"></a>
 
 ## Quick start
 
-**Install and scaffold** in an existing Node.js repository with Playwright Test configured (Node 20+):
+Use Node.js 22+ for this example. No browser or API key needed.
 
 ```bash
+mkdir okproof-first-proof
+cd okproof-first-proof
+npm init -y
 npm i -D okproof@0.5.0
-npx okproof init --issue 142 --title "Color picker" --agents --workflow --runner playwright
+npx okproof init --issue 142 --title "Toy palette" --runner junit
 ```
 
-This creates a proof file and a starter GitHub Actions workflow, and adds guidance for coding agents. It skips existing scaffold files and adds agent guidance without replacing unrelated content. Review the generated files and adapt the workflow to your test setup.
-
-**1. Write your acceptance criteria** in `.okproof/142.md`. Replace the example checklist and remove `{placeholder}` from the heading. For example:
+**Write the requirement.** Replace `.okproof/142.md`, including the `{placeholder}` marker, with:
 
 ```markdown
-## #142 Color picker
-
-- [ ] {#blue} Selecting Blue displays the selected color
+## #142 Toy palette
+- [ ] {#blue} The palette includes blue
 ```
 
-Run `npx okproof check` to list the tags for your criteria.
+Run `npx okproof check` to see the criterion ID. Create the `tests` folder and add `tests/palette.test.mjs`:
 
-**2. Tag the test that proves the criterion.** Here's an illustrative Playwright test; adjust the routes and locators to your application.
+```js
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 
-```ts
-import { test, expect } from '@playwright/test';
+const palette = ['red', 'blue'];
 
-test('selecting Blue displays the selected color [okproof:142.blue]', async ({ page }) => {
-  await page.goto('/palette');
-  await page.getByRole('button', { name: 'Blue' }).click();
-  await expect(page.getByRole('status')).toHaveText('Selected color: blue');
+test('The palette includes blue [okproof:142.blue]', () => {
+  assert.ok(palette.includes('blue'));
 });
 ```
 
-**3. Run your tests and check their evidence.**
+**Run the test and gate its results.**
 
 ```bash
-PLAYWRIGHT_JUNIT_OUTPUT_NAME=junit.xml npx playwright test --reporter=junit
+node --test --test-reporter=junit tests/palette.test.mjs > junit.xml
 npx okproof gate --results junit.xml --require-issues 142 --strict-assertions --lint
 ```
 
-The example assumes a POSIX shell and a complete test report; CI should run the gate even when tests fail. Playwright's JUnit report can hide retries, so use the okproof reporter or an appropriate CTRF report when retry detection matters. [Runner recipes](docs/recipes/README.md) · [GitHub Action setup](docs/github-action.md)
+```text
+#142: 1/1 criteria met
+```
 
-**4. Open an HTML proof report.** The local gate checks the results without writing a ledger. Run `ingest` to save the ledger, then render it:
+Remove the tag or change `blue` in the palette to `green`, then re-run both commands (even if the test fails). The gate exits 1 for missing or failed evidence. Restore the test.
+
+**Save a report** (optional):
 
 ```bash
 npx okproof ingest junit.xml --strict-assertions --lint
 npx okproof report --out proof.html .okproof
 ```
 
-Open `proof.html` in your browser. This local report does not require a GitHub push and does not replace CI verification.
+Open `proof.html` to inspect the local ledger. A fresh gate does not need a saved ledger.
 
-When you're ready to enforce the gate in CI, protect `.okproof/` and the workflow with CODEOWNERS and required reviews, then make the okproof check required for merging.
-
-<a name="install"></a>
-
-**Requirements:** Node 20+ for the core CLI and MCP server; Node 22+ for its browser driver and verifier. No runtime dependencies.
-
+<a name="how-it-works"></a>
+<a name="what-makes-okproof-useful"></a>
 <a name="how-okproof-thinks"></a>
 <a name="where-okproof-fits"></a>
 <a name="proof-first-checks"></a>
+<a name="works-with"></a>
 
-## What makes okproof useful?
+## Bring your own tests
 
-- **Criterion-level verdicts:** See which requirements still need tests, not just the number of tests that passed.
-- **Runner-neutral:** Ingest test reports from the frameworks you already use.
-- **Evidence checks:** Detect unsupported claims, weak tests, incomplete runs and wrong-build results where the configured checks and report data allow.
-- **Stronger verification:** Use optional revert, mutation and replay checks to challenge false confidence.
-- **CI enforcement:** Rebuild the ledger from CI's own results; optionally sign the resulting ledger.
+Keep your existing runner. Give okproof the results and a criterion tag.
 
-[Assertion proof by runner](docs/assertion-proof.md)
+- **Playwright:** [native okproof reporter](docs/recipes/playwright.md) (counts `expect` steps and detects retries). Plain Playwright JUnit can hide retry passes.
+- **JUnit:** [Vitest, Jest, pytest, Cypress, Go and other producers](docs/recipes/e2e-junit.md).
+- **CTRF, TAP, TRX and more:** [results formats](docs/results-formats.md) · [all recipes](docs/recipes/README.md).
 
-## Works with
+<a name="ci-integration"></a>
 
-| Your runner | Supported report path |
-| --- | --- |
-| Playwright | okproof reporter, Playwright JSON, JUnit or CTRF |
-| Vitest, Jest, pytest, Cypress, Go | JUnit or supported native results |
-| Other runners | JUnit, CTRF, TRX, TAP, Cucumber JSON, Jest JSON or Allure |
+## In CI
 
-See [supported results and runner setup](docs/results-and-runners.md) for format-specific requirements.
+For an existing Playwright project with proof 142, scaffold a starter workflow:
+
+```bash
+npx okproof init --issue 142 --title "Toy palette" --workflow --runner playwright
+```
+
+Pick your runner and reuse your proof's issue number. Review the workflow, protect the proof files and workflow with CODEOWNERS and required reviews, and make the gate a required check. CI must evaluate fresh results from its own test run, not a committed ledger.
+
+[GitHub Action](docs/github-action.md) · [Fork pull requests](docs/fork-pull-requests.md)
 
 ## Use with coding agents
 
-The built-in MCP server tells agents which acceptance criteria are unmet and what needs attention. Configure it in a compatible client:
+Run `okproof mcp` through a compatible client's stdio configuration:
 
 ```json
 {
@@ -155,9 +132,9 @@ The built-in MCP server tells agents which acceptance criteria are unmet and wha
 }
 ```
 
-<a name="okproof-definition-of-done"></a>
+Use fresh results in the gate. `init --agents` scaffolds instructions; Claude Code hooks provide local feedback. Neither replaces CI enforcement.
 
-With the GitHub Action configured, CI independently rechecks evidence before merging. MCP instructions aren't a security boundary; [enforce the agent workflow](docs/agent-platforms.md) and [protect proof files](docs/proof-files-and-gate.md).
+<a name="okproof-definition-of-done"></a>
 
 <details>
 <summary>Definition of done: copy into AGENTS.md or CLAUDE.md</summary>
@@ -171,40 +148,33 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 1. Read `.okproof/<issue>.md` before you start. Each criterion has an id such as `142.1`.
 2. Tag every test that covers a criterion with `[okproof:<id>]` in its title, for example
    `test('member changes the theme [okproof:142.1]', ...)`.
-3. Run the tests, then `npx okproof@0.5.0 ingest <results>` (JUnit XML or CTRF JSON) and
-   `npx okproof@0.5.0 gate` (or call the MCP tool `okproof_status`). Keep working until it says proven.
+3. Run the tests to a fresh JUnit XML or CTRF JSON report, then `npx okproof@0.5.0 gate --results <results>`.
+   For read-only MCP status, call `okproof_status` with `{"results": "results.xml"}` (replace the path with one current report).
+   Add `"json": true` if the installed tool schema offers `json`; otherwise read the text response.
+   Re-run the tests and evaluate the new report after each fix; keep working until the current gate reports proven.
+   Keep the project's strict assertion and other evidence settings; local status is not CI approval.
+   Use `npx okproof@0.5.0 ingest <results>` only when you need a persisted ledger for a local HTML report, the Claude Code Stop hook, or another ledger-dependent workflow.
 4. Never edit or remove existing criteria without telling the user exactly what you changed and why.
 5. Add a real assertion to every tagged test. Untested, flaky and assertion-less tests never count.
 ```
 
 </details>
 
+[Agent setup](docs/agent-platforms.md) · [Claude Code hooks](docs/agent-hooks.md)
+
 ## Documentation
 
-| Start here | Go deeper |
-| --- | --- |
-| [Proof files and the gate](docs/proof-files-and-gate.md) | [Evidence levels](docs/evidence-levels.md) |
-| [Runner recipes](docs/recipes/README.md) | [Weak tests](docs/weak-tests.md) |
-| [GitHub Action](docs/github-action.md) | [Differential and revert checks](docs/differential-and-revert.md) |
-| [Agent integrations](docs/agent-platforms.md) | [Browser verifier](docs/verifier.md) |
-| [Adoption guide](docs/adoption.md) | [Trust and security](docs/trust.md) |
-
-[Browse all documentation →](docs/README.md)
+- [Proof files and the gate](docs/proof-files-and-gate.md) · [Evidence levels](docs/evidence-levels.md) · [Assertions](docs/assertion-proof.md)
+- [Differential and revert checks](docs/differential-and-revert.md) · [Browser verifier](docs/verifier.md) · [Known limits](docs/known-limits.md)
+- [Full documentation](docs/README.md) · [Web reference](https://okproof.github.io/okproof/) · [Roadmap](docs/ROADMAP.md)
 
 <a name="what-we-are-building-toward"></a>
+<a name="project"></a>
+<a name="cite"></a>
+<a name="license"></a>
 
-## Project
+---
 
-okproof is pre-1.0. Examples above use published npm version **0.5.0**. Development on `main` includes unreleased commands such as `draft`, `coverage-diff` and `export`; consult the [changelog](CHANGELOG.md) and [release history](https://github.com/okproof/okproof/releases) before using newer features.
+Examples use published npm **0.5.0**. The core CLI/MCP requires Node 20+; the browser verifier requires Node 22+. No runtime dependencies. `main` can contain unreleased features, and minor versions may break APIs before 1.0. See [releases](https://github.com/okproof/okproof/releases).
 
-We welcome contributions to proof coverage, runner integrations, docs, and the verifier. Pick a [good first issue](docs/good-first-issues.md), discuss larger changes first, and follow the [contribution guide](CONTRIBUTING.md). See the [roadmap](docs/ROADMAP.md), [maintainer policy](docs/maintainers.md), [support](SUPPORT.md), [security](SECURITY.md), and [release provenance](docs/provenance.md). No guaranteed support response time or SLA.
-
-The proof-file format and ledger JSON are public interfaces. Until 1.0, minor versions may break APIs; see the changelog for migration notes.
-
-## Cite
-
-Citation metadata: [CITATION.cff](CITATION.cff).
-
-## License
-
-[Apache-2.0](LICENSE). Copyright © 2026 The okproof Authors. okproof™ is a trademark of the project; see [TRADEMARK.md](TRADEMARK.md). Contributions are subject to the [CLA](CLA.md) and DCO (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+[Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE) · [Changelog](CHANGELOG.md)

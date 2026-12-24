@@ -90,6 +90,9 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
   }
   const lengths = [...new Set(mapping.entries.map((m) => m.title.length))];
   const hit = new Set<number>();
+  // Remember why title candidates were rejected, without retaining or printing their file paths.
+  const missingFile = new Set<number>();
+  const differentFile = new Set<number>();
   const extra = new Map<number, string[]>();
   outcomes.forEach((o, i) => {
     const exact = o.title.trim();
@@ -101,7 +104,10 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
     }
     for (const k of [...matched].sort((a, b) => a - b)) {
       const m = mapping.entries[k]!;
-      if (m.file !== undefined && !sameFile(o.file, m.file)) continue;
+      if (m.file !== undefined && !sameFile(o.file, m.file)) {
+        (o.file === undefined || o.file.trim() === '' ? missingFile : differentFile).add(k);
+        continue;
+      }
       hit.add(k);
       const tag = `[okproof:${m.id}]`;
       if (o.title.includes(tag)) continue;
@@ -111,7 +117,18 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
     }
   });
   for (const [k, m] of mapping.entries.entries()) {
-    if (!hit.has(k)) lines.push(`okproof: ${MAPPING_FILE} maps ${m.id} to "${m.title}", but no test with that title ran.`);
+    if (hit.has(k)) continue;
+    const prefix = `okproof: ${MAPPING_FILE} maps ${m.id} to "${m.title}", but`;
+    if (missingFile.has(k)) {
+      const reason = differentFile.has(k)
+        ? 'tests with that title ran, some without usable file metadata and others with a nonmatching file'
+        : 'a test with that title ran without usable file metadata';
+      lines.push(`${prefix} ${reason}. Configure the runner to report the source file (pytest JUnit: -o junit_family=xunit1), and check the mapping's file if needed.`);
+    } else if (differentFile.has(k)) {
+      lines.push(`${prefix} a test with that title ran with a nonmatching file. Check the mapping's file against the reported source file.`);
+    } else {
+      lines.push(`${prefix} no test with that title ran.`);
+    }
   }
   return { outcomes: outcomes.map((o, i) => (extra.has(i) ? { ...o, title: `${o.title} ${extra.get(i)!.join(' ')}` } : o)), lines };
 }

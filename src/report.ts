@@ -9,6 +9,7 @@ import { errorMessage } from './errors.js';
 import { readdir } from 'node:fs/promises';
 import { readFileCapped } from './proof.js';
 import { safeWriteFile } from './safe-write.js';
+import { ledgerSourceLabels } from './ledger-source-labels.js';
 import { join } from 'node:path';
 import { MAX_RESULTS_BYTES } from './junit.js';
 import { validateLedger, type Ledger, type LedgerEntry } from './ledger.js';
@@ -130,7 +131,8 @@ export async function readRuns(inputs: string[]): Promise<ReportRun[]> {
     else files.push(...(await readdir(p)).filter((n) => n.startsWith('ledger-') && n.endsWith('.json')).sort().map((n) => join(p, n)));
   }
   const runs: ReportRun[] = [];
-  for (const f of files) {
+  const labels = ledgerSourceLabels(files);
+  for (const [i, f] of files.entries()) {
     let doc: unknown;
     const read = await readFileCapped(f, MAX_RESULTS_BYTES);
     if ('skipped' in read) throw new Error(`${f} ${read.skipped}; refusing to read it.`);
@@ -141,7 +143,7 @@ export async function readRuns(inputs: string[]): Promise<ReportRun[]> {
     }
     const checked = validateLedger(doc);
     if (!checked.ok) throw new Error(`${f} is not a valid okproof ledger: ${checked.problems.slice(0, 3).join('; ')}`);
-    runs.push({ label: f.split('\\').join('/').split('/').slice(-2).join('/'), ledger: checked.ledger });
+    runs.push({ label: labels[i]!, ledger: checked.ledger });
   }
   return runs;
 }

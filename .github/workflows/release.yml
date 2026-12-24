@@ -16,6 +16,9 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     environment: npm
+    outputs:
+      tarball: ${{ steps.package.outputs.tarball }}
+      sha256: ${{ steps.package.outputs.sha256 }}
     permissions:
       contents: read
       id-token: write
@@ -69,19 +72,33 @@ jobs:
         run: node scripts/test.mjs
       # Pack the stamped build and exercise it in fresh consumer projects
       # (the same matrix CI runs, plus the stamped-commit checks), before attesting or publishing.
-      - name: Smoke-test the stamped build
+      - name: Smoke-test and retain the stamped archive
+        id: package
         env:
           RELEASE_SHA: ${{ github.sha }}
-        run: node scripts/pack-smoke.mjs --runner-matrix
-      - run: npm pack --ignore-scripts
-      # The bill of materials of what users install (SPDX JSON, no new dependency: it is `npm sbom`). It fails the release
-      # if it lists anything besides okproof, which would mean a runtime dependency was added (docs/sbom-and-licences.md).
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tarball="./okproof-$version.tgz"
+          node scripts/pack-smoke.mjs --runner-matrix --retain-tarball "$tarball"
+          digest="$(sha256sum "$tarball" | cut -d ' ' -f 1)"
+          printf 'tarball=%s\nsha256=%s\n' "$tarball" "$digest" >> "$GITHUB_OUTPUT"
+      # Generate the bill of materials for the tested archive, binding its digest.
       - name: Generate the SBOM
-        run: node scripts/make-sbom.mjs --check
+        env:
+          TARBALL: ${{ steps.package.outputs.tarball }}
+          DIGEST: ${{ steps.package.outputs.sha256 }}
+        run: |
+          printf '%s  %s\n' "$DIGEST" "$TARBALL" | sha256sum --check --strict
+          node scripts/make-sbom.mjs --check --tarball "$TARBALL" --sha256 "$DIGEST"
+      - name: Verify the archive before attestation
+        env:
+          TARBALL: ${{ steps.package.outputs.tarball }}
+          DIGEST: ${{ steps.package.outputs.sha256 }}
+        run: printf '%s  %s\n' "$DIGEST" "$TARBALL" | sha256sum --check --strict
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         id: attest
         with:
-          subject-path: okproof-*.tgz
+          subject-path: ${{ steps.package.outputs.tarball }}
       # npm trusted publishing (OIDC) needs npm 11.5.1 or newer; fail clearly if the bundled npm is older.
       - name: npm supports trusted publishing
         run: |
@@ -93,18 +110,24 @@ jobs:
       # credential, which exists only if this repository and workflow are registered as a trusted publisher for the
       # package on npmjs.com (RELEASING.md). --provenance records the source commit and workflow.
       - name: Publish the attested tarball
+        env:
+          TARBALL: ${{ steps.package.outputs.tarball }}
+          DIGEST: ${{ steps.package.outputs.sha256 }}
         run: |
-          version="$(node -p "require('./package.json').version")"
-          npm publish "./okproof-$version.tgz" --provenance --access public --ignore-scripts
+          printf '%s  %s\n' "$DIGEST" "$TARBALL" | sha256sum --check --strict
+          npm publish "$TARBALL" --provenance --access public --ignore-scripts
       # Hand the tarball and its attestation bundle to the release-assets job,
       # which is the only job here that may write to the release.
       - name: Collect release assets
         env:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+          TARBALL: ${{ steps.package.outputs.tarball }}
+          DIGEST: ${{ steps.package.outputs.sha256 }}
         run: |
+          printf '%s  %s\n' "$DIGEST" "$TARBALL" | sha256sum --check --strict
           version="$(node -p "require('./package.json').version")"
           mkdir release-assets
-          cp "okproof-$version.tgz" release-assets/
+          cp "$TARBALL" release-assets/
           cp "$BUNDLE_PATH" "release-assets/okproof-$version.intoto.jsonl"
           cp "okproof-$version.spdx.json" "release-assets/okproof-$version.spdx.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -131,7 +154,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
           REPO: ${{ github.repository }}
+          TARBALL: ${{ needs.publish.outputs.tarball }}
+          DIGEST: ${{ needs.publish.outputs.sha256 }}
         run: |
+          printf '%s  %s\n' "$DIGEST" "release-assets/${TARBALL##*/}" | sha256sum --check --strict
           shopt -s nullglob
           files=(release-assets/okproof-*.tgz release-assets/okproof-*.intoto.jsonl release-assets/okproof-*.spdx.json)
           if [ "${#files[@]}" -ne 3 ]; then

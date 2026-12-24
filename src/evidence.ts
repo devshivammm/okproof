@@ -305,7 +305,10 @@ function gapFor(k: 1 | 2 | 3 | 4, i: EvidenceInput, level: EvidenceLevel): strin
   }
   if (i.requireRedFirst && !i.adversarial?.redFirst) return `prove it red-first: run okproof red-first --base <ref> --test "<command>" --results <file> in the CI job, so a test for ${i.id} is seen failing on the base commit and passing on HEAD`;
   if (!i.ci?.resultsBound) return 'produce it in CI: run okproof gate --results <file> --proof-matches-base in the CI job (the GitHub Action does)';
-  return 'the .okproof/ folder differs from the base branch; E4 needs it unchanged in the pull request, so land the proof and verifier files first';
+  // proofMatchesBase is an affirmative attestation, not the result of a tri-state comparison.
+  // Without it, the folder may be unchanged, different, or not compared at all.
+  if (!i.ci.proofMatchesBase) return 'the .okproof/ folder has not been confirmed unchanged from the base branch; E4 requires that confirmation; if the folder differs, land the proof and verifier files first';
+  return 'the proof-base match has been supplied, along with the current results; reach E3 before E4';
 }
 
 /** The generic gap for level `k`, used when a stored ledger does not carry its own. */

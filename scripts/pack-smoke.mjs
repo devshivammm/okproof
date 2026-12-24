@@ -1,12 +1,14 @@
 // Packs the package exactly as `npm publish` would, extracts the tarball into a
 // temp dir, then runs the packed CLI and imports every export path. With
 // --runner-matrix, also installs that tarball in clean consumer projects.
+// --retain-tarball <file> keeps the same tested bytes only after every check passes.
 // Run `npm run build` first (`npm test` does). Exits non-zero on any failure.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const failures = [];
@@ -23,6 +25,13 @@ function run(cmd, args, opts = {}) {
 }
 
 const root = process.cwd();
+const retainAt = process.argv.indexOf('--retain-tarball');
+const retain = retainAt >= 0 ? process.argv[retainAt + 1] : undefined;
+if (retainAt >= 0 && (!retain || retain.startsWith('-'))) {
+  console.error('--retain-tarball needs a destination file');
+  process.exit(2);
+}
+const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 if (!existsSync(join(root, 'dist', 'src', 'cli.js'))) {
   console.error('dist/ is missing. Run `npm run build` first.');
   process.exit(1);
@@ -39,6 +48,8 @@ try {
     throw new Error('npm pack failed');
   }
   const info = JSON.parse(pack.stdout)[0];
+  const archive = join(packDir, info.filename);
+  const testedDigest = digest(readFileSync(archive));
   ok(`packed ${info.filename} (${info.files.length} files, ${(info.size / 1024).toFixed(1)} kB)`);
   const packed = new Set(info.files.map((f) => f.path));
   for (const want of ['package.json', 'README.md', 'LICENSE', 'NOTICE', 'TRADEMARK.md', 'dist/src/cli.js', 'integrations/pytest/okproof_pytest.py', 'skills/okproof/SKILL.md', 'skills/okproof/hooks/okproof-stop.mjs', 'skills/okproof/hooks/okproof-protect.mjs']) {
@@ -245,6 +256,14 @@ ${init.stdout}${init.stderr}`);
     } catch (err) {
       fail(`import ${subpath}: ${err.message}`);
     }
+  }
+  // Keep only the exact archive that passed every smoke check. Never overwrite a
+  // prior release candidate, and reject changes to the input during testing.
+  if (retain && failures.length === 0) {
+    const bytes = readFileSync(archive);
+    if (digest(bytes) !== testedDigest) throw new Error('the tested tarball digest changed during smoke');
+    writeFileSync(resolve(retain), bytes, { flag: 'wx' });
+    ok(`retained tested tarball: ${retain}`);
   }
 } catch (err) {
   fail(err.message);

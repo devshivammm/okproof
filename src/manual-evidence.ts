@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { commitMatches, resolveExpectation } from './build-identity.js';
 import { isIsoCalendarDay as validDay } from './iso-date.js';
 import { readJsonFileSafe, type ProofFile } from './proof.js';
@@ -144,9 +144,11 @@ export async function verifySignature(dir: string, record: ManualRecord, tools: 
 /** Signs the digest of a record with a private key file (`ssh-keygen -Y sign`). Throws a plain message on failure. */
 export async function signDigest(keyPath: string, digest: string, tools: ToolOptions = {}): Promise<string> {
   const bin = tools.sshKeygen ?? 'ssh-keygen';
+  // The signing process uses an isolated cwd; preserve the caller's key path.
+  const key = resolve(keyPath);
   const work = await mkdtemp(join(tmpdir(), 'okproof-manual-'));
   try {
-    const r = ssh(bin, ['-Y', 'sign', '-f', keyPath, '-n', MANUAL_NAMESPACE], signedMessage(digest), work);
+    const r = ssh(bin, ['-Y', 'sign', '-f', key, '-n', MANUAL_NAMESPACE], signedMessage(digest), work);
     if (!r) throw new Error('ssh-keygen is not installed, so the record cannot be signed. Leave it unsigned (it then counts as E1) or install OpenSSH.');
     if (r.status !== 0 || !r.stdout.includes('BEGIN SSH SIGNATURE')) throw new Error(`ssh-keygen could not sign with ${keyPath}: ${r.stderr.trim().split('\n')[0] ?? 'unknown error'}. The key must be an unencrypted private key, or loaded in an agent and given as its public key.`);
     return r.stdout.trim();

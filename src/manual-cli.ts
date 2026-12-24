@@ -61,13 +61,16 @@ export async function runManualCommand(list: string[]): Promise<number> {
       const p = parse(list.slice(1), ['issue']);
       const dir = p.positional[0] ?? '.okproof';
       const only = p.values.get('issue')?.replace(/^#/, '');
-      const names = (await readdir(dir)).filter((n) => n.endsWith('.md') && !n.startsWith('ledger-') && (!only || n === `${only}.md`)).sort();
+      const entries = await readdir(dir, { withFileTypes: true });
+      const names = entries.map((e) => e.name).filter((n) => n.endsWith('.md') && !n.startsWith('ledger-') && (!only || n === `${only}.md`)).sort();
       const warnExpiryDays = manualExpiryWarningDays();
       let bad = 0;
       let seen = 0;
+      const matchedHistories = new Set<string>();
       for (const n of names) {
         const proof = await loadProof(dir, n.slice(0, -3)).catch(() => undefined);
         if (!proof) continue;
+        matchedHistories.add(`manual-${proof.issue}.json`);
         const m = await readManualEvidence(dir, proof, { warnExpiryDays });
         if (!m.present) continue;
         seen++;
@@ -80,7 +83,12 @@ export async function runManualCommand(list: string[]): Promise<number> {
         for (const x of m.problems) console.log(`  PROBLEM: ${x}`);
         bad += m.problems.length;
       }
-      if (seen === 0) console.log('No manual evidence files.');
+      // Histories without a readable current proof cannot be judged. Name them
+      // without reading or modifying the orphaned record content.
+      const orphaned = entries.filter((e) => e.isFile() || e.isSymbolicLink()).map((e) => e.name)
+        .filter((n) => /^manual-[\w-]+\.json$/.test(n) && (!only || n === `manual-${only}.json`) && !matchedHistories.has(n)).sort();
+      for (const n of orphaned) console.log(`  note: ${n} ignored: no matching readable proof file.`);
+      if (seen === 0 && orphaned.length === 0) console.log('No manual evidence files.');
       return bad > 0 ? 1 : 0;
     }
     console.error(USAGE);

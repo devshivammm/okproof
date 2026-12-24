@@ -37,6 +37,7 @@ import { errorMessage } from './errors.js';
 import { safeWriteFile } from './safe-write.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 import type { Writable } from 'node:stream';
 import { parseProof, compareToIssueBody, splitStableId } from './proof.js';
 import { FILE_SOURCES, githubSource } from './issue-sources.js';
@@ -128,8 +129,8 @@ let jsonFlag = false;
 let allowQuarantined = process.env.OKPROOF_ALLOW_QUARANTINED === '1';
 let checksFlag = process.env.OKPROOF_CHECKS === '1';
 let tagScopeFlag: string | undefined = process.env.OKPROOF_TAG_SCOPE || undefined;
-// Standalone export and lint validate their own arguments before doing any I/O.
-const commandOwnsArgs = argv[0] === 'export' || argv[0] === 'lint';
+// Standalone export, lint and doctor validate their own arguments before doing any I/O.
+const commandOwnsArgs = argv[0] === 'export' || argv[0] === 'lint' || argv[0] === 'doctor';
 const args: string[] = commandOwnsArgs ? [...argv] : [];
 let commandArg = 0;
 let requireIssuesFlag: string | undefined = process.env.OKPROOF_REQUIRE_ISSUES || undefined;
@@ -608,23 +609,36 @@ async function runInitCmd(): Promise<number> {
 }
 /** okproof doctor: read-only checks of CODEOWNERS, branch protection, .gitignore and workflows. */
 async function runDoctorCmd(): Promise<number> {
-  const f = flags(args.slice(1));
-  const str = (k: string): string | undefined => (typeof f.get(k) === 'string' ? (f.get(k) as string) : undefined);
-  let repo = str('repo');
-  if (repo === undefined && f.get('no-network') !== true) {
+  const { values } = parseArgs({
+    args: args.slice(1),
+    allowPositionals: false,
+    options: {
+      repo: { type: 'string' },
+      dir: { type: 'string' },
+      check: { type: 'string' },
+      'no-network': { type: 'boolean' },
+      json: { type: 'boolean' },
+    },
+  });
+  for (const key of ['repo', 'dir', 'check'] as const) {
+    const value = values[key];
+    if (value !== undefined && value.trim() === '') throw new Error(`--${key} needs a nonempty value.`);
+  }
+  let repo = values.repo;
+  if (repo === undefined && values['no-network'] !== true) {
     const r = spawnSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' });
     if (r.status === 0) repo = repoFromRemote(r.stdout);
   }
   const result = await runDoctor({
     cwd: process.cwd(),
-    dir: str('dir'),
-    check: str('check'),
-    repo: f.get('no-network') === true ? undefined : repo,
+    dir: values.dir,
+    check: values.check,
+    repo: values['no-network'] === true ? undefined : repo,
     token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
     apiUrl: process.env.GITHUB_API_URL,
     browserPath: process.env.OKPROOF_CHROME,
   });
-  if (f.get('json') === true) console.log(JSON.stringify(doctorJson(result), null, 2));
+  if (values.json === true) console.log(JSON.stringify(doctorJson(result), null, 2));
   else for (const l of result.lines) console.log(l);
   return result.ok ? 0 : 1;
 }
@@ -656,11 +670,24 @@ async function main(): Promise<number> {
       return 2;
     }
     const bodyFile = value('issue-body');
-    if (f.get('issue-body') === true) {
+    if (f.has('issue-body') && !bodyFile) {
       console.error(`--issue-body needs a file holding the issue text. ${USAGE}`);
       return 2;
     }
-    const dirs = proofDirs(dirFlags.values, positional(dirFlags.rest, ['issue-body', 'issue'])[0]);
+    if (f.has('issue') && !value('issue')) {
+      console.error('--issue needs an issue number value.');
+      return 2;
+    }
+    if (f.has('issue') && bodyFile === undefined) {
+      console.error('--issue requires --issue-body.');
+      return 2;
+    }
+    const positions = positional(dirFlags.rest, ['issue-body', 'issue']);
+    if (positions.length > 1) {
+      console.error('Unexpected extra positional proof directory. Use repeated --dir flags to check several directories.');
+      return 2;
+    }
+    const dirs = proofDirs(dirFlags.values, positions[0]);
     const proofs = [];
     const doc: { schemaVersion: number; command: string; ok: boolean; dirs: unknown[]; drift?: unknown } = { schemaVersion: 1, command: 'check', ok: true, dirs: [] };
     const say = (line: string): void => {

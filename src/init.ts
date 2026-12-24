@@ -26,8 +26,12 @@ This repo checks work against acceptance criteria in \`.okproof/<issue>.md\`.
 1. Read \`.okproof/<issue>.md\` before you start. Each criterion has an id such as \`142.1\`.
 2. Tag every test that covers a criterion with \`[okproof:<id>]\` in its title, for example
    \`test('member changes the theme [okproof:142.1]', ...)\`.
-3. Run the tests, then \`${npx} ingest <results>\` (JUnit XML or CTRF JSON) and
-   \`${npx} gate\` (or call the MCP tool \`okproof_status\`). Keep working until it says proven.
+3. Run the tests to a fresh JUnit XML or CTRF JSON report, then \`${npx} gate --results <results>\`.
+   For read-only MCP status, call \`okproof_status\` with \`{"results": "results.xml"}\` (replace the path with one current report).
+   Add \`"json": true\` if the installed tool schema offers \`json\`; otherwise read the text response.
+   Re-run the tests and evaluate the new report after each fix; keep working until the current gate reports proven.
+   Keep the project's strict assertion and other evidence settings; local status is not CI approval.
+   Use \`${npx} ingest <results>\` only when you need a persisted ledger for a local HTML report, the Claude Code Stop hook, or another ledger-dependent workflow.
 4. Never edit or remove existing criteria without telling the user exactly what you changed and why.
 5. Add a real assertion to every tagged test. Untested, flaky and assertion-less tests never count.
 `;
@@ -662,8 +666,14 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     lines.push("       ['okproof/playwright', { github: false, resultsFile: process.env.OKPROOF_PLAYWRIGHT_RESULTS_FILE }]");
     lines.push(`     Run locally (POSIX): OKPROOF_PLAYWRIGHT_RESULTS_FILE=${PLAYWRIGHT_RESULTS} npx playwright test`);
     lines.push(`     Gate those results: npx okproof gate --results ${PLAYWRIGHT_RESULTS} --strict-assertions`);
+  } else if (runner === 'ctrf') {
+    lines.push('  4. Run your tests with a CTRF reporter that writes ctrf-report.json.');
+    lines.push('     Gate those fresh results: npx okproof gate --results ctrf-report.json --strict-assertions');
+    lines.push('     If the reporter omits assertion counts, use an assertion-aware reporter or add --lint for supported test source; a recorded zero cannot be upgraded.');
+    lines.push('     To persist a local ledger for a report or Stop hook: npx okproof ingest ctrf-report.json --strict-assertions (add --lint when needed as above).');
   } else {
-    lines.push('  4. Run your tests with a JUnit reporter, then: npx okproof ingest junit.xml && npx okproof gate');
+    lines.push('  4. Run your tests with a JUnit reporter, then: npx okproof gate --results junit.xml');
+    lines.push('     Use npx okproof ingest junit.xml only when a local ledger is needed (e.g. a report or the Stop hook).');
   }
   if (!opts.workflow) lines.push('  5. Add CI with: npx okproof init --workflow --runner <runner>');
   else if (opts.split) lines.push('  5. Commit the two files in .github/workflows/ (okproof-tests.yml, okproof-gate.yml) to the default branch and make the "okproof" check required. See docs/fork-pull-requests.md.');

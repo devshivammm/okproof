@@ -144,7 +144,7 @@ export async function techniqueFindings(dir: string, proof: ProofFile, allow: Al
         } else if (c.status === 'not-differential' && !(c.allowed === true || allow.allowPreexisting === true || pre.has(c.id))) {
           out.push({
             id: c.id,
-            message: `#${proof.issue} criterion ${c.id} is NOT DIFFERENTIAL: its tests pass on the base commit too, so they do not prove this change. Add a test that fails without the change, mark the criterion pre (for example {#${c.id} pre}) if it was already true before this PR, or pass --allow-preexisting. ${label}`,
+            message: `#${proof.issue} criterion ${c.id} is NOT DIFFERENTIAL: its tests pass on the base commit too, so they do not prove this change. Inspect what the assertion actually checks: a passing test can still miss the required behavior. Add a test that fails without the change using a representative counterexample. Mark the criterion pre (for example {#${c.id} pre}) or pass --allow-preexisting only if independent evidence establishes that the behavior was already true before this PR. ${label}`,
           });
         }
       }

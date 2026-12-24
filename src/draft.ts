@@ -5,7 +5,7 @@
 // are the issue's own words.
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { errorMessage } from './errors.js';
 import { formatCriterionFlags, parseProof, splitCriterionFlags, type Criterion } from './proof.js';
 import { slugFor } from './stable-ids.js';
@@ -113,6 +113,7 @@ export interface DraftResult {
 }
 
 export async function draft(o: DraftOptions): Promise<DraftResult> {
+  if (o.testsOut !== undefined && o.runner === undefined) throw new Error('--tests-out requires --runner.');
   const body = draftCriteriaBody(o.body);
   const proof = proofFromIssue({ issue: o.issue, title: o.title, body });
   const criteria = parseProof(proof).criteria;
@@ -126,15 +127,33 @@ export async function draft(o: DraftOptions): Promise<DraftResult> {
     result.tests = testStubs(o.runner, criteria);
   }
   if (o.dryRun) return result;
-  // Never overwrite: an existing proof file is reviewed history, and existing tests are someone's work.
-  for (const p of [proofPath, result.testsPath]) {
-    if (p !== undefined && existsSync(p)) throw new Error(`${p} already exists; okproof draft does not overwrite it. Use okproof sync to update a proof file.`);
+  // Preflight both destinations before writing either file, so a bad stub path does not strand a proof.
+  const paths = result.testsPath === undefined ? [proofPath] : [proofPath, result.testsPath];
+  const absolutePaths = paths.map((p) => resolve(p));
+  if (absolutePaths.length === 2) {
+    const [proof, tests] = absolutePaths as [string, string];
+    if (proof === tests || tests.startsWith(proof + sep) || proof.startsWith(tests + sep)) {
+      throw new Error('Proof and test output destinations must be distinct files, not nested inside either file.');
+    }
   }
-  await mkdir(dirname(proofPath), { recursive: true });
+  const checkExisting = (): void => {
+    for (const p of paths) {
+      if (existsSync(p)) throw new Error(`${p} already exists; okproof draft does not overwrite it. Use okproof sync to update a proof file.`);
+    }
+  };
+  // Never overwrite: an existing proof file is reviewed history, and existing tests are someone's work.
+  checkExisting();
+  for (const p of paths) {
+    try {
+      await mkdir(dirname(p), { recursive: true });
+    } catch (e) {
+      throw new Error(`Cannot prepare output destination ${p}: parent directory is unavailable (${errorMessage(e)}).`);
+    }
+  }
+  checkExisting();
   await safeWriteFile(proofPath, proof, { exclusive: true });
   result.written.push(proofPath);
   if (result.testsPath && result.tests) {
-    await mkdir(dirname(result.testsPath), { recursive: true });
     await safeWriteFile(result.testsPath, result.tests, { exclusive: true });
     result.written.push(result.testsPath);
   }
@@ -176,6 +195,10 @@ export async function runDraftCommand(args: string[]): Promise<number> {
   }
   if (issue === undefined || !Number.isSafeInteger(issue) || issue <= 0 || bodyFile === undefined) {
     console.error('Usage: okproof draft --issue <n> --issue-body <file> [--title t] [--runner vitest|jest|playwright|node|pytest] [--tests-out path] [--dry-run] [dir]');
+    return 2;
+  }
+  if (testsOut !== undefined && runner === undefined) {
+    console.error('okproof draft: --tests-out requires --runner.');
     return 2;
   }
   try {

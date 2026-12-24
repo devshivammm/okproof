@@ -62,6 +62,19 @@ function xrayStatus(e: LedgerEntry): string {
 }
 
 export function toXray(runs: ReportRun[], requirementKey?: string): Record<string, unknown> {
+  // Xray describes one test execution. A single revision cannot attribute
+  // records from several revisions (or unknown revisions) to that execution.
+  const revisions = new Set(runs.map(({ ledger }) => runOf(ledger).commit));
+  if (revisions.size > 1) {
+    throw new Error(revisions.has('')
+      ? 'Xray export has a missing revision among recorded revisions. Export separate runs.'
+      : 'Xray export has mixed revisions. Export separate runs.');
+  }
+  const definitions = new Set<string>();
+  for (const { ledger } of runs) for (const entry of ledger.entries) {
+    if (definitions.has(entry.id)) throw new Error('Xray export has a duplicate criterion definition. Export separate runs.');
+    definitions.add(entry.id);
+  }
   const tests = runs.flatMap(({ ledger }) =>
     ledger.entries.map((e) => ({
       testInfo: {
@@ -169,9 +182,17 @@ export async function runExportCommand(args: string[]): Promise<number> {
     } else if (a === '--out') {
       hasOut = true;
       out = args[++i];
+      if (!out || out.startsWith('--')) {
+        console.error('--out requires a file value.');
+        return 2;
+      }
     } else if (a === '--requirement-key') {
       hasRequirementKey = true;
       requirementKey = args[++i];
+      if (!requirementKey || requirementKey.startsWith('--')) {
+        console.error('--requirement-key requires a template value, such as PROJ-{issue}.');
+        return 2;
+      }
     } else if (a === '--preview') preview = true;
     else if (a.startsWith('-')) {
       console.error(`Unknown option ${a} for okproof export.`);
@@ -186,8 +207,8 @@ export async function runExportCommand(args: string[]): Promise<number> {
     console.log(METADATA_PREVIEW.trimEnd());
     return 0;
   }
-  if (format === 'metadata' && (hasOut && (!out || out.startsWith('--')) || hasRequirementKey)) {
-    console.error('Metadata export takes --out <file>; --requirement-key is for Xray export.');
+  if (hasRequirementKey && format !== 'xray') {
+    console.error('--requirement-key is for Xray export only.');
     return 2;
   }
   if (!format || inputs.length === 0) {
@@ -206,14 +227,20 @@ export async function runExportCommand(args: string[]): Promise<number> {
     console.error('okproof export: no ledger files found.');
     return 2;
   }
-  const text =
-    format === 'csv'
+  let text: string;
+  try {
+    text = format === 'csv'
       ? toCsv(runs)
       : format === 'xray'
         ? JSON.stringify(toXray(runs, requirementKey), null, 2) + '\n'
         : format === 'metadata'
           ? JSON.stringify(toMetadata(runs), null, 2) + '\n'
           : JSON.stringify({ schema: 'okproof/stats', schemaVersion: 1, groups: toStats(runs, (r) => dirname(r.label)) }, null, 2) + '\n';
+  } catch (e) {
+    if (format !== 'xray') throw e;
+    console.error(`okproof export: ${errorMessage(e)}`);
+    return 2;
+  }
   if (out) {
     try {
       await safeWriteFile(out, text);

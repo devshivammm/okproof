@@ -148,12 +148,17 @@ test('E4 needs E3, a results file from this job, and a .okproof/ that matches th
   assert.equal(grade({ tests, adversarial, ci: { resultsBound: true, proofMatchesBase: true } }).level, 4);
   const noBase = grade({ tests, adversarial, ci: { resultsBound: true, proofMatchesBase: false } });
   assert.equal(noBase.level, 3);
-  assert.match(noBase.gaps[0]!, /differs from the base branch/);
+  assert.match(noBase.gaps[0]!, /has not been confirmed unchanged from the base branch/);
+  assert.match(noBase.gaps[0]!, /if the folder differs/);
+  assert.doesNotMatch(noBase.gaps[0]!, /the \.okproof\/ folder differs from the base branch/);
   const noResults = grade({ tests, adversarial, ci: { resultsBound: false, proofMatchesBase: true } });
   assert.equal(noResults.level, 3);
   assert.match(noResults.gaps[0]!, /gate --results <file> --proof-matches-base/);
   // Without E3 the CI facts do not matter.
-  assert.equal(grade({ tests, ci: { resultsBound: true, proofMatchesBase: true } }).level, 2);
+  const matchedWithoutE3 = grade({ tests, ci: { resultsBound: true, proofMatchesBase: true } });
+  assert.equal(matchedWithoutE3.level, 2);
+  assert.match(matchedWithoutE3.gaps[1]!, /proof-base match has been supplied/);
+  assert.doesNotMatch(matchedWithoutE3.gaps[1]!, /differs|not been confirmed/);
 });
 
 // ----------------------------------------------------------------- ledger
@@ -400,7 +405,7 @@ test('CLI: ingest writes levels; --proof-matches-base with gate --results lets E
   await writeFile(join(root, '.okproof', 'diff-7.json'), JSON.stringify({ criteriaHash: criteriaHash(proof), results: [{ criterionId: '7.1', verdict: 'proven-by-change' }] }));
   const noBase = run(root, ['gate', '--results', 'junit.xml']);
   assert.equal(noBase.status, 1);
-  assert.match(noBase.stderr, /has E3 evidence but requires E4: the \.okproof\/ folder differs from the base branch|has E3 evidence but requires E4/);
+  assert.match(noBase.stderr, /has E3 evidence but requires E4: the \.okproof\/ folder has not been confirmed unchanged from the base branch/);
   const ok = run(root, ['gate', '--results', 'junit.xml', '--proof-matches-base']);
   assert.equal(ok.status, 0, ok.stderr);
   // Ingest alone writes a ledger, but a committed ledger can never be credited with E4.

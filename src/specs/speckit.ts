@@ -9,7 +9,7 @@
 // One criterion per functional requirement line (`FR-001` becomes `fr-001`) and one per acceptance scenario, a list item
 // that starts with Given and has a When and a Then, numbered within its user story (`us1-2`). A scenario outside any
 // "User Story <n>" heading is `as-1`, `as-2`, ... in order. Success criteria (`SC-001`) and edge cases are not read.
-import { blocks, hasWord, idFrom, isNormative, slug, startsWithWord, type SpecCriterion, type SpecOmission } from './common.js';
+import { blocks, hasWord, idFrom, isNormative, norm, slug, startsWithWord, type SpecCriterion, type SpecOmission } from './common.js';
 
 /** `FR-001: text` (the bold markers are already gone); undefined when the line is not a functional requirement. */
 function functionalRequirement(text: string): SpecCriterion | undefined {
@@ -27,8 +27,10 @@ function functionalRequirement(text: string): SpecCriterion | undefined {
 
 /** The story number of a "User Story <n>" heading, or undefined. */
 function storyNumber(text: string): string | undefined {
-  if (!startsWithWord(text, 'USER')) return undefined;
-  const words = text.slice(0, 40).split(' ');
+  // Heading formatting must not change the identity of an otherwise unchanged story.
+  const heading = norm(text);
+  if (!startsWithWord(heading, 'USER')) return undefined;
+  const words = heading.slice(0, 40).split(' ');
   if (words[1]?.toUpperCase() !== 'STORY' || words[2] === undefined) return undefined;
   const n = slug(words[2]);
   return n !== '' && [...n].every((ch) => ch >= '0' && ch <= '9') ? n : undefined;

@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { proofDirs, takeValues } from './args.js';
 import type { EvidenceLevel } from './evidence.js';
 import { formatLevel } from './evidence.js';
+import { staleness } from './gate.js';
 import { parseLedgerText, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
+import { policyFromEnv } from './policy.js';
 import { parseProof, readJsonFileSafe, readProofFileSafe, type Criterion, type ProofFile } from './proof.js';
 import type { TagScope } from './tag-scope.js';
 import { ledgersFromResults, type LintRequest } from './trust.js';
@@ -16,6 +18,17 @@ export const EXPLAIN_JSON_VERSION = 1;
 /** One sentence on why the entry has its verdict. Pure. */
 export function whyVerdict(entry: LedgerEntry | undefined, criterion: Pick<Criterion, 'id'>): string {
   if (!entry) return 'no ledger entry: ingest test results first (okproof ingest, or pass --results).';
+  if (entry.tests.length === 0 && entry.manual) {
+    const record = entry.manual.signed ? 'A signed manual record' : 'An unsigned manual record';
+    if (entry.verdict === 'met' && entry.manual.result === 'pass') return `${record} reports a pass for this criterion.`;
+    if (entry.verdict === 'failed' && entry.manual.result === 'fail') return `${record} reports a failure for this criterion.`;
+    if (entry.verdict === 'insufficient' && entry.manual.result === 'pass') {
+      const levels = entry.level !== undefined && entry.required !== undefined
+        ? ` provides E${entry.level} evidence, but the criterion requires E${entry.required}.`
+        : ' does not meet the required evidence level.';
+      return `${record}${levels} ${entry.gaps?.[0] ?? ''}`.trim();
+    }
+  }
   const notPassed = entry.tests.filter((t) => t.status !== 'passed');
   switch (entry.verdict) {
     case 'met':
@@ -132,12 +145,17 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
       const criterion = proof.criteria.find((c) => c.id === id);
       if (!criterion) continue;
       let entry: LedgerEntry | undefined;
+      let stale: string | undefined;
       let source: Explained['source'] = 'none';
       if (results.length > 0) {
         const quiet: string[] = [];
         let ledgers: Ledger[];
         try {
-          ledgers = await ledgersFromResults(dir, results, { format: opts.format, strictAssertions: opts.strictAssertions, lint: opts.lint, minLevel: opts.minLevel, tagScope: opts.tagScope, allowQuarantined: opts.allowQuarantined, report: (l) => quiet.push(l) });
+          ledgers = await ledgersFromResults(dir, results, {
+            format: opts.format, strictAssertions: opts.strictAssertions, lint: opts.lint, minLevel: opts.minLevel,
+            tagScope: opts.tagScope, allowQuarantined: opts.allowQuarantined, acceptManual: policyFromEnv().acceptManual,
+            report: (l) => quiet.push(l),
+          });
         } catch (e) {
           return { ok: false, error: `Could not read test results: ${errorMessage(e)}` };
         }
@@ -149,14 +167,19 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
           if ('text' in r) {
             // A committed ledger that fails validation is treated as no ledger here; okproof gate reports why.
             const parsed = parseLedgerText(r.text);
-            entry = parsed.ok ? parsed.ledger.entries.find((e) => e.id === id) : undefined;
-            source = entry ? 'committed-ledger' : 'none';
+            if (parsed.ok) {
+              stale = staleness(proof, parsed.ledger);
+              // Like the gate, withhold a known-stale ledger instead of attributing old evidence to current criteria.
+              if (!stale) entry = parsed.ledger.entries.find((e) => e.id === id);
+              source = stale || entry ? 'committed-ledger' : 'none';
+            }
           }
         } catch {
           /* no ledger yet */
         }
       }
       const x = explainEntry(proof, criterion, entry, source);
+      if (stale) x.why = `The current criterion is not proven by this ledger. ${stale}`;
       return { ok: true, lines: req.json ? [JSON.stringify(x)] : renderExplained(x) };
     }
   }

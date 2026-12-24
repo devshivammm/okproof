@@ -517,6 +517,7 @@ const DESCRIPTIONS = {
 const NAV = [
   ['index.html', 'Home'],
   ['reference.html', 'Reference'],
+  ['readme.html', 'Documentation'],
   ['why.html', 'Why'],
   ['trust.html', 'Trust model'],
   ['stable-ids.html', 'Stable ids'],

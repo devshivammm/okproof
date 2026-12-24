@@ -12,9 +12,17 @@ and how to apply it on the platforms that run agents unattended.
 | 1 | Not proven | Keep working. The output names each unmet criterion and what to do about it. |
 | 2 | Usage or read error (no results file, bad flag, unreadable proof file) | Fix the command or run the tests first; this is not a verdict. |
 
-For a list the agent can work through, use the MCP tool `okproof_status` with `json: true` (`okproof mcp`). It returns
-`{ done, met, total, todo: [{ issue, id, verdict, action, tag }] }`, one todo item per unmet criterion. Call it, do the
-first item, re-run the tests, call it again, until `done` is true.
+For read-only local evaluation from a current report, call the MCP tool `okproof_status` with `{"results": "results.xml"}`
+(`okproof mcp`). Replace the path with one current JUnit XML or CTRF JSON report inside the working directory; for
+multiple reports use `okproof gate --results`. Published okproof 0.5.0 returns text from the status tool.
+On a version whose installed tool schema advertises `json` (including development on `main`), pass
+`{"results": "results.xml", "json": true}` to get `{ done, met, total, todo: [{ issue, id, verdict, action, tag }], warnings }`,
+one todo item per unmet criterion. Re-run the tests and call with the new report after fixing a finding. The server uses
+its configured evidence policy; maintain the project's strict assertion and other requirements. A local status is not CI approval.
+
+Neither a results-based status call nor `okproof gate --results` needs to write a ledger. Use `okproof ingest <results>`
+only to persist evidence for a [local HTML report](github-action.md#ledger-artifact-and-report), the Claude Code
+[Stop hook](agent-hooks.md), or other ledger-dependent workflows.
 
 Two rules make the contract hold whoever the agent is:
 

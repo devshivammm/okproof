@@ -181,3 +181,28 @@ test('init --workflow without --split still writes the single okproof.yml only',
   const r = await runInit({ cwd, workflow: true });
   assert.deepEqual(r.created.filter((f) => f.includes('workflows')), ['.github/workflows/okproof.yml']);
 });
+
+test('CTRF init prints fresh runner-appropriate next steps, with or without workflow', async () => {
+  for (const options of [[], ['--workflow'], ['--workflow', '--split']]) {
+    const cwd = await tmp();
+    const r = spawnSync(process.execPath, [cli, 'init', '--runner', 'ctrf', ...options], { cwd, encoding: 'utf8', env: cleanEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /CTRF reporter[^\n]*ctrf-report\.json/);
+    assert.match(r.stdout, /gate --results ctrf-report\.json --strict-assertions/);
+    assert.match(r.stdout, /unknown|omits assertion counts/);
+    assert.match(r.stdout, /--lint/);
+    assert.match(r.stdout, /persist[^\n]*ingest ctrf-report\.json --strict-assertions/i);
+    assert.doesNotMatch(r.stdout, /JUnit reporter|ingest junit\.xml/);
+    if (options.length === 1) assert.match(await read(cwd, '.github/workflows/okproof.yml'), /results: ctrf-report\.json/);
+  }
+});
+
+test('runner-specific guidance leaves existing JUnit and Playwright paths intact', async () => {
+  const junit = await runInit({ cwd: await tmp(), runner: 'junit', workflow: true });
+  const junitSteps = junit.lines.join('\n');
+  assert.match(junitSteps, /JUnit reporter/);
+  assert.match(junitSteps, /(?:ingest junit\.xml && npx okproof gate|gate --results junit\.xml)/);
+  assert.doesNotMatch(junitSteps, /ctrf-report\.json/);
+  const pw = await runInit({ cwd: await tmp(), runner: 'playwright', workflow: true });
+  assert.match(pw.lines.join('\n'), /gate --results okproof-results\.json --strict-assertions/);
+});

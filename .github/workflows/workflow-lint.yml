@@ -1,0 +1,41 @@
+name: Workflow lint
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - '.github/actionlint.yaml'
+      - '.github/actionlint.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workflow-lint-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  workflow-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate GitHub Actions workflow syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/actionlint.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          archive="$work/actionlint_1.7.12_linux_amd64.tar.gz"
+          curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 2 --retry-delay 1 --max-time 90 --retry-max-time 180 \
+            --output "$archive" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          # Published hash in actionlint_1.7.12_checksums.txt, pinned here for reproducibility.
+          printf '%s  %s\n' '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8' "$archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$work" actionlint
+          "$work/actionlint" -version
+          # Structural/expression lint only. Optional ShellCheck and Pyflakes are deliberately out of scope.
+          "$work/actionlint" -shellcheck= -pyflakes= -no-color

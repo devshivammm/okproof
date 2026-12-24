@@ -69,8 +69,12 @@ the per-shard ledgers. See [merging several results files](../results-and-runner
 
 ```bash
 PLAYWRIGHT_JUNIT_OUTPUT_NAME=junit.xml npx playwright test --reporter=junit
-npx okproof gate --results junit.xml --strict-assertions --lint auto
+npx okproof gate --results junit.xml --strict-assertions --lint
 ```
+
+On the CLI, bare `--lint` discovers test source, or use an explicit path such as
+`--lint test`. The GitHub Action uses `lint: auto`; the equivalent environment
+setting is `OKPROOF_LINT=auto`.
 
 Playwright writes no assertion count, so with strict assertions on the count comes from `okproof lint` reading your test source. A retried pass looks like a plain pass in this file, so a flaky test cannot be detected; okproof prints a warning when it recognises the file. Add the reporter (A) or a CTRF reporter if you need flaky detection.
 
