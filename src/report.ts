@@ -53,6 +53,7 @@ export const CSS = `
 :root{color-scheme:light dark;--bg:#fff;--fg:#1c1f23;--mute:#5b636d;--line:#d6dae0;--ok:#116329;--bad:#b3261e;--warn:#8a5a00;--link:#134da5}
 @media (prefers-color-scheme:dark){:root{--bg:#14171a;--fg:#e6e8eb;--mute:#9aa3ad;--line:#2d333b;--ok:#56d364;--bad:#ff7b72;--warn:#e3b341;--link:#8ab4ff}}
 body{margin:0 auto;max-width:64rem;padding:1.5rem 1rem;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+h1,h2,h3{overflow-wrap:anywhere}
 h1{font-size:1.4rem}h2{font-size:1.15rem;margin-top:2rem}table{border-collapse:collapse;width:100%;margin:.5rem 0}
 caption{font-weight:600;text-align:left;padding:.25rem 0}
 th,td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:600}
@@ -68,7 +69,7 @@ const REPORT_CSS = `
 .report-ui{max-width:58rem;font-size:15px}.report-ui h1{display:flex;align-items:center;gap:.6rem;font-size:1.5rem;margin:0 0 1rem}
 .report-ui h1::before{content:"";display:block;width:1.9rem;height:1.9rem;flex:none;background:center/contain no-repeat url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzYgMTM4IiB3aWR0aD0iMTM2IiBoZWlnaHQ9IjEzOCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJva3Byb29mIGV2aWRlbmNlIGdhdGUgbWFyayBjb25jZXB0Ij48dGl0bGU+b2twcm9vZiBldmlkZW5jZSBnYXRlIG1hcmsgY29uY2VwdDwvdGl0bGU+PHBhdGggZD0iTTEzIDM2IEw3NyA5IFE4MyA2IDg3IDEwIFE5MCAxMyA5MCAxOCBMOTAgMzIgTDM2IDU1IEwzNiAxMDAgTDEzIDExMCBaIiBmaWxsPSIjMTAyYjI0Ii8+PHBhdGggZD0iTTQyIDU4IEwxMDYgMzEgUTExMyAyOCAxMTcgMzIgUTEyMCAzNSAxMjAgNDEgTDEyMCA5OCBMOTggMTA3IEw5OCA2NSBMNjUgNzkgTDY1IDEyMCBMNDIgMTMwIFoiIGZpbGw9IiMwYTZiM2EiLz48L3N2Zz4=)}
 @media (prefers-color-scheme:dark){.report-ui h1::before{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzYgMTM4IiB3aWR0aD0iMTM2IiBoZWlnaHQ9IjEzOCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJva3Byb29mIEV2aWRlbmNlIEdhdGUgbWFyayBmb3IgZGFyayBzdXJmYWNlcyI+PHRpdGxlPm9rcHJvb2YgRXZpZGVuY2UgR2F0ZSBtYXJrIGZvciBkYXJrIHN1cmZhY2VzPC90aXRsZT48cGF0aCBkPSJNMTMgMzYgTDc3IDkgUTgzIDYgODcgMTAgUTkwIDEzIDkwIDE4IEw5MCAzMiBMMzYgNTUgTDM2IDEwMCBMMTMgMTEwIFoiIGZpbGw9IiNmNGZmZjciLz48cGF0aCBkPSJNNDIgNTggTDEwNiAzMSBRMTEzIDI4IDExNyAzMiBRMTIwIDM1IDEyMCA0MSBMMTIwIDk4IEw5OCAxMDcgTDk4IDY1IEw2NSA3OSBMNjUgMTIwIEw0MiAxMzAgWiIgZmlsbD0iIzU1OWQ3NSIvPjwvc3ZnPg==)}}
-.report-ui section{margin-block:2rem;padding-block-start:.25rem}.report-ui h2{font-size:1.2rem;margin:0 0 .8rem;overflow-wrap:anywhere}
+.report-ui section{margin-block:2rem;padding-block-start:.25rem}.report-ui h2{font-size:1.2rem;margin:0 0 .8rem}
 .report-decision{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:1rem}
 .report-decision:has(.failed){border-left-color:var(--bad)}.report-decision:has(.met){border-left-color:var(--ok)}.report-decision strong{font-size:1.5rem;display:block;text-transform:capitalize}
 .report-decision .report-met-count{font-size:1.2rem;font-weight:700;text-align:end}
