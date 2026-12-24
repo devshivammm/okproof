@@ -125,7 +125,7 @@ function reportAttention(ledger: Ledger): string {
   if (entries.length === 0) return '';
   const rows = entries.slice(0, MAX_ATTENTION_ENTRIES).map((e) => {
     const level = e.level === undefined ? '' : `E${e.level}${e.required === undefined ? '' : ` / E${e.required} required`}`;
-    return `<li><div class="report-attention-head"><code>${esc(e.id)}</code><span class="report-status ${esc(e.verdict)}">${esc(e.verdict)}</span></div><p><strong>${esc(e.text)}</strong></p>${e.reason ? `<p>${esc(e.reason)}</p>` : ''}<p class="mute">${esc(level)}${level ? ' · ' : ''}Next: ${esc(e.gaps?.[0] ?? NEXT_STEP[e.verdict])}</p></li>`;
+    return `<li><div class="report-attention-head"><code>${esc(e.id)}</code><span class="report-status ${esc(e.verdict)}">${esc(e.verdict)}</span></div><p><strong>${esc(e.text)}</strong></p>${e.reason ? `<p>${esc(e.reason)}</p>` : ''}<p class="mute">${esc(level)}${level ? ' · ' : ''}Next: ${esc(e.verdict === 'partial' ? NEXT_STEP.partial : e.gaps?.[0] ?? NEXT_STEP[e.verdict])}</p></li>`;
   }).join('');
   const more = entries.length > MAX_ATTENTION_ENTRIES ? `<p class="mute">${entries.length - MAX_ATTENTION_ENTRIES} more unmet criteria; see the full criteria table below.</p>` : '';
   return `<h3>What needs attention (${entries.length})</h3><ul class="report-attention">${rows}</ul>${more}`;
@@ -153,13 +153,14 @@ export function reportTable(caption: string, columns: readonly string[], rows: s
 }
 
 function historyTable(rows: ReportRun[], caption: string): string {
+  const hasPartial = rows.some(({ ledger }) => ledger.entries.some(e => e.verdict === 'partial'));
   const body = rows
     .map(({ label, ledger }) => {
       const c = countEntries(ledger.entries);
-      return `<tr><th scope="row">${esc(label)}</th><td>${c.verdicts.met} / ${c.total}</td><td class="failed">${c.verdicts.failed}</td><td class="unproven">${c.verdicts.unproven}</td><td class="untested">${c.verdicts.untested}</td><td class="insufficient">${c.verdicts.insufficient}</td><td class="flaky">${c.flaky}</td><td>${ledger.proven ? '<span class="met">proven</span>' : '<span class="failed">not proven</span>'}</td></tr>`;
+      return `<tr><th scope="row">${esc(label)}</th><td>${c.verdicts.met} / ${c.total}</td><td class="failed">${c.verdicts.failed}</td><td class="unproven">${c.verdicts.unproven}</td><td class="untested">${c.verdicts.untested}</td><td class="insufficient">${c.verdicts.insufficient}</td>${hasPartial ? `<td class="partial">${c.verdicts.partial}</td>` : ''}<td class="flaky">${c.flaky}</td><td>${ledger.proven ? '<span class="met">proven</span>' : '<span class="failed">not proven</span>'}</td></tr>`;
     })
     .join('');
-  return reportTable(caption, ['Run', 'Met', 'Failed', 'Unproven', 'Untested', 'Insufficient', 'Flaky tests', 'Result'], body);
+  return reportTable(caption, ['Run', 'Met', 'Failed', 'Unproven', 'Untested', 'Insufficient', ...(hasPartial ? ['Partial'] : []), 'Flaky tests', 'Result'], body);
 }
 
 function criteriaTable(ledger: Ledger): string {
