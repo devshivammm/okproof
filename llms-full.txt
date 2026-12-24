@@ -3398,6 +3398,8 @@ the status `expected-failure` and its criterion is `failed`. An expected skip is
 attempt (Playwright's `flaky`) is flaky. The title is the `describe` titles and the test title joined by ` > `. In Jest
 JSON a pass with `invocations` above 1 (`jest.retryTimes`) is flaky.
 
+**QtTest 5.15.15:** The tested native `junitxml` reporter is not suitable for direct status-preserving gating with okproof. Use a reporter verified to preserve per-test outcomes in a supported format, and keep the original test runner exit status in CI.
+
 ## Results larger than 50 MB
 
 A results file up to 50 MB is read whole. A larger JUnit XML or CTRF JSON file is read as a stream, up to 2 GB, so
