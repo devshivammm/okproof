@@ -3238,6 +3238,7 @@ A test claims a criterion by carrying `[okproof:<id>]` in the title the runner r
 | --- | --- |
 | Native Node test runner | Tag the leaf `node:test` title and run `node --test --test-reporter=junit --test-reporter-destination=junit.xml`. See [native Node JUnit recipe](recipes/node-junit.md) for strict source lint, CI, and local reports. |
 | Mocha | Tag the leaf `it` title and use the built-in `xunit` reporter. See [native Mocha xUnit recipe](recipes/mocha-xunit.md) for strict source lint and CI. |
+| Robot Framework | Use native `robot --xunit` results and exact reported test names. See [native Robot xUnit recipe](recipes/robot-xunit.md) for mapping and assertion limits. |
 | Bats (Bash) | Tag the `@test` title and export native TAP or JUnit. See [Bats native TAP and JUnit](#bats-native-tap-and-junit) for compatibility and strict limits. |
 | pytest | The tag must be in the test id. Use `@pytest.mark.parametrize("x", [...], ids=["case a [okproof:1.1]", ...])`, or a function name with the tag in a `pytest.param(..., id="... [okproof:1.1]")`. A tag only in a docstring or comment is not in the JUnit name. Or mark the test `@pytest.mark.okproof("1.1")` and record it with a conftest fixture (see [other ways to attach](other-ways-to-attach.md)). Set `junit_family=xunit1` (in `pytest.ini`) so `classname` and `file` are written. |
 | Go | `gotestsum --junitfile junit.xml ./...` and `t.Run("equal_tokens[okproof:1.1]", ...)`; subtests report as `Test/equal_tokens[okproof:1.1]`. See the naming note below for strict source lint. |
