@@ -77,7 +77,7 @@ npx okproof gate --results junit.xml --require-issues 142 --strict-assertions --
 #142: 1/1 criteria met
 ```
 
-Remove the tag or change `blue` in the palette to `green`, then re-run both commands (even if the test fails). The gate exits 1 for missing or failed evidence. Restore the test.
+Remove the tag or change `blue` in the palette to `green`, then re-run both commands (even if the test fails). The gate exits 1 for missing or failed evidence. Restore the test and rerun both commands before saving a report.
 
 **Save a report** (optional):
 
