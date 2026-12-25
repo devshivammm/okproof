@@ -12,7 +12,7 @@ import { safeWriteFile } from './safe-write.js';
 import { ledgerSourceLabels } from './ledger-source-labels.js';
 import { join } from 'node:path';
 import { MAX_RESULTS_BYTES } from './junit.js';
-import { validateLedger, type Ledger, type LedgerEntry } from './ledger.js';
+import { assertionEvidenceLabels, validateLedger, type Ledger, type LedgerEntry } from './ledger.js';
 import { WIDE_CLAIM_NOTE_ABOVE, wideClaims } from './wide-claims.js';
 import { blockingReason, needsLiveCheck } from './decision.js';
 
@@ -77,6 +77,7 @@ const REPORT_CSS = `
 .report-decision .report-met-count{font-size:1.2rem;font-weight:700;text-align:end}
 .report-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.5rem;margin:.75rem 0 1rem}.report-counts div{border:1px solid var(--line);padding:.45rem .65rem;border-radius:6px;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}.report-counts dt{font-size:.85rem;overflow-wrap:anywhere}.report-counts dd{font-size:1.15rem;font-weight:700;margin:0;order:-1}
 .report-attention{list-style:none;margin:.5rem 0 1.2rem;padding:0;display:grid;gap:.5rem}.report-attention li{border:1px solid var(--line);border-radius:8px;padding:.85rem;min-width:0;overflow-wrap:anywhere}.report-attention li p{margin:.35rem 0}.report-attention-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;flex-wrap:wrap}.report-attention-head code{overflow-wrap:anywhere}.report-status{font-size:.8rem;font-weight:700;display:inline-block;border:1px solid currentColor;border-radius:4px;padding:.1rem .4rem}.report-status.wrong-build{color:var(--bad)}.report-status.partial{color:var(--warn)}.report-counts .wrong-build{color:var(--bad)}.report-counts .partial,.report-ui td.partial{color:var(--warn)}
+.report-assertion-origin{margin-block-start:.25rem}
 .report-source{margin:.5rem 0 1.2rem;padding:.35rem 0;border-block:1px solid var(--line);overflow-wrap:anywhere}.report-source summary{cursor:pointer;min-height:24px;font-weight:600}.report-source p{margin:.45rem 0}.report-ui .wrap{max-width:100%}.report-ui th,.report-ui td{overflow-wrap:anywhere}.report-ui h3{font-size:1.03rem}
 .report-ui th[scope="col"]{overflow-wrap:normal}
 .report-ui td:is(.met,.failed,.unproven,.untested,.insufficient,.flaky,.partial,.wrong-build),.report-ui td>span:is(.met,.failed){overflow-wrap:normal;white-space:nowrap}
@@ -171,7 +172,9 @@ function criteriaTable(ledger: Ledger): string {
     .map((e) => {
       const level = e.level === undefined ? '' : `E${e.level}${e.required !== undefined ? ` (needs E${e.required})` : ''}`;
       const tests = (e.tests ?? []).map((t) => `${esc(t.title)} <span class="mute">[${esc(t.status)}]</span>`).join('<br>') || '<span class="mute">no test claims it</span>';
-      return `<tr><th scope="row"><code>${esc(e.id)}</code></th><td>${esc(e.text)}</td><td class="${esc(e.verdict)}">${esc(e.verdict)}</td><td>${esc(level)}</td><td>${tests}</td></tr>`;
+      const origins = assertionEvidenceLabels(e);
+      const origin = origins.length ? `<div class="mute report-assertion-origin">${origins.map(esc).join('<br>')}</div>` : '';
+      return `<tr><th scope="row"><code>${esc(e.id)}</code></th><td>${esc(e.text)}</td><td class="${esc(e.verdict)}">${esc(e.verdict)}</td><td>${esc(level)}</td><td>${tests}${origin}</td></tr>`;
     })
     .join('');
   return reportTable(`Criteria for issue #${ledger.issue}`, ['Criterion', 'Text', 'Verdict', 'Level', 'Tests'], body);

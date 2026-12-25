@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { renderLedgerMarkdown, type Ledger } from '../src/ledger.js';
 import { renderReport } from '../src/comment.js';
+import { buildReportHtml } from '../src/report.js';
 import { cleanEnv } from './helpers/clean-env.js';
 
 const cli = join(process.cwd(), 'dist/src/cli.js');
@@ -32,6 +33,14 @@ test('native JUnit static assertion provenance survives the shared ledger and PR
     assert.match(md,/source lint \(runner count unknown\)/);
     assert.match(md,/met \| E2\/E2/);
   }
+  const savedPath = join(root, '.okproof', 'ledger-77.json');
+  const before = readFileSync(savedPath, 'utf8');
+  const report = spawnSync(process.execPath, [cli, 'report', '--out', 'report.html', '.okproof/ledger-77.json'], { cwd: root, env, encoding: 'utf8' });
+  assert.equal(report.status, 0, report.stderr);
+  const html = readFileSync(join(root, 'report.html'), 'utf8');
+  assert.match(html, /1 test\(s\): source lint \(runner count unknown\)/);
+  assert.equal(readFileSync(savedPath, 'utf8'), before);
+
 });
 
 test('rendered assertion provenance keeps old count origin unknown and labels existing manual evidence', () => {
@@ -45,5 +54,15 @@ test('rendered assertion provenance keeps old count origin unknown and labels ex
   assert.match(md,/77\.color[^\n]+assertion count recorded \(origin unspecified\)/);
   assert.match(md,/77\.shape[^\n]+assertion count unknown/);
   assert.match(md,/77\.manual[^\n]+manual record \(signed; pass\)/);
+  const html = buildReportHtml([{ label: 'saved', ledger: base }]);
+  for (const [id, label] of [
+    ['77.color', '1 test(s): assertion count recorded (origin unspecified)'],
+    ['77.shape', '1 test(s): assertion count unknown'],
+    ['77.manual', 'manual record (signed; pass)'],
+  ]) {
+    const row = html.split('</tr>').find(r => r.includes(`<code>${id}</code>`));
+    assert.ok(row?.includes(label), `${id}: saved HTML shows only recorded origin`);
+  }
+
   assert.equal(JSON.stringify(base),before);
 });
