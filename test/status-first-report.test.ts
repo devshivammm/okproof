@@ -59,3 +59,43 @@ test('CI summary leads with reported counts but an actual failed gate remains au
   assert.ok(cut.length <= 420);
   assert.match(cut, /Ledger truncated|criteria not shown|criterion not shown/);
 });
+
+
+test('saved report suggests running skipped-only evidence rather than fixing an observed failure', () => {
+  const proof = parseProof('## #78 Palette\n- [ ] {#color} Select color\n');
+  const passed = { title: 'color [okproof:78.color]', status: 'passed', assertions: 1 };
+  const skipped = { title: 'color skipped [okproof:78.color]', status: 'skipped' };
+  const failed = { title: 'color failed [okproof:78.color]', status: 'failed', assertions: 1 };
+  const withoutGaps = (ledger: Ledger): Ledger => ({ ...ledger, entries: ledger.entries.map(({ gaps, ...entry }) => entry) });
+  for (const tests of [[skipped], [passed, skipped]]) {
+    const ledger = buildLedger(proof, tests);
+    assert.equal(ledger.entries[0]!.verdict, 'failed');
+    // Current ledgers already store specific next steps; older saved ledgers may lack gaps.
+    assert.match(buildReportHtml([{ label: 'fresh', ledger }]), /Next: run the skipped tagged test/i);
+    const saved = withoutGaps(ledger);
+    const before = JSON.stringify(saved);
+    const html = buildReportHtml([{ label: 'saved', ledger: saved }]);
+    assert.match(html, /Next: Run the skipped tagged test/i);
+    assert.doesNotMatch(html, /Next: Inspect the failed tagged test, fix the behavior/);
+    assert.equal(JSON.stringify(saved), before);
+  }
+  const mixed = buildLedger(proof, [failed, skipped]);
+  assert.equal(mixed.entries[0]!.verdict, 'failed');
+  assert.match(buildReportHtml([{ label: 'saved', ledger: withoutGaps(mixed) }]), /Next: Inspect the failed tagged test, fix the behavior/);
+});
+
+
+test('saved report skips aside only recorded quarantined flaky outcomes in fallback advice', () => {
+  const proof = parseProof('## #79 Palette\n- [ ] {#color} Select color\n');
+  const skipped = { title: 'color skipped [okproof:79.color]', status: 'skipped' };
+  const flaky = { title: 'color retry [okproof:79.color]', status: 'flaky', assertions: 1 };
+  const quarantined = { ...flaky, quarantined: { owner: 'fixture', expires: '2099-01-01' } };
+  const strip = (ledger: Ledger): Ledger => ({ ...ledger, entries: ledger.entries.map(({ gaps, ...entry }) => entry) });
+  const saved = strip(buildLedger(proof, [skipped, quarantined]));
+  assert.equal(saved.entries[0]!.verdict, 'failed');
+  assert.equal(saved.entries[0]!.quarantined?.length, 1);
+  assert.match(buildReportHtml([{ label: 'saved', ledger: saved }]), /Next: Run the skipped tagged test/i);
+  const mixed = strip(buildLedger(proof, [skipped, flaky]));
+  assert.equal(mixed.entries[0]!.verdict, 'failed');
+  assert.doesNotMatch(buildReportHtml([{ label: 'saved', ledger: mixed }]), /Next: Run the skipped tagged test/i);
+});

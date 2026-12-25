@@ -239,19 +239,40 @@ export interface RenderLedgerOptions {
   evidenceUrl?: string;
 }
 
+/** Reuse recorded per-test or legacy title-level assertion provenance in display surfaces only. */
+export function assertionOriginResolver(entry: LedgerEntry): (test: TestOutcome) => 'lint' | 'ambiguous' | 'unspecified' {
+  const explicitTitles = new Set(entry.tests.filter((t) => t.assertionsFrom === 'lint').map((t) => t.title));
+  const legacyTitles = new Set(entry['lint-upgraded'] ?? []);
+  const passingTitleCounts = new Map<string, number>();
+  for (const t of entry.tests) {
+    if (t.status === 'passed') passingTitleCounts.set(t.title, (passingTitleCounts.get(t.title) ?? 0) + 1);
+  }
+  return (t) => {
+    if (t.assertionsFrom === 'lint') return 'lint';
+    // Legacy title-only markers refer to passing outcomes, and cannot identify
+    // which of several passing outcomes of the same title supplied static evidence.
+    if (t.status !== 'passed' || explicitTitles.has(t.title) || !legacyTitles.has(t.title)) return 'unspecified';
+    return (passingTitleCounts.get(t.title) ?? 0) > 1 ? 'ambiguous' : 'lint';
+  };
+}
+
 /** Display only provenance the ledger records; older counts without a source remain unspecified. */
-function assertionEvidenceLabels(entry: LedgerEntry): string[] {
+export function assertionEvidenceLabels(entry: LedgerEntry): string[] {
   if (entry.tests.length === 0 && entry.manual) {
     return [`manual record (${entry.manual.signed ? 'signed' : 'unsigned'}; ${entry.manual.result})`];
   }
-  let lint = 0, count = 0, unknown = 0;
+  let lint = 0, ambiguous = 0, count = 0, unknown = 0;
+  const origin = assertionOriginResolver(entry);
   for (const t of entry.tests) {
-    if (t.assertionsFrom === 'lint') lint++;
+    const recorded = origin(t);
+    if (recorded === 'lint') lint++;
+    else if (recorded === 'ambiguous') ambiguous++;
     else if (t.assertions !== undefined) count++;
     else unknown++;
   }
   const labels: string[] = [];
   if (lint) labels.push(`${lint} test(s): source lint (runner count unknown)`);
+  if (ambiguous) labels.push(`${ambiguous} test(s): legacy source-lint association ambiguous`);
   if (count) labels.push(`${count} test(s): assertion count recorded (origin unspecified)`);
   if (unknown) labels.push(`${unknown} test(s): assertion count unknown`);
   return labels;

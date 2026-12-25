@@ -109,7 +109,7 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim
 export function inspectCtrf(text: string): ResultsMeta {
   if (text.length > MAX_RESULTS_BYTES) throw new Error(`CTRF results are larger than ${MAX_RESULTS_BYTES / (1024 * 1024)} MB; refusing to parse them.`);
   let doc: unknown;
-  try { doc = JSON.parse(text); } catch (err) { throw new Error(`Not valid CTRF JSON: ${errorMessage(err)}`); }
+  try { doc = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); } catch (err) { throw new Error(`Not valid CTRF JSON: ${errorMessage(err)}`); }
   const results = (doc as { results?: Record<string, unknown> } | null)?.results ?? {};
   const tests = Array.isArray(results.tests) ? results.tests : [];
   const meta: ResultsMeta = { format: 'ctrf', testcases: tests.length, truncated: [] };

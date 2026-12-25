@@ -67,3 +67,43 @@ test('report and proof page support keyboard jumps to headings and their data ta
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('saved report headings wrap long artifact filenames and issue titles without widening the document', { skip, timeout: 60_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'okproof-report-reflow-'));
+  const long = 'WorkflowArtifact'.repeat(10);
+  try {
+    const proof = parseProof(`## #7 ${long}\n- [ ] First\n`);
+    const ledger = join(dir, `${long}.json`);
+    await writeFile(ledger, JSON.stringify(buildLedger(proof, [
+      { title: 'demo [okproof:7.1]', status: 'passed', assertions: 1 },
+    ])));
+    const browser = await Browser.launch();
+    try {
+      for (const [command, heading] of [['report', '#criteria-1'], ['page', '#issue-1']] as const) {
+        const output = join(dir, command + '.html');
+        execFileSync(process.execPath, [cli, command, '--out', output, ledger]);
+        for (const theme of ['light', 'dark'] as const) {
+          const page = await browser.newPage();
+          try {
+            await page.setViewport(320, 840);
+            await browser.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }, page.sessionId);
+            await page.goto(pathToFileURL(output).href);
+            const layout = await page.evaluate<{ viewport: number; width: number; heading: string }>(`({
+              viewport: document.documentElement.clientWidth,
+              width: document.documentElement.scrollWidth,
+              heading: document.querySelector('${heading}').textContent,
+            })`);
+            assert.ok(layout.heading.includes(long), 'the original title or filename is retained');
+            assert.ok(layout.width <= layout.viewport, `${command}/${theme}: ${layout.width}px document in ${layout.viewport}px viewport`);
+          } finally {
+            await page.close();
+          }
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -103,3 +103,43 @@ test('a skipped or absent report is inconclusive and the uncovered allowance can
     assert.deepEqual(result.runs[0].flipped,[]);assert.deepEqual(result.runs[0].unobserved,['77.join']);assert.equal(result.runs[0].resultsMissing,['missing','truncated','declared-mismatch','abort'].includes(mode));
   }
 });
+
+
+test('revert-check accepts BOM CTRF and still treats incompleteness as inconclusive', { skip: !gitAvailable() }, (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'okproof-revert-bom-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]) => { const r = spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: root, env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  git('init', '-q');
+  for (const dir of ['.okproof', 'src', 'test']) mkdirSync(join(root, dir));
+  writeFileSync(join(root, '.okproof', '77.md'), '## #77 Tokens\n- [ ] {#join} Join tokens with a separator.\n');
+  writeFileSync(join(root, 'src', 'join.mjs'), 'export const joinTokens=(a,b)=>a+b;\n');
+  const name = 'joins tokens [okproof:77.join]';
+  writeFileSync(join(root, 'test', 'tokens.test.mjs'), "import {test} from 'node:test'; import assert from 'node:assert/strict'; import {joinTokens} from '../src/join.mjs'; test(" + JSON.stringify(name) + ",()=>assert.equal(joinTokens('blue','red'),'blue:red'));");
+  // Fixture reporter uses the native Node runner's real test events, with one known test.
+  // The incomplete/aborted variants alter only metadata on the reverted side.
+  for (const mode of ['plain', 'bom', 'incomplete', 'aborted']) {
+    writeFileSync(join(root, 'test', 'reporter-' + mode + '.mjs'), `export default async function* (source) {
+      const tests = [];
+      for await (const event of source) {
+        if ((event.type === 'test:pass' || event.type === 'test:fail') && event.data.name === ${JSON.stringify(name)}) {
+          tests.push({ name: event.data.name, status: event.type === 'test:pass' ? 'passed' : 'failed', filePath: 'test/tokens.test.mjs' });
+        }
+      }
+      const reverted = process.env.OKPROOF_SIDE === 'reverted';
+      const mode = ${JSON.stringify(mode)};
+      yield (mode === 'plain' ? '' : String.fromCharCode(0xfeff)) + JSON.stringify({ results: { tests, summary: { tests: reverted && mode === 'incomplete' ? tests.length + 1 : tests.length }, extra: { aborted: reverted && mode === 'aborted' } } });
+    }`);
+  }
+  git('add', '.okproof', 'src', 'test'); git('commit', '-qm', 'base');
+  writeFileSync(join(root, 'src', 'join.mjs'), source); git('add', 'src'); git('commit', '-qm', 'head');
+  for (const mode of ['plain', 'bom', 'incomplete', 'aborted']) {
+    const result = spawnSync(process.execPath, [cli, 'revert-check', '--base', 'HEAD~1', '--test', `node --test --test-reporter=./test/reporter-${mode}.mjs test/tokens.test.mjs > results.json`, '--results', 'results.json', '--issue', '77'], { cwd: root, env, encoding: 'utf8' });
+    const complete = mode === 'plain' || mode === 'bom';
+    assert.equal(result.status, complete ? 0 : 1, mode + ': ' + result.stdout + result.stderr);
+    const receipt = JSON.parse(readFileSync(join(root, '.okproof', 'revert-77.json'), 'utf8'));
+    assert.equal(receipt.criteria[0].status, complete ? 'covered' : 'inconclusive');
+    assert.deepEqual(receipt.runs[0].flipped, complete ? ['77.join'] : []);
+    assert.deepEqual(receipt.runs[0].unobserved, complete ? [] : ['77.join']);
+    assert.equal(receipt.runs[0].resultsMissing, !complete);
+  }
+});

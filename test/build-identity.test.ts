@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectCtrf, inspectJUnit, assessCompleteness } from '../src/results-meta.js';
+import { parseCTRF } from '../src/ctrf.js';
 import { checkBuild, commitMatches, parseCommits, recordedIdentity, resolveExpectation } from '../src/build-identity.js';
 import { buildLedger, renderLedgerMarkdown } from '../src/ledger.js';
 import { parseProof } from '../src/proof.js';
@@ -75,6 +76,17 @@ test('CTRF: summary versus tests array, markers and identity', () => {
   assert.match(inspectCtrf(doc(1, 1, { extra: { interrupted: true } })).truncated.join(), /interrupted/);
   assert.equal(inspectCtrf(doc(1, 1, { extra: { commit: SHA_A } })).commit, SHA_A);
   assert.equal(inspectCtrf(doc(1, 1, { environment: { commit: SHA_B } })).commit, SHA_B);
+});
+
+test('CTRF completeness honors the same leading UTF-8 BOM as outcome parsing', () => {
+  for (const [declared, interrupted] of [[1, false], [2, false], [1, true]] as const) {
+    const text = JSON.stringify({ results: { summary: { tests: declared }, tests: [{ name: 'neutral token [okproof:7.1]', status: 'passed' }], extra: { commit: SHA_A, interrupted } } });
+    const marked = '\uFEFF' + text;
+    assert.deepEqual(parseCTRF(marked), parseCTRF(text));
+    assert.deepEqual(inspectCtrf(marked), inspectCtrf(text));
+    assert.equal(assessCompleteness(inspectCtrf(marked)).partial, declared !== 1 || interrupted);
+  }
+  assert.throws(() => inspectCtrf('\uFEFFnot JSON'), /Not valid CTRF JSON/);
 });
 
 test('baseline: fewer testcases than the baseline is partial', () => {

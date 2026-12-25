@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="2"
+	failures="0"
+	disabled="1"
+	skipped="0"
+	hostname=""
+	time="0"
+	timestamp="2026-01-01T00:00:00"
+	>
+	<testcase name="Token roundtrip [okproof:901.roundtrip]" classname="Token roundtrip [okproof:901.roundtrip]" time="0.00172566" status="run">
+		<properties/>
+		<system-out>Sample roundtrip completed.
+</system-out>
+	</testcase>
+	<testcase name="Large token roundtrip [okproof:901.largefile]" classname="Large token roundtrip [okproof:901.largefile]" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+</testsuite>

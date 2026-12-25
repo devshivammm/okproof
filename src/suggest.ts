@@ -35,6 +35,21 @@ export interface TestName {
 
 const MAX_CANDIDATES_SCANNED = 20_000;
 
+// Match only a complete, lexically resolved file path and the exact reported
+// title. Never infer a file from a basename or a test from its title alone.
+function candidateKey(t: TestName, cwd: string): string | undefined {
+  return t.file === undefined || t.file.trim() === '' ? undefined : JSON.stringify([resolve(cwd, t.file), t.title]);
+}
+
+function uniqueCandidateIndices(tests: TestName[], cwd: string): Map<string, number | undefined> {
+  const indices = new Map<string, number | undefined>();
+  tests.forEach((t, i) => {
+    const key = candidateKey(t, cwd);
+    if (key !== undefined) indices.set(key, indices.has(key) ? undefined : i);
+  });
+  return indices;
+}
+
 export function testName(title: string, file?: string, line?: number): TestName {
   return { title, ...(file !== undefined ? { file } : {}), ...(line !== undefined ? { line } : {}), words: bodyWords('', [title]) };
 }
@@ -129,17 +144,25 @@ export async function suggestTests(o: SuggestOptions): Promise<SuggestResult> {
   const notes: string[] = [];
   const claimed = new Set<string>();
   const names: TestName[] = [];
+  const coalescible = new Set<number>();
   if (o.results && o.results.length > 0) {
     const loaded = await loadResults(splitResultsSpec(o.results), { format: o.format, cwd });
     for (const out of loaded.outcomes as TestOutcome[]) {
       const ids = claimedCriteria(out.title);
       for (const id of ids) claimed.add(id);
-      if (ids.length === 0 && out.title !== '') names.push(testName(out.title, out.file));
+      if (ids.length === 0 && out.title !== '') {
+        // Leave observed retry cases separate. Existing report-to-report
+        // merging is unchanged; this only replaces a source locator for
+        // an unambiguous loaded candidate.
+        if (out.status !== 'flaky' && (out.retryHistory?.length ?? 0) <= 1) coalescible.add(names.length);
+        names.push(testName(out.title, out.file));
+      }
     }
   }
   const { files, notes: scanNotes } = await discoverTestFiles(cwd, o.tests);
   notes.push(...scanNotes);
   const seen = new Set(names.map((n) => n.title));
+  const sourceNames: TestName[] = [];
   for (const f of files) {
     let src: string | undefined;
     try {
@@ -151,9 +174,20 @@ export async function suggestTests(o: SuggestOptions): Promise<SuggestResult> {
     const rel = f.startsWith(cwd) ? f.slice(cwd.length + 1).split('\\').join('/') : f;
     for (const t of scanTestNames(src, rel)) {
       if (t.title.includes('[okproof:')) continue;
-      if (!seen.has(t.title) || t.file !== undefined) names.push(t);
+      if (!seen.has(t.title) || t.file !== undefined) sourceNames.push(t);
     }
   }
+  // Coalesce one native observation with one source locator before ranking
+  // and taking the candidate limit. Keep native position/order, but prefer
+  // source file and line. Ambiguous rows on either side remain separate.
+  const nativeIndices = uniqueCandidateIndices(names, cwd);
+  const sourceIndices = uniqueCandidateIndices(sourceNames, cwd);
+  sourceNames.forEach((t, i) => {
+    const key = candidateKey(t, cwd);
+    const native = key === undefined ? undefined : nativeIndices.get(key);
+    if (key !== undefined && native !== undefined && coalescible.has(native) && sourceIndices.get(key) === i) names[native] = t;
+    else names.push(t);
+  });
   const suggestions: Suggestion[] = [];
   for (const dir of o.dirs) {
     const lint = await lintTests({ dir: cwd, tests: o.tests, proofDir: resolve(cwd, dir) });

@@ -1,9 +1,8 @@
 # Criteria from a spec file
 
-`okproof sync --from <format>` reads a requirements or spec file, turns its criteria into
-`- [ ] {#stable-id} text` lines, and then runs the same sync as for an issue: the proof file
-`.okproof/<n>.md` is written, `--check` fails when the spec has drifted, and tests are tagged
-`[okproof:<n>.<id>]`. It is the same idea as `--table`, for specs that already carry structure.
+`okproof sync --from <format>` converts structured requirements or specs into `- [ ] {#stable-id} text` lines,
+then uses the same sync as an issue: writes `.okproof/<n>.md`, fails `--check` on spec drift,
+and uses `[okproof:<n>.<id>]` test tags. Like `--table`, it uses existing spec structure.
 
 ```sh
 npx okproof sync --issue 142 --from ears --body-file .kiro/specs/login/requirements.md

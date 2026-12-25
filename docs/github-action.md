@@ -134,7 +134,8 @@ tests, and a checkout that is not the signing workflow's run is not covered.
 By default (`upload-ledgers: true`) every run, including a failed gate, uploads the ledger JSON files
 and a static `okproof-report.html` as the `okproof-ledgers` artifact (set `artifact-name` when you
 call the action more than once per workflow run, such as a matrix). A failed upload never fails the
-job. Build a report yourself from one or more ledgers, oldest first, for a history per issue:
+job. Review artifact contents and who may access them; test titles and paths may be sensitive.
+Build a report yourself from one or more ledgers, oldest first, for a history per issue:
 
 ```sh
 npx okproof report --out report.html run1/ledger-142.json run2/ledger-142.json

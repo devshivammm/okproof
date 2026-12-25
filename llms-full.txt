@@ -77,7 +77,7 @@ test('The palette includes blue [okproof:142.blue]', () => {
 **Run the test and gate its results.**
 
 ```bash
-node --test --test-reporter=junit tests/palette.test.mjs > junit.xml
+node --test --test-reporter=junit --test-reporter-destination=junit.xml tests/palette.test.mjs
 npx okproof gate --results junit.xml --require-issues 142 --strict-assertions --lint
 ```
 
@@ -85,7 +85,7 @@ npx okproof gate --results junit.xml --require-issues 142 --strict-assertions --
 #142: 1/1 criteria met
 ```
 
-Remove the tag or change `blue` in the palette to `green`, then re-run both commands (even if the test fails). The gate exits 1 for missing or failed evidence. Restore the test.
+Remove the tag or change `blue` in the palette to `green`, then re-run both commands (even if the test fails). The gate exits 1 for missing or failed evidence. Restore the test and rerun both commands before saving a report.
 
 **Save a report** (optional):
 
@@ -1278,7 +1278,7 @@ Source file: docs/criterion-quality.md
 
 # Writing criteria that can be proven
 
-A criterion is the unit okproof judges, so a weak criterion gives a weak proof however good the tests are. This page is the one place for criterion-quality guidance; the checks that exist today are named, and the ones that do not exist yet are marked.
+okproof judges individual criteria: weak criteria yield weak proof even with good tests. This guide distinguishes current checks from future ones.
 
 ## Rules of thumb
 
@@ -1317,7 +1317,7 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 - [ ] After saving a theme, a member sees it on the next page load
 ```
 
-Each line has an actor, an action and an observable result, and is one test.
+Each line has an actor, action and observable result: one test.
 
 ---
 
@@ -2042,7 +2042,8 @@ tests, and a checkout that is not the signing workflow's run is not covered.
 By default (`upload-ledgers: true`) every run, including a failed gate, uploads the ledger JSON files
 and a static `okproof-report.html` as the `okproof-ledgers` artifact (set `artifact-name` when you
 call the action more than once per workflow run, such as a matrix). A failed upload never fails the
-job. Build a report yourself from one or more ledgers, oldest first, for a history per issue:
+job. Review artifact contents and who may access them; test titles and paths may be sensitive.
+Build a report yourself from one or more ledgers, oldest first, for a history per issue:
 
 ```sh
 npx okproof report --out report.html run1/ledger-142.json run2/ledger-142.json
@@ -2222,10 +2223,9 @@ Source file: docs/json-output.md
 
 # JSON output
 
-`okproof check`, `gate`, `lint`, `explain`, `suggest`, `matrix` and `doctor` print one JSON document on stdout with `--json`. Notes, warnings and lint lines go to stderr. Every document has `"schemaVersion": 1` and `"command"`. Within a schema version fields are only added, never renamed or removed.
+`okproof check`, `gate`, `lint`, `explain`, `suggest`, `matrix` and `doctor` print one JSON document on stdout with `--json` when evaluation completes, including findings or read problems that exit 1. Failures that prevent evaluation from completing can exit 2 with stderr and no document. Diagnostics may also appear on stderr. Every document has `"schemaVersion": 1` and `"command"`. Within a schema version fields are only added, never renamed or removed.
 
-When piping output to another tool, read stdout through EOF before parsing the JSON, and check the CLI exit code separately.
-A command that reports findings can return exit 1 and still provide a complete JSON document.
+Check the CLI exit code separately and read stdout through EOF before parsing JSON.
 
 ## check
 
@@ -2322,7 +2322,7 @@ Things the gate does not do, stated once so nobody has to find them out the hard
 | Limit | Why | What to do |
 | --- | --- | --- |
 | **Override labels are soft controls.** `okproof-criteria-change` and `okproof-test-change` approve a weakened criterion or a changed test. Anyone who can apply a label can use them. | A label is the only signal a workflow can read from a pull request; it does not record who is a reviewer. | Restrict who may label (repository role: triage and above only for people you trust), keep CODEOWNERS review required on `.okproof/`, and read the label history on a merged pull request. The self-test re-runs when the label is added or removed, so the change is visible in the check. |
-| **Lint can raise a criterion from E1 to E2.** When a runner reports no assertion count, `okproof lint` reads the test source and may supply one (`applyLintToOutcomes`). That evidence is static and can be gamed by a test that contains an assertion word and asserts nothing useful. | The alternative is that every JUnit-only setup stays at E1. | Keep strict assertions on, review the tests of criteria that matter, and require `{E3}` for those. Use a runner or reporter that records a real count (the Playwright reporter, CTRF `extra.assertions`). |
+| **Lint can raise a criterion from E1 to E2.** When a runner reports no assertion count, `okproof lint` reads the test source and may supply one (`applyLintToOutcomes`). That evidence is static and can be gamed by a test that contains an assertion word and asserts nothing useful. | In strict mode, an unknown count cannot qualify without permitted lint evidence. | Keep strict assertions on, review the tests of criteria that matter, and require `{E3}` for those. Use a runner or reporter that records a real count (the Playwright reporter, CTRF `extra.assertions`). |
 | **Source lint is heuristic, and relevance matching is English only.** Lint recognizes common RSpec, PHPUnit, Pest and Rust test patterns as well as the other [listed runners](assertion-proof.md). Coverage varies by language and test style; for Ruby, PHP and Rust, lint does not detect dead code or swallowed failures. Relevance matching, `suggest` and `brief-check` use English word stems. | Source patterns and keywords are not a substitute for running the test or understanding its behavior. | Use `okproof explain <id>` to see what a verdict rests on. Name Rust unit-test source files under `src/` with `--tests` when they are not discovered automatically. Use [the mapping file](other-ways-to-attach.md) when a runner reports a name without a criterion tag, as Rust normally does. |
 | **A committed ledger can be hand-written.** With the Action input `allow-committed-ledgers`, or when the gate runs without `--results`, a ledger in the repository is read as is. | Ledgers are a cache of CI output, not evidence. | Do not commit ledgers; run the gate with `--results` in CI ([trust.md](trust.md)). The gate warns when it reads a committed ledger. |
 | **The agent hooks cover file-editing tools, not shell edits.** The protect hook blocks `Edit`, `Write`, `MultiEdit` and `NotebookEdit` on `.okproof/`; a shell redirect is not seen. | The hook sees tool calls, not what a shell command does. | CODEOWNERS and the criteria guard in CI are the real control; the hooks are a convenience ([agent-hooks.md](agent-hooks.md) lists every fail-open case). |
@@ -2906,9 +2906,7 @@ Source file: docs/proof-first.md
 
 # The proof-first checks
 
-okproof's rule is that an auditor should try to disprove "done", and that silence is not proof. These checks add the ways a green run can still be wrong: it was incomplete, it tested a different build, it fixed one example of a bug but not the bug, it never tried two people at once, or the brief says something the criteria do not.
-
-Everything here is deterministic. None of it calls a model.
+Silence is not proof: try to disprove "done". A green run can be incomplete, target the wrong build, cover only one bug variant, miss concurrency cases, or miss rules in the brief. These checks are deterministic and use no model.
 
 ## Partial runs
 
@@ -3024,8 +3022,12 @@ npx okproof page .okproof          # every ledger-*.json in a folder, by name
 ```
 
 Pass ledgers oldest first if you want chronological history. Both the page and report display runs in supplied order (a folder contributes its files sorted by name); neither sorts by timestamps. Each issue status is from its last supplied run. Run labels include parent-folder suffixes when short labels collide. A cell labeled “Not in this run” means the criterion was absent.
-Verdicts are copied from the ledgers, never re-judged. In both `okproof page` and `okproof report`, use Tab and Enter to
+Verdicts are copied from the ledgers, never re-judged. Both views show recorded incomplete-run advisories, including
+when all criteria are met and for affected historical runs. They are not a new gate decision. In both `okproof page` and `okproof report`, use Tab and Enter to
 jump to a section, and Tab again to focus its table for horizontal scrolling with the arrow keys.
+
+A verdict cell labeled “Recorded wording differs” also shows the criterion text stored in that run, when it differs
+from the displayed row text. This preserves the original verdict without treating changed wording as the same claim.
 
 ## No hosting
 
@@ -3234,7 +3236,8 @@ A test claims a criterion by carrying `[okproof:<id>]` in the title the runner r
 
 | Stack | How to tag and export |
 | --- | --- |
-| Native Node test runner | Tag the leaf `node:test` title and run `node --test --test-reporter=junit > junit.xml`. See [native Node JUnit recipe](recipes/node-junit.md) for strict source lint, CI, and local reports. |
+| Native Node test runner | Tag the leaf `node:test` title and run `node --test --test-reporter=junit --test-reporter-destination=junit.xml`. See [native Node JUnit recipe](recipes/node-junit.md) for strict source lint, CI, and local reports. |
+| Mocha | Tag the leaf `it` title and use the built-in `xunit` reporter. See [native Mocha xUnit recipe](recipes/mocha-xunit.md) for strict source lint and CI. |
 | Bats (Bash) | Tag the `@test` title and export native TAP or JUnit. See [Bats native TAP and JUnit](#bats-native-tap-and-junit) for compatibility and strict limits. |
 | pytest | The tag must be in the test id. Use `@pytest.mark.parametrize("x", [...], ids=["case a [okproof:1.1]", ...])`, or a function name with the tag in a `pytest.param(..., id="... [okproof:1.1]")`. A tag only in a docstring or comment is not in the JUnit name. Or mark the test `@pytest.mark.okproof("1.1")` and record it with a conftest fixture (see [other ways to attach](other-ways-to-attach.md)). Set `junit_family=xunit1` (in `pytest.ini`) so `classname` and `file` are written. |
 | Go | `gotestsum --junitfile junit.xml ./...` and `t.Run("equal_tokens[okproof:1.1]", ...)`; subtests report as `Test/equal_tokens[okproof:1.1]`. See the naming note below for strict source lint. |
@@ -3378,10 +3381,14 @@ Source file: docs/results-formats.md
 | Allure results (`allure-results/*-result.json`) | an object with `uuid`, `name` and `status` | `allure` |
 | Playwright JSON (`--reporter=json`) | an object with `suites` and `config` or `stats` | `playwright-json` |
 
-Notes: none of them carry an assertion count, so a criterion's evidence level is judged as for JUnit
-("assertions unknown"). A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
+Notes: these adapters do not import assertion counts; JUnit's unknown-count rules apply.
+TAP reads only top-level tests; tags on indented subtests are ignored.
+A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
 incomplete. A TAP `# SKIP` directive may be spelled `# SKIPPED` (as TAP::Parser reads it). A Jest test file that failed
-to run, or a TRX run whose `ResultSummary` outcome is `Aborted`, also marks the run incomplete. In Cucumber JSON a scenario tag `@okproof:7.1` becomes `[okproof:7.1]` on the test title; a scenario
+to run, or a TRX run whose `ResultSummary` outcome is `Aborted`, also marks the run incomplete. For a VSTest
+`Failed` summary, the explicit English error `RunInfo` text "The active test run was aborted." (with or without
+a "Reason: ..." suffix) also marks the run incomplete. Ordinary errors and unrecognized messages, including
+localized abort messages, are not inferred to be aborts. In Cucumber JSON a scenario tag `@okproof:7.1` becomes `[okproof:7.1]` on the test title; a scenario
 with any failed step or failed hook (the `before`/`after` lists Cucumber-JVM and Ruby write, on the scenario or on a step) fails, one with undefined or skipped steps counts as skipped. In Allure results each test is its own file: pass the glob `'allure-results/*-result.json'` (quoted), or the
 `allure-results` folder, which stands for the `*-result.json` files directly inside it (container files, attachments and
 `environment.properties` are ignored). `broken` counts as failed, `skipped` as skipped, `unknown` as not passed; a passed
@@ -3394,6 +3401,8 @@ In Playwright JSON a result counts as passed only when its `expectedStatus` is `
 the status `expected-failure` and its criterion is `failed`. An expected skip is `skipped`. A pass after a failed
 attempt (Playwright's `flaky`) is flaky. The title is the `describe` titles and the test title joined by ` > `. In Jest
 JSON a pass with `invocations` above 1 (`jest.retryTimes`) is flaky.
+
+**QtTest 5.15.15:** The tested native `junitxml` reporter is not suitable for direct status-preserving gating with okproof. Use a reporter verified to preserve per-test outcomes in a supported format, and keep the original test runner exit status in CI.
 
 ## Results larger than 50 MB
 
@@ -3425,11 +3434,7 @@ Source file: docs/review-findings.md
 
 # Review findings file
 
-`okproof verify-findings <file>` (and the MCP tool `okproof_verify_findings`) checks a list of review findings against the code. It uses no model and spends no tokens. It answers one question per finding: is this real?
-
-A finding is something a reviewer, human or machine, claims about a place in the code: "`src/playlist.ts:42` skips the last item". Reviews are wrong often enough that acting on every finding wastes time. This command separates the findings whose quoted code is still there from the ones that quote code that never existed.
-
-Ingesting findings from a GitHub review or comment is out of scope. Convert them to this format first.
+`okproof verify-findings <file>` and the MCP tool `okproof_verify_findings` check human or machine review claims against code without a model or tokens. For example: "`src/playlist.ts:42` skips the last item". The command distinguishes quotes still present from quotes that never existed. Convert GitHub reviews or comments to this format first; direct ingestion is out of scope.
 
 ## Format
 
@@ -3550,7 +3555,7 @@ something to read. None of them runs your tests.
 - **`okproof gate --base origin/main`** adds the same check to the gate. A weakened criterion fails the gate
   even when every remaining test passes. `--allow-criteria-change` is for a reviewer who has read the change.
   The comparison is against the merge base (or the base ref itself in a shallow clone).
-- **`okproof review --results <junit.xml|ctrf.json> --base origin/main`** prints one table: each criterion, what
+- **`okproof review --results <file|glob>... --base origin/main`** prints one table: each criterion, what
   changed in it, its result and evidence level, the tests that claim it (file and line, and whether that test
   file changed in this pull request) and any weak or quarantined tests. `--json` is available.
   A known checkout path is shown relative to the repository. A source line is shown for a unique best
@@ -3561,10 +3566,13 @@ something to read. None of them runs your tests.
   The JavaScript API's `buildReview({ cwd, ... })` resolves relative proof directories, results and test globs
   from `cwd` without changing the caller's working directory.
 
-- **`okproof matrix --results <junit.xml|ctrf.json> [--dir d]...`** answers a repository-wide question: which criteria, across every issue
+- **`okproof matrix --results <file|glob>... [--dir d]...`** answers a repository-wide question: which criteria, across every issue
   and every proof folder, have no linked passing test right now? It prints a summary line, then each issue with its unmet
   criteria first and the met ones after. Exit 1 when any criterion is not met, so a criterion nobody tests cannot slip by;
   `--report-only` always exits 0 (for dashboards), `--json` prints one document, `--html <file>` writes a static page.
+
+`review` and `matrix` use source lint; `explain --results` needs explicit `--lint` to use it.
+`review` needs a Git checkout. For `review` and `explain`, exit 0 means diagnosis completed, not proof passed.
 
 In the Action this is on by default: `criteria-guard` fails the gate on a weakening change, and a reviewer
 approves one by adding the **`okproof-criteria-change`** label to the pull request. The label is read from the
@@ -3605,10 +3613,10 @@ This writes `.okproof/142.md` (or the `[dir]` you pass; it must be inside the cu
 - `- [ ]`, `- [x]` and `* [ ]` lines count; checkboxes inside fenced code blocks do not.
 - If the issue has a heading named "Acceptance criteria" (any level), only the checkboxes under it count, up to the next heading of the same or higher level. Otherwise all checkboxes count.
 - On an existing file, criteria already there keep their order and ids, new ones are appended, deleted ones are removed. Reordering in the issue alone is not drift.
-- Ids are positional (`142.<n>`), so removing a middle criterion renumbers the later ones. okproof prints a warning listing `[okproof:142.3] -> [okproof:142.2]` so you can re-tag those tests.
+- New criteria get stable ids by default; removing an earlier criterion may renumber later positional ids. Review the warning and re-tag affected tests.
 - The file is rewritten from the issue, so hand-added notes in it are lost. An edited checkbox counts as one removed and one added.
 - With `--body-file` the title comes from `--title`, else the first heading that is not "Acceptance criteria", else the file's current title.
-- `--check` fails with "proof file is out of date with issue #n; run okproof sync", and says why: the issue changed since the last sync, the proof file was edited locally, both, or (for a file written before this existed) that it cannot tell.
+- `--check` exits 1 on drift and explains whether the issue changed, the file was edited locally, both, or it cannot tell. Review the changes, then rerun the same sync command without `--check`.
 - **Provenance.** `sync` writes one comment line under the heading, `<!-- okproof:issue updated_at=... sha256=... proof_sha256=... -->`. `sha256` is a digest of the issue's title and criteria at the sync, `proof_sha256` a digest of the proof file itself, and `updated_at` is the issue's timestamp for people to read. `--check` compares the recorded digests with the issue and the file, so it can tell "the issue changed" from "someone edited the proof file". `updated_at` is never compared (labels and comments change it). Files without the line behave as before; the next `sync` adds it, keeping any notes in a file that is already in step.
 - A `--results` gate rebuilds its ledger from this job's tests, so it cannot see that a positional id was re-pointed since the tests were tagged. Where a committed ledger exists, the gate fails it as STALE (naming the edited ids). Stable ids avoid the problem.
 
@@ -3666,13 +3674,19 @@ tagged `[okproof:<id>]`. CI runs the tests. You then read, and run nothing:
   every folder, unmet first (failed, flaky, unproven, untested, insufficient, partial, wrong-build), then met, each with its evidence level
   against the level required and the tests that claim it. It exits 1 when any criterion is not met and 0 otherwise; `--report-only` always
   exits 0 (for a dashboard), `--json` prints one document ([json-output.md](json-output.md)), and `--html matrix.html` writes a static page
-  with no script. Limits: it judges only the results files you give it, so a test suite that was not run
+  with no script, named issue tables and keyboard jump links. Limits: it judges only the results files you give it, so a test suite that was not run
   shows up as untested criteria, not as a missing report; a folder with no proof files is noted and contributes nothing;
   and, like the gate, it cannot tell whether a test is a good test.
 - In CI the Action runs both: `criteria-guard` fails the gate on a weakening change and `reviewer-table` writes the table to the job
   summary. A weakening change is approved by adding the `okproof-criteria-change` label. The Action reads the label from the event, so the workflow must run on label changes: `on: pull_request: types: [opened, synchronize, reopened, labeled, unlabeled]`. Without `labeled`, adding the label does nothing until the next push.
 - **What is compared.** `criteria-diff`, `tamper-check` and the guards compare with the merge base of the base branch and HEAD, so changes made on the base branch after the pull request branched are not counted as the pull request's. A shallow clone (the Action checkout default, `fetch-depth: 1`) has no merge base. The Action then deepens the fetch (HEAD and the base branch, in steps up to about 3,000 commits) until one exists. If none is found, or you run the CLI in a shallow clone yourself, the comparison is with the tip of the base branch: okproof prints `no merge base in this clone: comparing with the tip of <ref>...` on stderr (and `comparedAgainst: "tip"` plus `note` in the `--json` output of `criteria-diff`), a criterion added on the base branch can then show as removed, and the gate is not failed by the note itself. The reviewer table also includes this comparison warning in Markdown and its JSON `warnings` array, even when there are no criteria to display. A tip comparison can include base-only changes; use `fetch-depth: 0` for an exact comparison.
 - A change to `.okproof/` still deserves a human read. Put it under CODEOWNERS so the approval is recorded.
+
+The Markdown output of `okproof review` shows unverified recorded source and sync proof digests from local sync markers,
+whether the local proof content matches its recorded digest, and unknown values when the record is absent or unavailable.
+The second proof read checks consistency with the evaluated snapshot only. Even a matching recorded digest does not
+authenticate the marker or source; the source record remains unverified. Use `sync --check` to check the live source separately.
+Verdicts and JSON output are unchanged.
 
 ## Criteria from a table of cases
 
@@ -3792,10 +3806,9 @@ Source file: docs/spec-adapters.md
 
 # Criteria from a spec file
 
-`okproof sync --from <format>` reads a requirements or spec file, turns its criteria into
-`- [ ] {#stable-id} text` lines, and then runs the same sync as for an issue: the proof file
-`.okproof/<n>.md` is written, `--check` fails when the spec has drifted, and tests are tagged
-`[okproof:<n>.<id>]`. It is the same idea as `--table`, for specs that already carry structure.
+`okproof sync --from <format>` converts structured requirements or specs into `- [ ] {#stable-id} text` lines,
+then uses the same sync as an issue: writes `.okproof/<n>.md`, fails `--check` on spec drift,
+and uses `[okproof:<n>.<id>]` test tags. Like `--table`, it uses existing spec structure.
 
 ```sh
 npx okproof sync --issue 142 --from ears --body-file .kiro/specs/login/requirements.md

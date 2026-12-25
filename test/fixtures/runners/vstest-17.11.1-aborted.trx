@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Results>
+    <UnitTestResult testName="Token check 01" outcome="Passed" duration="00:00:00.0001291" />
+    <UnitTestResult testName="Token check 02" outcome="Passed" duration="00:00:00.0001544" />
+    <UnitTestResult testName="Token check 03 [okproof:903.offsetone]" outcome="Passed" duration="00:00:00.0000887" />
+    <UnitTestResult testName="Token check 04" outcome="Passed" duration="00:00:00.0005447" />
+    <UnitTestResult testName="Token check 05" outcome="Passed" duration="00:00:00.0001032" />
+    <UnitTestResult testName="Token check 06" outcome="Passed" duration="00:00:00.0001577" />
+    <UnitTestResult testName="Token check 07 [okproof:903.offsetzero]" outcome="Passed" duration="00:00:00.0000768" />
+    <UnitTestResult testName="Token check 08" outcome="Passed" duration="00:00:00.0001299" />
+    <UnitTestResult testName="Token check 09" outcome="Passed" duration="00:00:00.0107550" />
+    <UnitTestResult testName="Token check 10" outcome="Passed" duration="00:00:00.0000825" />
+    <UnitTestResult testName="Token check 11" outcome="Passed" duration="00:00:00.0043500" />
+    <UnitTestResult testName="Token check 12" outcome="Passed" duration="00:00:00.0001104" />
+    <UnitTestResult testName="Token check 13" outcome="Passed" duration="00:00:00.0001186" />
+  </Results>
+  <ResultSummary outcome="Failed">
+    <Counters total="13" executed="13" passed="13" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <RunInfos>
+      <RunInfo outcome="Error">
+        <Text>The active test run was aborted. Reason: Test host process crashed</Text>
+      </RunInfo>
+      <RunInfo outcome="Warning">
+        <Text>Data collector 'Blame' message: The specified inactivity time of 3 seconds has elapsed. Collecting hang dumps from testhost and its child processes.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

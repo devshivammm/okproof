@@ -251,8 +251,12 @@ test('explain says why a criterion is in its state', () => {
   const l = buildLedger(proof, [{ title: 'a [okproof:9.1]', status: 'passed', assertions: 0 }]);
   const x = explainEntry(proof, proof.criteria[0]!, l.entries[0], 'results');
   assert.equal(x.verdict, 'unproven');
-  assert.match(x.why, /asserted anything/);
-  assert.match(explainEntry(proof, proof.criteria[1]!, l.entries[1], 'results').why, /no test title carries \[okproof:9\.2\]/);
+  assert.equal(x.tests[0]?.assertions, 0);
+  assert.match(x.why, /add a real assertion to.*recorded zero qualifying assertions/i);
+  assert.doesNotMatch(x.why, /assertion counts are unknown/i);
+  const untested = explainEntry(proof, proof.criteria[1]!, l.entries[1], 'results');
+  assert.equal(untested.verdict, 'untested');
+  assert.match(untested.why, /no test title carries \[okproof:9\.2\]/);
 });
 
 test('--json output is exactly one JSON document on stdout for check, lint, gate and explain', async () => {

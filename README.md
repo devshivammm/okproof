@@ -69,7 +69,7 @@ test('The palette includes blue [okproof:142.blue]', () => {
 **Run the test and gate its results.**
 
 ```bash
-node --test --test-reporter=junit tests/palette.test.mjs > junit.xml
+node --test --test-reporter=junit --test-reporter-destination=junit.xml tests/palette.test.mjs
 npx okproof gate --results junit.xml --require-issues 142 --strict-assertions --lint
 ```
 
@@ -77,7 +77,7 @@ npx okproof gate --results junit.xml --require-issues 142 --strict-assertions --
 #142: 1/1 criteria met
 ```
 
-Remove the tag or change `blue` in the palette to `green`, then re-run both commands (even if the test fails). The gate exits 1 for missing or failed evidence. Restore the test.
+Remove the tag or change `blue` in the palette to `green`, then re-run both commands (even if the test fails). The gate exits 1 for missing or failed evidence. Restore the test and rerun both commands before saving a report.
 
 **Save a report** (optional):
 
