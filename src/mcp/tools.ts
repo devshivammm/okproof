@@ -245,6 +245,17 @@ interface Row {
   entry: LedgerEntry;
 }
 
+// Like the gate and evidence gap, distinguish a recorded skip from a failing test.
+function failedStatusAction(entry: LedgerEntry): string {
+  const blockers = entry.tests.filter((t) => t.status !== 'passed');
+  if (blockers.length > 0 && blockers.every((t) => t.status === 'skipped')) {
+    return blockers.length === 1
+      ? 'a tagged test was skipped; run the skipped test to collect evidence'
+      : 'tagged tests were skipped; run the skipped tests to collect evidence';
+  }
+  return 'a tagged test failed; fix the code (not the criterion) and re-run';
+}
+
 function mergeLedger(proof: ProofFile, ledger: Ledger | undefined): Row[] {
   return proof.criteria.map((c) => {
     const found = ledger?.entries?.find((e) => e.id === c.id);
@@ -397,7 +408,7 @@ const okproof_status: ToolDefinition = {
         } else if (e.verdict !== 'met') {
           const why =
             e.verdict === 'failed'
-              ? 'a tagged test failed; fix the code (not the criterion) and re-run'
+              ? failedStatusAction(e)
               : e.verdict === 'flaky'
                 ? 'its tests passed only on a retry; fix the flaky test (or quarantine it with an owner and expiry)'
                 : e.verdict === 'wrong-build'
