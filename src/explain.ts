@@ -5,7 +5,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { proofDirs, takeValues } from './args.js';
 import type { EvidenceLevel } from './evidence.js';
-import { formatLevel } from './evidence.js';
+import { formatLevel, weakAssertionGuidance } from './evidence.js';
 import { staleness } from './gate.js';
 import { parseLedgerText, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
 import { policyFromEnv } from './policy.js';
@@ -66,7 +66,7 @@ export function whyVerdict(entry: LedgerEntry | undefined, criterion: Pick<Crite
     case 'flaky':
       return `its tests passed only after a retry (${notPassed.map((t) => t.title).join('; ')}). A flaky pass is not proof: fix the test, or quarantine it with an owner and an expiry and gate with --allow-quarantined.`;
     case 'unproven':
-      return `the claiming tests passed but none asserted anything (${(entry.weak ?? entry.tests.map((t) => t.title)).join('; ')}). Silence is not proof: add a real assertion.`;
+      return `The claiming tests passed, but did not establish qualifying assertion evidence: ${weakAssertionGuidance(entry.tests, entry.weak).text}.`;
     case 'untested':
       return `no test title carries [okproof:${criterion.id}]. Tag a test, or run okproof suggest to find candidates.`;
     case 'insufficient':
@@ -98,6 +98,10 @@ export interface Explained {
 }
 
 export function explainEntry(proof: ProofFile, criterion: Criterion, entry: LedgerEntry | undefined, source: Explained['source']): Explained {
+  // Reword a saved E1 gap from recorded evidence without changing its stored grade or ledger.
+  const gaps = entry?.gaps ?? [];
+  const displayedGaps = entry?.verdict === 'unproven' && entry.level === 1 && gaps.length > 0
+    ? [weakAssertionGuidance(entry.tests, entry.weak, true).text, ...gaps.slice(1)] : gaps;
   return {
     schemaVersion: EXPLAIN_JSON_VERSION,
     command: 'explain',
@@ -110,14 +114,17 @@ export function explainEntry(proof: ProofFile, criterion: Criterion, entry: Ledg
     ...(entry?.required !== undefined ? { required: entry.required } : {}),
     why: whyVerdict(entry, criterion),
     tests: (entry?.tests ?? []).map((t) => ({ title: t.title, status: t.status, ...(t.assertions !== undefined ? { assertions: t.assertions } : {}), ...(t.evidence ? { evidence: t.evidence } : {}), ...(t.quarantined ? { quarantined: t.quarantined } : {}) })),
-    gaps: entry?.gaps ?? [],
+    gaps: displayedGaps,
   };
 }
 
 export function renderExplained(x: Explained): string[] {
   const lines = [`${x.id}  ${x.text}`];
   const level = x.level !== undefined && x.required !== undefined ? `   evidence ${formatLevel(x.level, x.required)}` : '';
-  lines.push(`verdict: ${x.verdict === 'unknown' ? 'unknown' : verdictLabel(x.verdict as LedgerEntry['verdict'])}${level}   (from ${x.source === 'results' ? 'the results you passed' : x.source === 'committed-ledger' ? 'the committed ledger file, which may be stale or hand-written' : 'no ledger'})`);
+  const label = x.verdict === 'unproven' && !weakAssertionGuidance(x.tests).recordedZeroOnly
+    ? 'UNPROVEN (insufficient assertion evidence)'
+    : x.verdict === 'unknown' ? 'unknown' : verdictLabel(x.verdict as LedgerEntry['verdict']);
+  lines.push(`verdict: ${label}${level}   (from ${x.source === 'results' ? 'the results you passed' : x.source === 'committed-ledger' ? 'the committed ledger file, which may be stale or hand-written' : 'no ledger'})`);
   lines.push(`why: ${x.why}`);
   lines.push(`claiming tests: ${x.tests.length}`);
   for (const t of x.tests) lines.push(`  ${t.status.padEnd(8)} ${t.title}${t.assertions !== undefined ? `  [${t.assertions} assertion${t.assertions === 1 ? '' : 's'}]` : '  [assertions unknown]'}${t.quarantined ? `  [quarantined: owner ${t.quarantined.owner}, expires ${t.quarantined.expires}]` : ''}${t.evidence ? `  (${t.evidence})` : ''}`);

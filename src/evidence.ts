@@ -264,7 +264,7 @@ export interface EvidenceInput {
   /** The test-derived verdict, before the required level is applied. */
   base: 'met' | 'failed' | 'unproven' | 'untested';
   tests: TestOutcome[];
-  /** Titles of passing tests that asserted nothing. */
+  /** Titles of passing tests whose assertion evidence did not qualify under the current policy. */
   weak: string[];
   adversarial?: Adversarial;
   ci?: CiContext;
@@ -279,6 +279,20 @@ export interface EvidenceGrade {
 }
 
 const list = (titles: string[]): string => titles.map((t) => `"${t}"`).join(', ');
+
+/** Presentation only: explain recorded weak assertion evidence without inferring what ran. */
+export function weakAssertionGuidance(tests: readonly Pick<TestOutcome, 'title' | 'status' | 'assertions'>[], weakTitles?: readonly string[], nonTrivial = false): { recordedZeroOnly: boolean; text: string } {
+  const weak = tests.filter((t) => t.status === 'passed' && (!weakTitles?.length || weakTitles.includes(t.title)));
+  const unknown = weak.filter((t) => t.assertions === undefined);
+  const zero = weak.filter((t) => t.assertions === 0);
+  const other = weak.filter((t) => t.assertions !== undefined && t.assertions > 0);
+  const names = (outcomes: typeof weak) => list([...new Set(outcomes.map((t) => t.title))]);
+  const next: string[] = [];
+  if (unknown.length) next.push(`assertion counts are unknown for ${names(unknown)}: use an assertion-aware reporter or qualifying source lint where permitted, then re-run`);
+  if (zero.length) next.push(`add a real${nonTrivial ? ', non-trivial' : ''} assertion to ${names(zero)}: recorded zero qualifying assertions`);
+  if (other.length) next.push(`review recorded assertion evidence and policy for ${names(other)}; the evidence did not establish a qualifying assertion`);
+  return { recordedZeroOnly: weak.length > 0 && zero.length === weak.length, text: next.join('; ') || 'review the recorded assertion evidence and policy for the tagged tests' };
+}
 
 /** What it takes to reach level `k`, given the state of the criterion. */
 function gapFor(k: 1 | 2 | 3 | 4, i: EvidenceInput, level: EvidenceLevel): string {
@@ -299,7 +313,7 @@ function gapFor(k: 1 | 2 | 3 | 4, i: EvidenceInput, level: EvidenceLevel): strin
     if (notPassed.length > 0) parts.push(`every tagged test must pass cleanly, not fail, flake or skip: ${list(notPassed.map((t) => t.title))}`);
     if (level < 1 && i.tests.length === 0) parts.push(`add a passing tagged test [okproof:${i.id}] with a real assertion`);
     const weak = passed.filter((t) => i.weak.includes(t.title));
-    if (weak.length > 0) parts.push(`add a real, non-trivial assertion to ${list(weak.map((t) => t.title))}`);
+    if (weak.length > 0) parts.push(weakAssertionGuidance(weak, undefined, true).text);
     const unrelated = passed.filter((t) => t.unrelatedTo?.includes(i.id) === true && !i.weak.includes(t.title));
     if (unrelated.length > 0) parts.push(`lint says ${list(unrelated.map((t) => t.title))} never mentions what the criterion is about; make the test exercise it`);
     return parts.join('; ') || 'a tagged test must pass cleanly with a real assertion that exercises the criterion';

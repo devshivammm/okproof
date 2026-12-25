@@ -11,8 +11,12 @@ npx okproof page .okproof          # every ledger-*.json in a folder, by name
 ```
 
 Pass ledgers oldest first if you want chronological history. Both the page and report display runs in supplied order (a folder contributes its files sorted by name); neither sorts by timestamps. Each issue status is from its last supplied run. Run labels include parent-folder suffixes when short labels collide. A cell labeled “Not in this run” means the criterion was absent.
-Verdicts are copied from the ledgers, never re-judged. In both `okproof page` and `okproof report`, use Tab and Enter to
+Verdicts are copied from the ledgers, never re-judged. Both views show recorded incomplete-run advisories, including
+when all criteria are met and for affected historical runs. They are not a new gate decision. In both `okproof page` and `okproof report`, use Tab and Enter to
 jump to a section, and Tab again to focus its table for horizontal scrolling with the arrow keys.
+
+A verdict cell labeled “Recorded wording differs” also shows the criterion text stored in that run, when it differs
+from the displayed row text. This preserves the original verdict without treating changed wording as the same claim.
 
 ## No hosting
 

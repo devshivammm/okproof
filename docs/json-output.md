@@ -1,9 +1,8 @@
 # JSON output
 
-`okproof check`, `gate`, `lint`, `explain`, `suggest`, `matrix` and `doctor` print one JSON document on stdout with `--json`. Notes, warnings and lint lines go to stderr. Every document has `"schemaVersion": 1` and `"command"`. Within a schema version fields are only added, never renamed or removed.
+`okproof check`, `gate`, `lint`, `explain`, `suggest`, `matrix` and `doctor` print one JSON document on stdout with `--json` when evaluation completes, including findings or read problems that exit 1. Failures that prevent evaluation from completing can exit 2 with stderr and no document. Diagnostics may also appear on stderr. Every document has `"schemaVersion": 1` and `"command"`. Within a schema version fields are only added, never renamed or removed.
 
-When piping output to another tool, read stdout through EOF before parsing the JSON, and check the CLI exit code separately.
-A command that reports findings can return exit 1 and still provide a complete JSON document.
+Check the CLI exit code separately and read stdout through EOF before parsing JSON.
 
 ## check
 

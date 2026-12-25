@@ -16,7 +16,7 @@ import { ledgerBuildProblem, resolveExpectation, verifyUrlProblem, type BuildExp
 import { criteriaProblems, diffCriteria, weakening } from './criteria-diff.js';
 import { tamperCheck, tamperProblems } from './tamper.js';
 import { committedLevel } from './committed-cap.js';
-import { DEFAULT_MIN_LEVEL, effectiveLevel, readAdversarial, requiredLevel, shortfall, type EvidenceLevel } from './evidence.js';
+import { DEFAULT_MIN_LEVEL, effectiveLevel, readAdversarial, requiredLevel, shortfall, weakAssertionGuidance, type EvidenceLevel } from './evidence.js';
 
 export interface GateOptions {
   /** Pass when there is nothing to prove (no folder or no proof files). Default false. */
@@ -379,9 +379,12 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
             problems.push(`#${proof.issue} criterion ${c.id} has E${level} evidence but requires E${required}: ${shortfall(c.id, e, level, required)}. ${c.text}`);
             break;
           }
-          case 'unproven':
-            problems.push(`#${proof.issue} criterion ${c.id} is UNPROVEN (no assertions): add a real assertion to ${(e.weak ?? []).join(', ') || 'its tagged tests'}. ${c.text}`);
+          case 'unproven': {
+            const advice = weakAssertionGuidance(e.tests, e.weak);
+            const label = advice.recordedZeroOnly ? 'UNPROVEN (no assertions)' : 'UNPROVEN (insufficient assertion evidence)';
+            problems.push(`#${proof.issue} criterion ${c.id} is ${label}: ${advice.text}. ${c.text}`);
             break;
+          }
           case 'wrong-build':
             if (!wrongBuild) problems.push(`#${proof.issue} criterion ${c.id} is wrong-build: tested a different build. ${e.reason ?? ''} ${c.text}`.replace(/ +/g, ' '));
             break;
