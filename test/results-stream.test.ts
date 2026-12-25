@@ -267,3 +267,26 @@ test('bounded reader routing agrees on nested CTRF metadata and buffered-only re
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+
+test('bounded scanner defers uncertain metadata size refusal until complete buffered-only shape is known', () => {
+  const extra = '{"note":"' + 'n'.repeat(80) + '"}';
+  const prefix = '{"extra":' + extra.slice(0, -2);
+  const ending = extra.slice(-2) + ',';
+  const scan = (tail: string, auto: boolean) => {
+    const scanner = new CtrfScanner(auto, 32);
+    scanner.feed(prefix, false);
+    scanner.feed(ending + tail, true);
+  };
+  for (const tail of [
+    '"uuid":"neutral","status":"passed","name":"token"}',
+    '"config":{},"suites":[]}',
+    '"numTotalTests":0,"testResults":[]}',
+  ]) {
+    assert.throws(() => scan(tail, true), (e: unknown) => e instanceof Error && e.constructor.name === 'BufferedOnlyFormat');
+    assert.throws(() => scan(tail, false), /summary section.*larger than/);
+  }
+  assert.throws(() => scan('"results":{"tests":[]}}', true), /summary section.*larger than/);
+  assert.throws(() => scan('"other":[]}', true), /summary section.*larger than/);
+  assert.throws(() => scan('"uuid":"neutral","status":"passed","name":"token"', true), /unexpected end of input/);
+});
