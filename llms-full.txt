@@ -1278,7 +1278,7 @@ Source file: docs/criterion-quality.md
 
 # Writing criteria that can be proven
 
-A criterion is the unit okproof judges, so a weak criterion gives a weak proof however good the tests are. This page is the one place for criterion-quality guidance; the checks that exist today are named, and the ones that do not exist yet are marked.
+okproof judges individual criteria: weak criteria yield weak proof even with good tests. This guide distinguishes current checks from future ones.
 
 ## Rules of thumb
 
@@ -1317,7 +1317,7 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 - [ ] After saving a theme, a member sees it on the next page load
 ```
 
-Each line has an actor, an action and an observable result, and is one test.
+Each line has an actor, action and observable result: one test.
 
 ---
 
@@ -2906,9 +2906,7 @@ Source file: docs/proof-first.md
 
 # The proof-first checks
 
-okproof's rule is that an auditor should try to disprove "done", and that silence is not proof. These checks add the ways a green run can still be wrong: it was incomplete, it tested a different build, it fixed one example of a bug but not the bug, it never tried two people at once, or the brief says something the criteria do not.
-
-Everything here is deterministic. None of it calls a model.
+Silence is not proof: try to disprove "done". A green run can be incomplete, target the wrong build, cover only one bug variant, miss concurrency cases, or miss rules in the brief. These checks are deterministic and use no model.
 
 ## Partial runs
 
@@ -3435,11 +3433,7 @@ Source file: docs/review-findings.md
 
 # Review findings file
 
-`okproof verify-findings <file>` (and the MCP tool `okproof_verify_findings`) checks a list of review findings against the code. It uses no model and spends no tokens. It answers one question per finding: is this real?
-
-A finding is something a reviewer, human or machine, claims about a place in the code: "`src/playlist.ts:42` skips the last item". Reviews are wrong often enough that acting on every finding wastes time. This command separates the findings whose quoted code is still there from the ones that quote code that never existed.
-
-Ingesting findings from a GitHub review or comment is out of scope. Convert them to this format first.
+`okproof verify-findings <file>` and the MCP tool `okproof_verify_findings` check human or machine review claims against code without a model or tokens. For example: "`src/playlist.ts:42` skips the last item". The command distinguishes quotes still present from quotes that never existed. Convert GitHub reviews or comments to this format first; direct ingestion is out of scope.
 
 ## Format
 
@@ -3811,10 +3805,9 @@ Source file: docs/spec-adapters.md
 
 # Criteria from a spec file
 
-`okproof sync --from <format>` reads a requirements or spec file, turns its criteria into
-`- [ ] {#stable-id} text` lines, and then runs the same sync as for an issue: the proof file
-`.okproof/<n>.md` is written, `--check` fails when the spec has drifted, and tests are tagged
-`[okproof:<n>.<id>]`. It is the same idea as `--table`, for specs that already carry structure.
+`okproof sync --from <format>` converts structured requirements or specs into `- [ ] {#stable-id} text` lines,
+then uses the same sync as an issue: writes `.okproof/<n>.md`, fails `--check` on spec drift,
+and uses `[okproof:<n>.<id>]` test tags. Like `--table`, it uses existing spec structure.
 
 ```sh
 npx okproof sync --issue 142 --from ears --body-file .kiro/specs/login/requirements.md
