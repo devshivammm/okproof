@@ -61,6 +61,7 @@ th,td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;v
 a{color:var(--link)}:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 main > nav a{display:inline-block;box-sizing:border-box;min-width:24px;min-height:24px;padding:.125rem .25rem}
 .wrap{overflow-x:auto}code{font-family:ui-monospace,monospace;font-size:.9em}
+.run-advisories{border-inline-start:3px solid var(--warn);padding:.25rem .75rem;margin:1rem 0;overflow-wrap:anywhere}.run-advisories h3{margin:.25rem 0}.run-advisories ul{padding-inline-start:1.25rem}.run-advisories p{margin:.35rem 0}
 `;
 
 // Report-only styles keep the history/proof-page presentation and its keyboard contract unchanged.
@@ -89,6 +90,23 @@ const NEXT_STEP: Record<Exclude<LedgerEntry['verdict'], 'met'>, string> = {
   partial: 'Obtain complete results and rerun.',
   'wrong-build': 'Confirm the tested build identity and rerun.',
 };
+
+/** Surface only stored run advisories, independently of the saved criterion verdicts. */
+export function reportRunAdvisories(runs: readonly ReportRun[]): string {
+  const affected = runs.filter(({ ledger }) => (ledger.incomplete?.length ?? 0) > 0);
+  if (affected.length === 0) return '';
+  const limit = MAX_ATTENTION_ENTRIES;
+  const latest = runs[runs.length - 1];
+  const short = (value: string): string => esc(value.length > 300 ? value.slice(0, 300) + '…' : value);
+  const items = affected.slice(-limit).map(run => {
+    const reasons = run.ledger.incomplete!;
+    const details = reasons.slice(0, limit).map(short).join('; ');
+    const more = reasons.length > limit ? `; ${reasons.length - limit} more recorded reasons` : '';
+    return `<li><strong>${short(run.label)}${run === latest ? ' (latest supplied run)' : ''}:</strong> ${details}${more}</li>`;
+  }).join('');
+  const omitted = affected.length > limit ? `<p class="mute">${affected.length - limit} earlier affected runs not shown.</p>` : '';
+  return `<div class="run-advisories"><h3>Recorded incomplete-run advisory</h3><p>A failing result may be missing; rerun the tests before trusting a met criterion. Saved verdicts are unchanged.</p>${omitted}<ul>${items}</ul></div>`;
+}
 
 function reportDecision(ledger: Ledger): string {
   const counts = countEntries(ledger.entries);
@@ -168,7 +186,7 @@ export function buildReportHtml(runs: ReportRun[]): string {
   const sections = issueRuns.map(([issue, list], i) => {
     const latest = list[list.length - 1]!;
     const history = list.length > 1 ? `<h3>History (${list.length} runs, supplied order)</h3>${historyTable(list, `Run history for issue #${issue}`)}` : '';
-    return `<section><h2 id="issue-${i + 1}" tabindex="-1">#${esc(issue)} ${esc(latest.ledger.title)}</h2>${reportDecision(latest.ledger)}${reportAttention(latest.ledger)}${reportSource(latest)}${historyTable([latest], `Latest supplied run for issue #${issue}`)}${history}<h3 id="criteria-${i + 1}" tabindex="-1">Criteria in ${esc(latest.label)}</h3>${criteriaTable(latest.ledger)}</section>`;
+    return `<section><h2 id="issue-${i + 1}" tabindex="-1">#${esc(issue)} ${esc(latest.ledger.title)}</h2>${reportDecision(latest.ledger)}${reportRunAdvisories(list)}${reportAttention(latest.ledger)}${reportSource(latest)}${historyTable([latest], `Latest supplied run for issue #${issue}`)}${history}<h3 id="criteria-${i + 1}" tabindex="-1">Criteria in ${esc(latest.label)}</h3>${criteriaTable(latest.ledger)}</section>`;
   });
   const wide = wideClaims(runs.map((r) => r.ledger));
   const wideHtml = wide.length ? `<section><h2>Tests claiming more than ${WIDE_CLAIM_NOTE_ABOVE} criteria</h2><p class="mute">One test standing in for many criteria: check it really proves each one, or set a limit with --max-claims.</p><ul>${wide.map((w) => `<li>${esc(w.title)}: ${w.ids.length} criteria (${esc(w.ids.join(', '))})</li>`).join('')}</ul></section>` : '';

@@ -93,6 +93,14 @@ test('help handles unknown commands before any command side effects [okproof:204
   assert.deepEqual(readdirSync(cwd), []);
 });
 
+test('verify-findings help lists the full existing command synopsis', () => {
+  const expected = '  okproof verify-findings <findings.json|findings.md> [--base <ref>] [--allow-commands] [--url <appUrl>] [--blocking-severity low|medium|high|critical] [--cwd <dir>] [--fuzz n] [--json] [--json-out <file>] [--md-out <file>]';
+  for (const result of [run('--help'), run('help', 'verify-findings'), run('verify-findings', '--help')]) {
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.split('\n').includes(expected), result.stdout);
+  }
+});
+
 test('draft help identifies the default extension for each runner and the override flag', () => {
   const r = run('draft', '--help');
   assert.equal(r.status, 0, r.stderr);
