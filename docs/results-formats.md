@@ -11,7 +11,9 @@
 | Allure results (`allure-results/*-result.json`) | an object with `uuid`, `name` and `status` | `allure` |
 | Playwright JSON (`--reporter=json`) | an object with `suites` and `config` or `stats` | `playwright-json` |
 
-Notes: these adapters do not import assertion counts; JUnit's unknown-count rules apply. A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
+Notes: these adapters do not import assertion counts; JUnit's unknown-count rules apply.
+TAP reads only top-level tests; tags on indented subtests are ignored.
+A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
 incomplete. A TAP `# SKIP` directive may be spelled `# SKIPPED` (as TAP::Parser reads it). A Jest test file that failed
 to run, or a TRX run whose `ResultSummary` outcome is `Aborted`, also marks the run incomplete. For a VSTest
 `Failed` summary, the explicit English error `RunInfo` text "The active test run was aborted." (with or without

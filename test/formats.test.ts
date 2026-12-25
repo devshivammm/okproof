@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { parseResults } from '../src/results-merge.js';
 import { inspectResults } from '../src/results-meta.js';
 
@@ -45,6 +46,11 @@ test('TAP: ok, not ok, skip, subtests ignored, plan counted', () => {
   assert.equal(meta.declared, 3);
   assert.equal(meta.testcases, 1);
   assert.equal(inspectResults('TAP version 13\nok 1 - a\nBail out! db down\n', 'x.tap').truncated.length, 1);
+});
+
+test('TAP format reference states that nested subtest tags are not read', () => {
+  const reference = readFileSync('docs/results-formats.md', 'utf8');
+  assert.match(reference, /TAP reads only top-level tests; tags on indented subtests are ignored\./);
 });
 
 test('TAP: a SKIP or TODO directive with no description, or without a space before it, is never a pass', () => {
