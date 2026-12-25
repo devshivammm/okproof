@@ -15,6 +15,9 @@ Verdicts are copied from the ledgers, never re-judged. Both views show recorded 
 when all criteria are met and for affected historical runs. They are not a new gate decision. In both `okproof page` and `okproof report`, use Tab and Enter to
 jump to a section, and Tab again to focus its table for horizontal scrolling with the arrow keys.
 
+A verdict cell labeled “Recorded wording differs” also shows the criterion text stored in that run, when it differs
+from the displayed row text. This preserves the original verdict without treating changed wording as the same claim.
+
 ## No hosting
 
 The output is a single file with inline CSS, no script and no external asset, under a Content-Security-Policy that allows

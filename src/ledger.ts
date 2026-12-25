@@ -240,7 +240,7 @@ export interface RenderLedgerOptions {
 }
 
 /** Display only provenance the ledger records; older counts without a source remain unspecified. */
-function assertionEvidenceLabels(entry: LedgerEntry): string[] {
+export function assertionEvidenceLabels(entry: LedgerEntry): string[] {
   if (entry.tests.length === 0 && entry.manual) {
     return [`manual record (${entry.manual.signed ? 'signed' : 'unsigned'}; ${entry.manual.result})`];
   }

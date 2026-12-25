@@ -12,7 +12,7 @@ import { safeWriteFile } from './safe-write.js';
 import { ledgerSourceLabels } from './ledger-source-labels.js';
 import { join } from 'node:path';
 import { MAX_RESULTS_BYTES } from './junit.js';
-import { validateLedger, type Ledger, type LedgerEntry } from './ledger.js';
+import { assertionEvidenceLabels, validateLedger, type Ledger, type LedgerEntry } from './ledger.js';
 import { WIDE_CLAIM_NOTE_ABOVE, wideClaims } from './wide-claims.js';
 import { blockingReason, needsLiveCheck } from './decision.js';
 
@@ -67,16 +67,20 @@ main > nav a{display:inline-block;box-sizing:border-box;min-width:24px;min-heigh
 // Report-only styles keep the history/proof-page presentation and its keyboard contract unchanged.
 // Embedded data URLs are the checked-in light/dark logo marks, not external report assets.
 const REPORT_CSS = `
+@media print{html:root{color-scheme:light;--bg:#fff;--fg:#1c1f23;--mute:#5b636d;--line:#d6dae0;--ok:#116329;--bad:#b3261e;--warn:#8a5a00;--link:#134da5}}
 .report-ui{max-width:58rem;font-size:15px}.report-ui h1{display:flex;align-items:center;gap:.6rem;font-size:1.5rem;margin:0 0 1rem}
 .report-ui h1::before{content:"";display:block;width:1.9rem;height:1.9rem;flex:none;background:center/contain no-repeat url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzYgMTM4IiB3aWR0aD0iMTM2IiBoZWlnaHQ9IjEzOCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJva3Byb29mIGV2aWRlbmNlIGdhdGUgbWFyayBjb25jZXB0Ij48dGl0bGU+b2twcm9vZiBldmlkZW5jZSBnYXRlIG1hcmsgY29uY2VwdDwvdGl0bGU+PHBhdGggZD0iTTEzIDM2IEw3NyA5IFE4MyA2IDg3IDEwIFE5MCAxMyA5MCAxOCBMOTAgMzIgTDM2IDU1IEwzNiAxMDAgTDEzIDExMCBaIiBmaWxsPSIjMTAyYjI0Ii8+PHBhdGggZD0iTTQyIDU4IEwxMDYgMzEgUTExMyAyOCAxMTcgMzIgUTEyMCAzNSAxMjAgNDEgTDEyMCA5OCBMOTggMTA3IEw5OCA2NSBMNjUgNzkgTDY1IDEyMCBMNDIgMTMwIFoiIGZpbGw9IiMwYTZiM2EiLz48L3N2Zz4=)}
-@media (prefers-color-scheme:dark){.report-ui h1::before{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzYgMTM4IiB3aWR0aD0iMTM2IiBoZWlnaHQ9IjEzOCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJva3Byb29mIEV2aWRlbmNlIEdhdGUgbWFyayBmb3IgZGFyayBzdXJmYWNlcyI+PHRpdGxlPm9rcHJvb2YgRXZpZGVuY2UgR2F0ZSBtYXJrIGZvciBkYXJrIHN1cmZhY2VzPC90aXRsZT48cGF0aCBkPSJNMTMgMzYgTDc3IDkgUTgzIDYgODcgMTAgUTkwIDEzIDkwIDE4IEw5MCAzMiBMMzYgNTUgTDM2IDEwMCBMMTMgMTEwIFoiIGZpbGw9IiNmNGZmZjciLz48cGF0aCBkPSJNNDIgNTggTDEwNiAzMSBRMTEzIDI4IDExNyAzMiBRMTIwIDM1IDEyMCA0MSBMMTIwIDk4IEw5OCAxMDcgTDk4IDY1IEw2NSA3OSBMNjUgMTIwIEw0MiAxMzAgWiIgZmlsbD0iIzU1OWQ3NSIvPjwvc3ZnPg==)}}
+@media screen and (prefers-color-scheme:dark){.report-ui h1::before{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzYgMTM4IiB3aWR0aD0iMTM2IiBoZWlnaHQ9IjEzOCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJva3Byb29mIEV2aWRlbmNlIEdhdGUgbWFyayBmb3IgZGFyayBzdXJmYWNlcyI+PHRpdGxlPm9rcHJvb2YgRXZpZGVuY2UgR2F0ZSBtYXJrIGZvciBkYXJrIHN1cmZhY2VzPC90aXRsZT48cGF0aCBkPSJNMTMgMzYgTDc3IDkgUTgzIDYgODcgMTAgUTkwIDEzIDkwIDE4IEw5MCAzMiBMMzYgNTUgTDM2IDEwMCBMMTMgMTEwIFoiIGZpbGw9IiNmNGZmZjciLz48cGF0aCBkPSJNNDIgNTggTDEwNiAzMSBRMTEzIDI4IDExNyAzMiBRMTIwIDM1IDEyMCA0MSBMMTIwIDk4IEw5OCAxMDcgTDk4IDY1IEw2NSA3OSBMNjUgMTIwIEw0MiAxMzAgWiIgZmlsbD0iIzU1OWQ3NSIvPjwvc3ZnPg==)}}
 .report-ui section{margin-block:2rem;padding-block-start:.25rem}.report-ui h2{font-size:1.2rem;margin:0 0 .8rem}
 .report-decision{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:1rem}
 .report-decision:has(.failed){border-left-color:var(--bad)}.report-decision:has(.met){border-left-color:var(--ok)}.report-decision strong{font-size:1.5rem;display:block;text-transform:capitalize}
 .report-decision .report-met-count{font-size:1.2rem;font-weight:700;text-align:end}
 .report-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.5rem;margin:.75rem 0 1rem}.report-counts div{border:1px solid var(--line);padding:.45rem .65rem;border-radius:6px;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}.report-counts dt{font-size:.85rem;overflow-wrap:anywhere}.report-counts dd{font-size:1.15rem;font-weight:700;margin:0;order:-1}
-.report-attention{list-style:none;margin:.5rem 0 1.2rem;padding:0;display:grid;gap:.5rem}.report-attention li{border:1px solid var(--line);border-radius:8px;padding:.85rem;min-width:0;overflow-wrap:anywhere}.report-attention li p{margin:.35rem 0}.report-attention-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;flex-wrap:wrap}.report-attention-head code{overflow-wrap:anywhere}.report-status{font-size:.8rem;font-weight:700;display:inline-block;border:1px solid currentColor;border-radius:4px;padding:.1rem .4rem}.report-status.wrong-build{color:var(--bad)}.report-status.partial{color:var(--warn)}.report-counts .wrong-build{color:var(--bad)}.report-counts .partial{color:var(--warn)}
+.report-attention{list-style:none;margin:.5rem 0 1.2rem;padding:0;display:grid;gap:.5rem}.report-attention li{border:1px solid var(--line);border-radius:8px;padding:.85rem;min-width:0;overflow-wrap:anywhere}.report-attention li p{margin:.35rem 0}.report-attention-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;flex-wrap:wrap}.report-attention-head code{overflow-wrap:anywhere}.report-status{font-size:.8rem;font-weight:700;display:inline-block;border:1px solid currentColor;border-radius:4px;padding:.1rem .4rem}.report-status.wrong-build{color:var(--bad)}.report-status.partial{color:var(--warn)}.report-counts .wrong-build{color:var(--bad)}.report-counts .partial,.report-ui td.partial{color:var(--warn)}
+.report-assertion-origin{margin-block-start:.25rem}
 .report-source{margin:.5rem 0 1.2rem;padding:.35rem 0;border-block:1px solid var(--line);overflow-wrap:anywhere}.report-source summary{cursor:pointer;min-height:24px;font-weight:600}.report-source p{margin:.45rem 0}.report-ui .wrap{max-width:100%}.report-ui th,.report-ui td{overflow-wrap:anywhere}.report-ui h3{font-size:1.03rem}
+.report-ui th[scope="col"]{overflow-wrap:normal}
+.report-ui td:is(.met,.failed,.unproven,.untested,.insufficient,.flaky,.partial,.wrong-build),.report-ui td>span:is(.met,.failed){overflow-wrap:normal;white-space:nowrap}
 @media (max-width:480px){.report-ui{padding:.9rem .7rem}.report-ui section{margin-block:1.5rem}.report-decision{padding:.7rem;gap:.5rem}.report-decision strong{font-size:1.25rem}.report-decision .report-met-count{font-size:1rem;text-align:start}.report-counts{grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr))}.report-attention li{padding:.65rem}}
 `;
 
@@ -125,7 +129,7 @@ function reportAttention(ledger: Ledger): string {
   if (entries.length === 0) return '';
   const rows = entries.slice(0, MAX_ATTENTION_ENTRIES).map((e) => {
     const level = e.level === undefined ? '' : `E${e.level}${e.required === undefined ? '' : ` / E${e.required} required`}`;
-    return `<li><div class="report-attention-head"><code>${esc(e.id)}</code><span class="report-status ${esc(e.verdict)}">${esc(e.verdict)}</span></div><p><strong>${esc(e.text)}</strong></p>${e.reason ? `<p>${esc(e.reason)}</p>` : ''}<p class="mute">${esc(level)}${level ? ' · ' : ''}Next: ${esc(e.gaps?.[0] ?? NEXT_STEP[e.verdict])}</p></li>`;
+    return `<li><div class="report-attention-head"><code>${esc(e.id)}</code><span class="report-status ${esc(e.verdict)}">${esc(e.verdict)}</span></div><p><strong>${esc(e.text)}</strong></p>${e.reason ? `<p>${esc(e.reason)}</p>` : ''}<p class="mute">${esc(level)}${level ? ' · ' : ''}Next: ${esc(e.verdict === 'partial' ? NEXT_STEP.partial : e.gaps?.[0] ?? NEXT_STEP[e.verdict])}</p></li>`;
   }).join('');
   const more = entries.length > MAX_ATTENTION_ENTRIES ? `<p class="mute">${entries.length - MAX_ATTENTION_ENTRIES} more unmet criteria; see the full criteria table below.</p>` : '';
   return `<h3>What needs attention (${entries.length})</h3><ul class="report-attention">${rows}</ul>${more}`;
@@ -153,13 +157,14 @@ export function reportTable(caption: string, columns: readonly string[], rows: s
 }
 
 function historyTable(rows: ReportRun[], caption: string): string {
+  const hasPartial = rows.some(({ ledger }) => ledger.entries.some(e => e.verdict === 'partial'));
   const body = rows
     .map(({ label, ledger }) => {
       const c = countEntries(ledger.entries);
-      return `<tr><th scope="row">${esc(label)}</th><td>${c.verdicts.met} / ${c.total}</td><td class="failed">${c.verdicts.failed}</td><td class="unproven">${c.verdicts.unproven}</td><td class="untested">${c.verdicts.untested}</td><td class="insufficient">${c.verdicts.insufficient}</td><td class="flaky">${c.flaky}</td><td>${ledger.proven ? '<span class="met">proven</span>' : '<span class="failed">not proven</span>'}</td></tr>`;
+      return `<tr><th scope="row">${esc(label)}</th><td>${c.verdicts.met} / ${c.total}</td><td class="failed">${c.verdicts.failed}</td><td class="unproven">${c.verdicts.unproven}</td><td class="untested">${c.verdicts.untested}</td><td class="insufficient">${c.verdicts.insufficient}</td>${hasPartial ? `<td class="partial">${c.verdicts.partial}</td>` : ''}<td class="flaky">${c.flaky}</td><td>${ledger.proven ? '<span class="met">proven</span>' : '<span class="failed">not proven</span>'}</td></tr>`;
     })
     .join('');
-  return reportTable(caption, ['Run', 'Met', 'Failed', 'Unproven', 'Untested', 'Insufficient', 'Flaky tests', 'Result'], body);
+  return reportTable(caption, ['Run', 'Met', 'Failed', 'Unproven', 'Untested', 'Insufficient', ...(hasPartial ? ['Partial'] : []), 'Flaky tests', 'Result'], body);
 }
 
 function criteriaTable(ledger: Ledger): string {
@@ -167,7 +172,9 @@ function criteriaTable(ledger: Ledger): string {
     .map((e) => {
       const level = e.level === undefined ? '' : `E${e.level}${e.required !== undefined ? ` (needs E${e.required})` : ''}`;
       const tests = (e.tests ?? []).map((t) => `${esc(t.title)} <span class="mute">[${esc(t.status)}]</span>`).join('<br>') || '<span class="mute">no test claims it</span>';
-      return `<tr><th scope="row"><code>${esc(e.id)}</code></th><td>${esc(e.text)}</td><td class="${esc(e.verdict)}">${esc(e.verdict)}</td><td>${esc(level)}</td><td>${tests}</td></tr>`;
+      const origins = assertionEvidenceLabels(e);
+      const origin = origins.length ? `<div class="mute report-assertion-origin">${origins.map(esc).join('<br>')}</div>` : '';
+      return `<tr><th scope="row"><code>${esc(e.id)}</code></th><td>${esc(e.text)}</td><td class="${esc(e.verdict)}">${esc(e.verdict)}</td><td>${esc(level)}</td><td>${tests}${origin}</td></tr>`;
     })
     .join('');
   return reportTable(`Criteria for issue #${ledger.issue}`, ['Criterion', 'Text', 'Verdict', 'Level', 'Tests'], body);

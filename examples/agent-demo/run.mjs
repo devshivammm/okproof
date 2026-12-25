@@ -1,5 +1,5 @@
 // A reproducible demo with no browser, no network and no model: an agent claims "all 3 criteria done and tested",
-// its test results show one skipped test and two tests that asserted nothing, and okproof blocks.
+// its test results show one skipped test and two passing tests with unknown assertion counts; strict okproof blocks.
 //   node examples/agent-demo/run.mjs          (after `npm run build`)
 // Exits 1, the gate's own exit code, when the gate blocks (which is the point); 2 if the gate unexpectedly passes.
 import { spawnSync } from 'node:child_process';
