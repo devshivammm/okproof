@@ -38,13 +38,19 @@ tagged `[okproof:<id>]`. CI runs the tests. You then read, and run nothing:
   every folder, unmet first (failed, flaky, unproven, untested, insufficient, partial, wrong-build), then met, each with its evidence level
   against the level required and the tests that claim it. It exits 1 when any criterion is not met and 0 otherwise; `--report-only` always
   exits 0 (for a dashboard), `--json` prints one document ([json-output.md](json-output.md)), and `--html matrix.html` writes a static page
-  with no script. Limits: it judges only the results files you give it, so a test suite that was not run
+  with no script, named issue tables and keyboard jump links. Limits: it judges only the results files you give it, so a test suite that was not run
   shows up as untested criteria, not as a missing report; a folder with no proof files is noted and contributes nothing;
   and, like the gate, it cannot tell whether a test is a good test.
 - In CI the Action runs both: `criteria-guard` fails the gate on a weakening change and `reviewer-table` writes the table to the job
   summary. A weakening change is approved by adding the `okproof-criteria-change` label. The Action reads the label from the event, so the workflow must run on label changes: `on: pull_request: types: [opened, synchronize, reopened, labeled, unlabeled]`. Without `labeled`, adding the label does nothing until the next push.
 - **What is compared.** `criteria-diff`, `tamper-check` and the guards compare with the merge base of the base branch and HEAD, so changes made on the base branch after the pull request branched are not counted as the pull request's. A shallow clone (the Action checkout default, `fetch-depth: 1`) has no merge base. The Action then deepens the fetch (HEAD and the base branch, in steps up to about 3,000 commits) until one exists. If none is found, or you run the CLI in a shallow clone yourself, the comparison is with the tip of the base branch: okproof prints `no merge base in this clone: comparing with the tip of <ref>...` on stderr (and `comparedAgainst: "tip"` plus `note` in the `--json` output of `criteria-diff`), a criterion added on the base branch can then show as removed, and the gate is not failed by the note itself. The reviewer table also includes this comparison warning in Markdown and its JSON `warnings` array, even when there are no criteria to display. A tip comparison can include base-only changes; use `fetch-depth: 0` for an exact comparison.
 - A change to `.okproof/` still deserves a human read. Put it under CODEOWNERS so the approval is recorded.
+
+The Markdown output of `okproof review` shows unverified recorded source and sync proof digests from local sync markers,
+whether the local proof content matches its recorded digest, and unknown values when the record is absent or unavailable.
+The second proof read checks consistency with the evaluated snapshot only. Even a matching recorded digest does not
+authenticate the marker or source; the source record remains unverified. Use `sync --check` to check the live source separately.
+Verdicts and JSON output are unchanged.
 
 ## Criteria from a table of cases
 
