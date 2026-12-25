@@ -124,12 +124,28 @@ function reportDecision(ledger: Ledger): string {
   return `<div class="report-decision"><div><span class="mute">Latest supplied result</span><strong class="${status}">${verdict}</strong></div><span class="report-met-count">${counts.verdicts.met} / ${counts.total} criteria met</span></div><dl class="report-counts" aria-label="Latest supplied verdict counts">${metrics}</dl>${reason ? `<p>Blocked because ${esc(reason)}</p>` : ''}${liveDetails}`;
 }
 
+function attentionNextStep(entry: LedgerEntry & { verdict: Exclude<LedgerEntry['verdict'], 'met'> }): string {
+  if (entry.verdict === 'partial') return NEXT_STEP.partial;
+  if (entry.gaps?.[0] !== undefined) return entry.gaps[0];
+  if (entry.verdict === 'failed') {
+    // Respect only the quarantine disposition recorded in this saved ledger;
+    // do not re-evaluate it or infer it from a matching title alone.
+    const recorded = new Set((entry.quarantined ?? []).map(q => JSON.stringify([q.title, q.owner, q.expires])));
+    const counted = entry.tests.filter(t => !(t.status === 'flaky' && t.quarantined &&
+      recorded.has(JSON.stringify([t.title, t.quarantined.owner, t.quarantined.expires]))));
+    if (counted.some(t => t.status === 'skipped') && counted.every(t => t.status === 'passed' || t.status === 'skipped')) {
+      return 'Run the skipped tagged test and evaluate fresh results; skipped tests do not prove the criterion.';
+    }
+  }
+  return NEXT_STEP[entry.verdict];
+}
+
 function reportAttention(ledger: Ledger): string {
   const entries = ledger.entries.filter((e): e is LedgerEntry & { verdict: Exclude<LedgerEntry['verdict'], 'met'> } => e.verdict !== 'met');
   if (entries.length === 0) return '';
   const rows = entries.slice(0, MAX_ATTENTION_ENTRIES).map((e) => {
     const level = e.level === undefined ? '' : `E${e.level}${e.required === undefined ? '' : ` / E${e.required} required`}`;
-    return `<li><div class="report-attention-head"><code>${esc(e.id)}</code><span class="report-status ${esc(e.verdict)}">${esc(e.verdict)}</span></div><p><strong>${esc(e.text)}</strong></p>${e.reason ? `<p>${esc(e.reason)}</p>` : ''}<p class="mute">${esc(level)}${level ? ' · ' : ''}Next: ${esc(e.verdict === 'partial' ? NEXT_STEP.partial : e.gaps?.[0] ?? NEXT_STEP[e.verdict])}</p></li>`;
+    return `<li><div class="report-attention-head"><code>${esc(e.id)}</code><span class="report-status ${esc(e.verdict)}">${esc(e.verdict)}</span></div><p><strong>${esc(e.text)}</strong></p>${e.reason ? `<p>${esc(e.reason)}</p>` : ''}<p class="mute">${esc(level)}${level ? ' · ' : ''}Next: ${esc(attentionNextStep(e))}</p></li>`;
   }).join('');
   const more = entries.length > MAX_ATTENTION_ENTRIES ? `<p class="mute">${entries.length - MAX_ATTENTION_ENTRIES} more unmet criteria; see the full criteria table below.</p>` : '';
   return `<h3>What needs attention (${entries.length})</h3><ul class="report-attention">${rows}</ul>${more}`;

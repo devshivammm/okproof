@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { renderLedgerMarkdown, type Ledger } from '../src/ledger.js';
+import { renderLedgerMarkdown, type Ledger, type LedgerEntry } from '../src/ledger.js';
+import { whyVerdict } from '../src/explain.js';
 import { renderReport } from '../src/comment.js';
 import { buildReportHtml } from '../src/report.js';
 import { cleanEnv } from './helpers/clean-env.js';
@@ -65,4 +66,39 @@ test('rendered assertion provenance keeps old count origin unknown and labels ex
   }
 
   assert.equal(JSON.stringify(base),before);
+});
+
+
+test('legacy assertion origins agree across explanation, ledger Markdown, PR summary and saved HTML', () => {
+  const entry: LedgerEntry = { id: '77.color', text: 'Select color', verdict: 'met', level: 2, required: 2,
+    tests: [{ title: 'color', status: 'passed', assertions: 1 }], 'lint-upgraded': ['color'] };
+  const second = { title: 'color', status: 'passed', assertions: 2, file: 'second.test.mjs' };
+  const ambiguous = { ...entry, tests: [...entry.tests, second] };
+  const explicit = { ...entry, tests: [{ ...entry.tests[0]!, assertionsFrom: 'lint' as const }, second] };
+  const nonPassing = { ...entry, verdict: 'failed' as const, tests: [{ title: 'color', status: 'skipped', assertions: 0 }] };
+  const render = (e: LedgerEntry) => {
+    const ledger: Ledger = { issue: '77', title: 'Palette', proven: e.verdict === 'met', entries: [e] };
+    const before = JSON.stringify(ledger);
+    const outputs = [renderLedgerMarkdown(ledger), renderReport([{ ledgers: [ledger] }]), buildReportHtml([{ label: 'saved', ledger }])];
+    assert.equal(JSON.stringify(ledger), before);
+    return outputs;
+  };
+  assert.match(whyVerdict(entry, entry), /source lint.*runner count is unknown/i);
+  for (const output of render(entry)) {
+    assert.match(output, /1 test\(s\): source lint \(runner count unknown\)/);
+    assert.doesNotMatch(output, /assertion count recorded \(origin unspecified\)/);
+  }
+  assert.match(whyVerdict(ambiguous, ambiguous), /legacy.*multiple.*ambiguous/i);
+  for (const output of render(ambiguous)) {
+    assert.match(output, /2 test\(s\): legacy source-lint association ambiguous/);
+    assert.doesNotMatch(output, /assertion count recorded \(origin unspecified\)|source lint \(runner count unknown\)/);
+  }
+  for (const output of render(explicit)) {
+    assert.match(output, /1 test\(s\): source lint \(runner count unknown\)/);
+    assert.match(output, /1 test\(s\): assertion count recorded \(origin unspecified\)/);
+  }
+  for (const output of render(nonPassing)) {
+    assert.doesNotMatch(output, /source lint \(runner count unknown\)|legacy source-lint association ambiguous/);
+    assert.match(output, /1 test\(s\): assertion count recorded \(origin unspecified\)/);
+  }
 });

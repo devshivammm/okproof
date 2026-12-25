@@ -7,7 +7,7 @@ import { proofDirs, takeValues } from './args.js';
 import type { EvidenceLevel } from './evidence.js';
 import { formatLevel, weakAssertionGuidance } from './evidence.js';
 import { staleness } from './gate.js';
-import { parseLedgerText, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
+import { assertionOriginResolver, parseLedgerText, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
 import { policyFromEnv } from './policy.js';
 import { parseProof, readJsonFileSafe, readProofFileSafe, type Criterion, type ProofFile } from './proof.js';
 import type { TagScope } from './tag-scope.js';
@@ -33,16 +33,7 @@ export function whyVerdict(entry: LedgerEntry | undefined, criterion: Pick<Crite
   switch (entry.verdict) {
     case 'met': {
       const passed = entry.tests.filter((t) => t.status === 'passed');
-      // Prefer a per-test marker. Legacy title-only markers cannot identify
-      // which of several same-title outcomes supplied static evidence.
-      const explicitTitles = new Set(entry.tests.filter((t) => t.assertionsFrom === 'lint').map((t) => t.title));
-      const titleCounts = new Map<string, number>();
-      for (const t of passed) titleCounts.set(t.title, (titleCounts.get(t.title) ?? 0) + 1);
-      const origin = (t: (typeof passed)[number]): 'lint' | 'ambiguous' | 'unspecified' => {
-        if (t.assertionsFrom === 'lint') return 'lint';
-        if (explicitTitles.has(t.title) || !entry['lint-upgraded']?.includes(t.title)) return 'unspecified';
-        return (titleCounts.get(t.title) ?? 0) > 1 ? 'ambiguous' : 'lint';
-      };
+      const origin = assertionOriginResolver(entry);
       const recorded = passed.some((t) => origin(t) === 'unspecified' && t.assertions !== undefined && t.assertions > 0);
       const inferred = passed.some((t) => origin(t) === 'lint');
       const ambiguous = passed.some((t) => origin(t) === 'ambiguous');
