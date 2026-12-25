@@ -657,8 +657,8 @@ const okproof_verify_findings: ToolDefinition = {
   name: 'okproof_verify_findings',
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   description:
-    'Check review findings (machine or human) against the code with no model: confirmed (the quoted code is still there and the repro still fails), fixed, false-positive-suspect (the quoted code never existed), outside-scope (not in the PR diff) or unverified. ' +
-    'Call it on a review before acting on the review, to separate real findings from invented ones.',
+    'Check review findings (machine or human) against the code with no model: confirmed (a matching quote without a repro, or a permitted repro that still fails), fixed, false-positive-suspect (the quoted code never existed), outside-scope (not in the PR diff) or unverified. ' +
+    'Inspect each reason before acting: a matching quote without a repro means the claim itself was not run. Repro commands require both server operator and caller opt-in.',
   inputSchema: FINDINGS_SCHEMA,
   async handler(args, ctx) {
     try {
