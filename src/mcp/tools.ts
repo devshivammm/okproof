@@ -272,13 +272,27 @@ async function readLedger(dirAbs: string, issue: string, warnings: string[]): Pr
   }
 }
 
+// Status is remediation guidance, not an inference that assertions did or did not run.
+function unprovenStatusAction(entry: LedgerEntry): string {
+  const weak = entry.tests.filter((t) => t.status === 'passed' && (!entry.weak?.length || entry.weak.includes(t.title)));
+  const names = (tests: typeof weak) => tests.map((t) => quoteData(t.title)).join(', ');
+  const unknown = weak.filter((t) => t.assertions === undefined);
+  const zero = weak.filter((t) => t.assertions === 0);
+  const other = weak.filter((t) => t.assertions !== undefined && t.assertions > 0);
+  const next: string[] = [];
+  if (unknown.length) next.push(`assertion counts are unknown for ${names(unknown)}: use an assertion-aware reporter and re-run`);
+  if (zero.length) next.push(`add a real assertion to ${names(zero)}: recorded zero qualifying assertions`);
+  if (other.length) next.push(`recorded assertion evidence for ${names(other)} is marked insufficient: review its source and the policy used when the ledger was built`);
+  return next.join('; ') || 'review the insufficient assertion evidence for the tagged tests';
+}
+
 const okproof_status: ToolDefinition = {
   name: 'okproof_status',
   annotations: { readOnlyHint: true, openWorldHint: false },
   description:
     'The definition of done. Call this BEFORE telling the user a task is finished. Reports, per issue, which acceptance criteria are ' +
     'proven (met), failed or untested, based on the ledger the test run wrote. The first line is the verdict ("Done" or "Not done"); ' +
-    'a "Next steps" list names every unmet criterion and its tag. Untested counts as not done, and so does "unproven" (the tagged tests passed but asserted nothing). ' +
+    'a "Next steps" list names every unmet criterion and its tag. Untested counts as not done, and so does "unproven" (the tagged tests passed but lack qualifying assertion evidence). ' +
     'Each row shows its evidence level against the level it requires, e.g. [E2/E3 ▰▰▱]; "insufficient" means the tests pass but the criterion needs stronger evidence, and a "Raise the evidence" list gives the next step for each criterion.',
   inputSchema: {
     type: 'object',
@@ -373,14 +387,14 @@ const okproof_status: ToolDefinition = {
         body.push(`  ${e.verdict.toUpperCase()}  ${e.id} ${quoteData(e.text)}${lvl}${e.tests.length > 0 ? ` (${evidence})` : ''}`);
         if (ledger && e.level !== undefined && e.level < 4 && e.verdict !== 'failed') {
           const to = (e.level + 1) as 1 | 2 | 3 | 4;
-          raise.push(`${e.id} E${e.level} to E${to}${e.required !== undefined && to <= e.required ? ' (required)' : ''}: ${shortfall(e.id, e, e.level, to)}`);
+          const action = e.verdict === 'unproven' && e.level === 1 && to === 2 ? unprovenStatusAction(e) : shortfall(e.id, e, e.level, to);
+          raise.push(`${e.id} E${e.level} to E${to}${e.required !== undefined && to <= e.required ? ' (required)' : ''}: ${action}`);
         }
         if (e.verdict === 'insufficient') {
           const action = shortfall(e.id, e, e.level ?? 0, e.required ?? DEFAULT_MIN_LEVEL);
           next.push(`${e.id} (insufficient, ${formatLevel(e.level ?? 0, e.required ?? 0)}): ${quoteData(e.text)} — ${action}. The tests alone are not enough for this criterion.`);
           todo.push({ issue: p.proof.issue, id: e.id, verdict: e.verdict, text: e.text, action, tag: `[okproof:${e.id}]` });
         } else if (e.verdict !== 'met') {
-          const weakNames = (e.weak && e.weak.length > 0 ? e.weak : e.tests.map((t) => t.title)).map((t) => quoteData(t)).join(', ');
           const why =
             e.verdict === 'failed'
               ? 'a tagged test failed; fix the code (not the criterion) and re-run'
@@ -391,7 +405,7 @@ const okproof_status: ToolDefinition = {
                 : e.verdict === 'partial'
                   ? 'the test run looks incomplete (missing testcases or an abort marker); re-run the whole suite'
               : e.verdict === 'unproven'
-                ? `add a real assertion to ${weakNames}: it passed but asserted nothing, and silence is not proof`
+                ? unprovenStatusAction(e)
                 : 'no passing test claims it; write one and tag its title';
           next.push(`${e.id} (${e.verdict}): ${quoteData(e.text)} — ${why}. Tag: [okproof:${e.id}]`);
           todo.push({ issue: p.proof.issue, id: e.id, verdict: e.verdict, text: e.text, action: why, tag: `[okproof:${e.id}]` });
