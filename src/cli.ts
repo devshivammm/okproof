@@ -564,7 +564,7 @@ async function runSync(): Promise<number> {
   for (const l of lines) console.log(l);
   for (const w of warnings) console.error(w);
   if (check && result.changed) {
-    console.error(`proof file is out of date with issue #${issue}; run okproof sync`);
+    console.error(`proof file is out of date with issue #${issue}; review changes, then rerun the same sync command without --check`);
     return 1;
   }
   return 0;
