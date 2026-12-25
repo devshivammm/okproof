@@ -76,6 +76,9 @@ jobs:
       - name: Rust launcher builds
         working-directory: packaging/crates
         run: cargo build --release
+      - name: Rust launcher tests pass
+        working-directory: packaging/crates
+        run: cargo test --offline
       - name: Docker launcher builds and installs the CLI
         run: |
           # The image installs a published tarball. In a release pull request the version is not on npm yet, so
