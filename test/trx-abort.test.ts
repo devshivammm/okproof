@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import { parseResults } from '../src/results-merge.js';
 import { assessCompleteness, inspectResults } from '../src/results-meta.js';
 
-// Sanitized native VSTest 17.11.1 reports from YamlDotNet at
-// ae480660f4fb26f3eb0b41c1d1fcf21c0e9d9e73: preserve all result names,
-// statuses, counters and RunInfo messages; omit IDs, hosts and local paths.
+// Sanitized native VSTest 17.11.1 reports: neutral result names; preserve
+// statuses, counters, and RunInfo diagnostic patterns. IDs, hosts and local
+// paths are omitted.
 const load = (name: string): string => readFileSync(new URL('../../test/fixtures/runners/' + name + '.trx', import.meta.url), 'utf8');
 const aborted = load('vstest-17.11.1-aborted');
 const assertionFailure = load('vstest-17.11.1-assertion-failure');

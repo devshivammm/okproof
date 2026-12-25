@@ -14,7 +14,7 @@ something to read. None of them runs your tests.
 - **`okproof gate --base origin/main`** adds the same check to the gate. A weakened criterion fails the gate
   even when every remaining test passes. `--allow-criteria-change` is for a reviewer who has read the change.
   The comparison is against the merge base (or the base ref itself in a shallow clone).
-- **`okproof review --results <junit.xml|ctrf.json> --base origin/main`** prints one table: each criterion, what
+- **`okproof review --results <file|glob>... --base origin/main`** prints one table: each criterion, what
   changed in it, its result and evidence level, the tests that claim it (file and line, and whether that test
   file changed in this pull request) and any weak or quarantined tests. `--json` is available.
   A known checkout path is shown relative to the repository. A source line is shown for a unique best
@@ -25,10 +25,13 @@ something to read. None of them runs your tests.
   The JavaScript API's `buildReview({ cwd, ... })` resolves relative proof directories, results and test globs
   from `cwd` without changing the caller's working directory.
 
-- **`okproof matrix --results <junit.xml|ctrf.json> [--dir d]...`** answers a repository-wide question: which criteria, across every issue
+- **`okproof matrix --results <file|glob>... [--dir d]...`** answers a repository-wide question: which criteria, across every issue
   and every proof folder, have no linked passing test right now? It prints a summary line, then each issue with its unmet
   criteria first and the met ones after. Exit 1 when any criterion is not met, so a criterion nobody tests cannot slip by;
   `--report-only` always exits 0 (for dashboards), `--json` prints one document, `--html <file>` writes a static page.
+
+`review` and `matrix` use source lint; `explain --results` needs explicit `--lint` to use it.
+`review` needs a Git checkout. For `review` and `explain`, exit 0 means diagnosis completed, not proof passed.
 
 In the Action this is on by default: `criteria-guard` fails the gate on a weakening change, and a reviewer
 approves one by adding the **`okproof-criteria-change`** label to the pull request. The label is read from the
@@ -69,10 +72,10 @@ This writes `.okproof/142.md` (or the `[dir]` you pass; it must be inside the cu
 - `- [ ]`, `- [x]` and `* [ ]` lines count; checkboxes inside fenced code blocks do not.
 - If the issue has a heading named "Acceptance criteria" (any level), only the checkboxes under it count, up to the next heading of the same or higher level. Otherwise all checkboxes count.
 - On an existing file, criteria already there keep their order and ids, new ones are appended, deleted ones are removed. Reordering in the issue alone is not drift.
-- Ids are positional (`142.<n>`), so removing a middle criterion renumbers the later ones. okproof prints a warning listing `[okproof:142.3] -> [okproof:142.2]` so you can re-tag those tests.
+- New criteria get stable ids by default; removing an earlier criterion may renumber later positional ids. Review the warning and re-tag affected tests.
 - The file is rewritten from the issue, so hand-added notes in it are lost. An edited checkbox counts as one removed and one added.
 - With `--body-file` the title comes from `--title`, else the first heading that is not "Acceptance criteria", else the file's current title.
-- `--check` fails with "proof file is out of date with issue #n; run okproof sync", and says why: the issue changed since the last sync, the proof file was edited locally, both, or (for a file written before this existed) that it cannot tell.
+- `--check` exits 1 on drift and explains whether the issue changed, the file was edited locally, both, or it cannot tell. Review the changes, then rerun the same sync command without `--check`.
 - **Provenance.** `sync` writes one comment line under the heading, `<!-- okproof:issue updated_at=... sha256=... proof_sha256=... -->`. `sha256` is a digest of the issue's title and criteria at the sync, `proof_sha256` a digest of the proof file itself, and `updated_at` is the issue's timestamp for people to read. `--check` compares the recorded digests with the issue and the file, so it can tell "the issue changed" from "someone edited the proof file". `updated_at` is never compared (labels and comments change it). Files without the line behave as before; the next `sync` adds it, keeping any notes in a file that is already in step.
 - A `--results` gate rebuilds its ledger from this job's tests, so it cannot see that a positional id was re-pointed since the tests were tagged. Where a committed ledger exists, the gate fails it as STALE (naming the edited ids). Stable ids avoid the problem.
 

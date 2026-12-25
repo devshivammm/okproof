@@ -6,21 +6,14 @@
 	skipped="0"
 	hostname=""
 	time="0"
-	timestamp="2026-12-24T17:14:33"
+	timestamp="2026-01-01T00:00:00"
 	>
-	<testcase name="example [okproof:901.roundtrip]" classname="example [okproof:901.roundtrip]" time="0.00172566" status="run">
+	<testcase name="Token roundtrip [okproof:901.roundtrip]" classname="Token roundtrip [okproof:901.roundtrip]" time="0.00172566" status="run">
 		<properties/>
-		<system-out>zlib version 1.3.1 = 0x1310, compile flags = 0xa9
-uncompress(): hello, hello!
-gzread(): hello, hello!
-gzgets() after gzseek:  hello!
-inflate(): hello, hello!
-large_inflate(): OK
-after inflateSync(): hello, hello!
-inflate with dictionary: hello, hello!
+		<system-out>Sample roundtrip completed.
 </system-out>
 	</testcase>
-	<testcase name="example64 [okproof:901.largefile]" classname="example64 [okproof:901.largefile]" time="0" status="disabled">
+	<testcase name="Large token roundtrip [okproof:901.largefile]" classname="Large token roundtrip [okproof:901.largefile]" time="0" status="disabled">
 		<properties/>
 		<system-out>Disabled</system-out>
 	</testcase>

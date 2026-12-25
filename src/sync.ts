@@ -309,7 +309,7 @@ export function describeSync(issue: number, r: SyncResult, wrote: boolean): { li
   if (r.created) lines.push(`#${issue}: proof file ${verb}created at ${r.path} (${r.added.length} criteria)`);
   else if (!r.changed) lines.push(`#${issue}: proof file is in sync (${r.unchanged.length} unchanged)`);
   else lines.push(`#${issue}: proof file ${verb}updated: ${r.added.length} added, ${r.removed.length} removed, ${r.unchanged.length} unchanged${r.titleChanged ? ', title changed' : ''}`);
-  if (r.drift !== undefined) lines.push(`  why: ${describeDrift(r.drift, issue)}`);
+  if (r.drift !== undefined) lines.push(`  why: ${describeDrift(r.drift, wrote)}`);
   for (const a of r.added) lines.push(`  + [okproof:${a.id}] ${a.text}`);
   for (const x of r.removed) lines.push(`  - [okproof:${x.id}] ${x.text}`);
   if (r.renumbered.length > 0) {

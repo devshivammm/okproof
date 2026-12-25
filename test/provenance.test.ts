@@ -92,11 +92,23 @@ test('check: "the issue changed since sync" is told apart from "the proof file w
   const edited = await syncProofFile(opts(cwd, '- [ ] a\n- [ ] b', { write: false }));
   assert.equal(edited.changed, true);
   assert.equal(edited.drift, 'local');
-  assert.match(describeSync(5, edited, false).lines.join('\n'), /why: the proof file was edited locally since it was synced \(the issue is unchanged\)/);
+  const localLines = describeSync(5, edited, false).lines.join('\n');
+  assert.match(localLines, /why: the proof file was edited locally since it was synced \(the issue is unchanged\)/);
+  assert.match(localLines, /Keep desired edits in the source, or accept discarding them/);
+  assert.doesNotMatch(localLines, /okproof sync --issue/);
 
   const both = await syncProofFile(opts(cwd, '- [ ] a\n- [ ] b\n- [ ] c', { write: false }));
   assert.equal(both.drift, 'both');
+  const bothLines = describeSync(5, both, false).lines.join('\n');
+  assert.match(bothLines, /the issue changed and the proof file was also edited locally/);
+  assert.match(bothLines, /Reconcile both before syncing/);
+  assert.doesNotMatch(bothLines, /okproof sync --issue/);
   assert.equal(await readFile(path, 'utf8'), synced.replace('- [ ] b', '- [ ] b, but weaker'), 'check never writes');
+  const wrote = await syncProofFile(opts(cwd, '- [ ] a\n- [ ] b\n- [ ] c'));
+  assert.equal(wrote.drift, 'both');
+  const writtenLines = describeSync(5, wrote, true).lines.join('\n');
+  assert.match(writtenLines, /the issue changed and the proof file was also edited locally/);
+  assert.doesNotMatch(writtenLines, /Reconcile both before syncing|okproof sync --issue/);
 });
 
 test('a proof file with no record behaves as before, says why it cannot tell, and gets one on write', async () => {
