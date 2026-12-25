@@ -231,8 +231,10 @@ export class CtrfScanner {
   private readonly kept: { summary?: unknown; extra?: unknown; rootextra?: unknown; environment?: unknown } = {};
 
   private readonly shape: Record<string, unknown> | undefined;
+  private deferredRootExtraError: string | undefined;
 
-  constructor(detectBufferedOnly = false) {
+  // The optional lower capture ceiling permits bounded scanner tests; it never raises either production cap.
+  constructor(detectBufferedOnly = false, private readonly maxCaptureChars = MAX_TEST_ENTRY) {
     if (detectBufferedOnly) this.shape = {};
   }
 
@@ -261,7 +263,7 @@ export class CtrfScanner {
     } else if (this.shape && depth === 3 && f0.key === 'testResults' && this.frames[1]!.type === '[' && this.frames[2]!.type === '{' && this.frames[2]!.key === 'assertionResults' && c === '[') {
       this.shape.testResults = [{ assertionResults: [] }];
     }
-    if (this.cap) return;
+    if (this.cap || this.deferredRootExtraError) return;
     let mode: CaptureMode | undefined;
     if (depth === 1 && f0.key === 'extra' && c === '{') mode = 'rootextra';
     else if (depth === 2 && f0.key === 'results' && this.frames[1]!.type === '{') {
@@ -359,8 +361,16 @@ export class CtrfScanner {
       this.cap.parts.push(chunk.slice(this.cap.from));
       this.cap.size += n - this.cap.from;
       this.cap.from = 0;
-      const max = this.cap.mode === 'test' ? MAX_TEST_ENTRY : MAX_PART_ENTRY;
-      if (this.cap.size > max) this.fail(`A ${this.cap.mode === 'test' ? 'test entry' : 'summary section'} in the CTRF results is larger than ${Math.round(max / (1024 * 1024))} MB; refusing to read it.`);
+      const max = Math.min(this.maxCaptureChars, this.cap.mode === 'test' ? MAX_TEST_ENTRY : MAX_PART_ENTRY);
+      if (this.cap.size > max) {
+        const message = `A ${this.cap.mode === 'test' ? 'test entry' : 'summary section'} in the CTRF results is larger than ${Math.round(max / (1024 * 1024))} MB; refusing to read it.`;
+        if (this.shape && this.cap.mode === 'rootextra') {
+          // Top-level extra can belong to a buffered-only report. Retain only
+          // the error and finish structural detection, discarding all captures.
+          this.deferredRootExtraError = message;
+          this.cap = undefined;
+        } else this.fail(message);
+      }
     }
     if (final) {
       if (this.inStr || this.frames.length > 0 || this.cap) this.fail('Not valid CTRF JSON: unexpected end of input.');
@@ -368,6 +378,7 @@ export class CtrfScanner {
       // projection lets the same detector recognize them without reading the
       // full document into memory. Explicit CTRF never enters this branch.
       if (this.shape && sniffExtraFormat(JSON.stringify(this.shape), 'report.json')) throw new BufferedOnlyFormat();
+      if (this.deferredRootExtraError) this.fail(this.deferredRootExtraError);
       if (!this.seenTests) this.fail('Not a CTRF report: expected results.tests to be an array.');
     }
   }
