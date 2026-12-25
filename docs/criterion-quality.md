@@ -1,6 +1,6 @@
 # Writing criteria that can be proven
 
-A criterion is the unit okproof judges, so a weak criterion gives a weak proof however good the tests are. This page is the one place for criterion-quality guidance; the checks that exist today are named, and the ones that do not exist yet are marked.
+okproof judges individual criteria: weak criteria yield weak proof even with good tests. This guide distinguishes current checks from future ones.
 
 ## Rules of thumb
 
@@ -39,4 +39,4 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 - [ ] After saving a theme, a member sees it on the next page load
 ```
 
-Each line has an actor, an action and an observable result, and is one test.
+Each line has an actor, action and observable result: one test.

@@ -10,7 +10,7 @@ import { parseProof, readProofFileSafe } from './proof.js';
 import { formatLevel, type EvidenceLevel } from './evidence.js';
 import type { Ledger, LedgerEntry } from './ledger.js';
 import { loadResults, splitResultsSpec } from './results-merge.js';
-import { CSS, esc } from './report.js';
+import { CSS, esc, reportTable } from './report.js';
 import type { TagScope } from './tag-scope.js';
 import { ledgersFromResults } from './trust.js';
 
@@ -207,26 +207,30 @@ export function renderMatrixJson(m: Matrix): string {
 
 /** A small self-contained page: inline CSS, no script, a CSP that allows nothing else. Every string goes through esc(). */
 export function renderMatrixHtml(m: Matrix): string {
-  const sections = m.issues.map((i) => {
+  const contents = m.issues.map((i, index) => `<li><a href="#matrix-issue-${index + 1}">Issue #${esc(i.issue)} in ${esc(i.dir)}</a></li>`).join('');
+  const sections = m.issues.map((i, index) => {
     const rows = i.criteria
       .map((c) => {
         const tests = c.tests.map((t) => `${esc(t.title)} <span class="mute">[${esc(t.status)}${t.file ? `, ${esc(t.file)}` : ''}]</span>`).join('<br>') || '<span class="mute">no test claims it</span>';
         const why = c.reason ? `<br><span class="mute">${esc(c.reason)}</span>` : '';
-        return `<tr><td><code>${esc(c.id)}</code></td><td>${esc(c.text)}${why}</td><td class="${c.met ? 'met' : esc(c.verdict)}">${esc(c.verdict)}</td><td>${esc(levelText(c))}</td><td>${tests}</td></tr>`;
+        return `<tr><th scope="row"><code>${esc(c.id)}</code></th><td>${esc(c.text)}${why}</td><td class="${c.met ? 'met' : esc(c.verdict)}">${esc(c.verdict)}</td><td>${esc(levelText(c))}</td><td>${tests}</td></tr>`;
       })
       .join('');
-    return `<section><h2>#${esc(i.issue)} ${esc(i.title)} <span class="mute">${esc(i.dir)}</span></h2><div class="wrap"><table><thead><tr><th>Criterion</th><th>Text</th><th>Verdict</th><th>Level</th><th>Claiming tests</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    return `<section><h2 id="matrix-issue-${index + 1}" tabindex="-1">#${esc(i.issue)} ${esc(i.title)} <span class="mute">${esc(i.dir)}</span></h2>${reportTable(`Criteria for issue #${i.issue} in ${i.dir}`, ['Criterion', 'Text', 'Verdict', 'Level', 'Claiming tests'], rows)}</section>`;
   });
   const extra = [...m.problems.map((p) => `<p><strong>Problem:</strong> ${esc(p)}</p>`), ...[...m.warnings, ...m.notes].map((n) => `<p class="mute">${esc(n)}</p>`)].join('');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <title>okproof matrix</title><style>${CSS}</style></head><body>
+<main>
 <h1>okproof matrix</h1>
 <p>${esc(summaryLine(m))}</p>
 <p class="mute">Static file: no scripts, no external assets. Unmet criteria come first in each issue. Built from test results; nothing was run.</p>
 ${extra}
+${contents ? `<nav aria-label="On this page"><ul>${contents}</ul></nav>` : ''}
 ${sections.join('\n')}
+</main>
 </body></html>
 `;
 }

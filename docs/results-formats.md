@@ -11,8 +11,9 @@
 | Allure results (`allure-results/*-result.json`) | an object with `uuid`, `name` and `status` | `allure` |
 | Playwright JSON (`--reporter=json`) | an object with `suites` and `config` or `stats` | `playwright-json` |
 
-Notes: none of them carry an assertion count, so a criterion's evidence level is judged as for JUnit
-("assertions unknown"). A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
+Notes: these adapters do not import assertion counts; JUnit's unknown-count rules apply.
+TAP reads only top-level tests; tags on indented subtests are ignored.
+A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
 incomplete. A TAP `# SKIP` directive may be spelled `# SKIPPED` (as TAP::Parser reads it). A Jest test file that failed
 to run, or a TRX run whose `ResultSummary` outcome is `Aborted`, also marks the run incomplete. For a VSTest
 `Failed` summary, the explicit English error `RunInfo` text "The active test run was aborted." (with or without
@@ -30,6 +31,8 @@ In Playwright JSON a result counts as passed only when its `expectedStatus` is `
 the status `expected-failure` and its criterion is `failed`. An expected skip is `skipped`. A pass after a failed
 attempt (Playwright's `flaky`) is flaky. The title is the `describe` titles and the test title joined by ` > `. In Jest
 JSON a pass with `invocations` above 1 (`jest.retryTimes`) is flaky.
+
+**QtTest 5.15.15:** The tested native `junitxml` reporter is not suitable for direct status-preserving gating with okproof. Use a reporter verified to preserve per-test outcomes in a supported format, and keep the original test runner exit status in CI.
 
 ## Results larger than 50 MB
 

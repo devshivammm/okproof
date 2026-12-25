@@ -1,10 +1,6 @@
 # Review findings file
 
-`okproof verify-findings <file>` (and the MCP tool `okproof_verify_findings`) checks a list of review findings against the code. It uses no model and spends no tokens. It answers one question per finding: is this real?
-
-A finding is something a reviewer, human or machine, claims about a place in the code: "`src/playlist.ts:42` skips the last item". Reviews are wrong often enough that acting on every finding wastes time. This command separates the findings whose quoted code is still there from the ones that quote code that never existed.
-
-Ingesting findings from a GitHub review or comment is out of scope. Convert them to this format first.
+`okproof verify-findings <file>` and the MCP tool `okproof_verify_findings` check human or machine review claims against code without a model or tokens. For example: "`src/playlist.ts:42` skips the last item". The command distinguishes quotes still present from quotes that never existed. Convert GitHub reviews or comments to this format first; direct ingestion is out of scope.
 
 ## Format
 

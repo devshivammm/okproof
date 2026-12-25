@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv } from './helpers/clean-env.js';
+import { EXTRA_FORMATS } from '../src/formats.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: cleanEnv(), timeout: 15_000 });
@@ -93,6 +94,14 @@ test('help handles unknown commands before any command side effects [okproof:204
   assert.deepEqual(readdirSync(cwd), []);
 });
 
+test('verify-findings help lists the full existing command synopsis', () => {
+  const expected = '  okproof verify-findings <findings.json|findings.md> [--base <ref>] [--allow-commands] [--url <appUrl>] [--blocking-severity low|medium|high|critical] [--cwd <dir>] [--fuzz n] [--json] [--json-out <file>] [--md-out <file>]';
+  for (const result of [run('--help'), run('help', 'verify-findings'), run('verify-findings', '--help')]) {
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.split('\n').includes(expected), result.stdout);
+  }
+});
+
 test('draft help identifies the default extension for each runner and the override flag', () => {
   const r = run('draft', '--help');
   assert.equal(r.status, 0, r.stderr);
@@ -115,4 +124,48 @@ test('result-based evidence help discloses strict assertion policy and its limit
       assert.match(result.stdout, /gate and explain.*--results/i);
     }
   }
+});
+
+test('gate and ingest help list accepted result formats and suggest help describes the candidate cap', () => {
+  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS].join('|');
+  const global = run('--help');
+  assert.equal(global.status, 0, global.stderr);
+  for (const command of ['gate', 'ingest', 'suggest']) {
+    for (const r of [global, run('help', command), run(command, '--help')]) {
+      assert.equal(r.status, 0, r.stderr);
+      const line = r.stdout.split('\n').find(l => l.startsWith('  okproof ' + command + ' '));
+      assert.ok(line, command);
+      if (command === 'suggest') {
+        assert.match(line, /\[--max <n>\].*1\.\.20.*default 3/);
+      } else {
+        assert.ok(line.includes('[--format ' + formats + ']'), line);
+        assert.match(line, /--results <file\|glob>/);
+        if (command === 'ingest') assert.match(line, /okproof ingest <file\|glob>/);
+      }
+    }
+  }
+});
+
+test('read-only diagnostic help exposes format, directory, lint and verdict semantics', () => {
+  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS].join('|');
+  const global = run('--help');
+  for (const command of ['review', 'matrix', 'explain', 'suggest']) {
+    for (const r of [global, run('help', command), run(command, '--help')]) {
+      assert.equal(r.status, 0, r.stderr);
+      const line = r.stdout.split('\n').find(l => l.startsWith('  okproof ' + command + ' '));
+      assert.ok(line);
+      assert.ok(line.includes('[--format ' + formats + ']'), line);
+      assert.match(line, /\[--dir d\]\.\.\./);
+      if (command === 'explain') {
+        assert.match(line, /\[--lint \[path\|glob\]\]/);
+        assert.match(line, /exit 0 means diagnosis completed, not proof passed/);
+      }
+      if (command === 'review') assert.match(line, /requires Git checkout.*exit 0 means diagnosis completed, not proof passed/);
+      if (command === 'review' || command === 'matrix') assert.match(line, /uses source lint/);
+    }
+  }
+  const reference = readFileSync('docs/reviewing-and-sync.md', 'utf8');
+  assert.match(reference, /review.*matrix.*use source lint/);
+  assert.match(reference, /explain --results.*explicit.*--lint/);
+  assert.match(reference, /exit 0.*diagnosis completed, not proof passed/);
 });

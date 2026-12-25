@@ -4,8 +4,10 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { renderLedgerMarkdown, type Ledger } from '../src/ledger.js';
+import { renderLedgerMarkdown, type Ledger, type LedgerEntry } from '../src/ledger.js';
+import { whyVerdict } from '../src/explain.js';
 import { renderReport } from '../src/comment.js';
+import { buildReportHtml } from '../src/report.js';
 import { cleanEnv } from './helpers/clean-env.js';
 
 const cli = join(process.cwd(), 'dist/src/cli.js');
@@ -32,6 +34,14 @@ test('native JUnit static assertion provenance survives the shared ledger and PR
     assert.match(md,/source lint \(runner count unknown\)/);
     assert.match(md,/met \| E2\/E2/);
   }
+  const savedPath = join(root, '.okproof', 'ledger-77.json');
+  const before = readFileSync(savedPath, 'utf8');
+  const report = spawnSync(process.execPath, [cli, 'report', '--out', 'report.html', '.okproof/ledger-77.json'], { cwd: root, env, encoding: 'utf8' });
+  assert.equal(report.status, 0, report.stderr);
+  const html = readFileSync(join(root, 'report.html'), 'utf8');
+  assert.match(html, /1 test\(s\): source lint \(runner count unknown\)/);
+  assert.equal(readFileSync(savedPath, 'utf8'), before);
+
 });
 
 test('rendered assertion provenance keeps old count origin unknown and labels existing manual evidence', () => {
@@ -45,5 +55,50 @@ test('rendered assertion provenance keeps old count origin unknown and labels ex
   assert.match(md,/77\.color[^\n]+assertion count recorded \(origin unspecified\)/);
   assert.match(md,/77\.shape[^\n]+assertion count unknown/);
   assert.match(md,/77\.manual[^\n]+manual record \(signed; pass\)/);
+  const html = buildReportHtml([{ label: 'saved', ledger: base }]);
+  for (const [id, label] of [
+    ['77.color', '1 test(s): assertion count recorded (origin unspecified)'],
+    ['77.shape', '1 test(s): assertion count unknown'],
+    ['77.manual', 'manual record (signed; pass)'],
+  ]) {
+    const row = html.split('</tr>').find(r => r.includes(`<code>${id}</code>`));
+    assert.ok(row?.includes(label), `${id}: saved HTML shows only recorded origin`);
+  }
+
   assert.equal(JSON.stringify(base),before);
+});
+
+
+test('legacy assertion origins agree across explanation, ledger Markdown, PR summary and saved HTML', () => {
+  const entry: LedgerEntry = { id: '77.color', text: 'Select color', verdict: 'met', level: 2, required: 2,
+    tests: [{ title: 'color', status: 'passed', assertions: 1 }], 'lint-upgraded': ['color'] };
+  const second = { title: 'color', status: 'passed', assertions: 2, file: 'second.test.mjs' };
+  const ambiguous = { ...entry, tests: [...entry.tests, second] };
+  const explicit = { ...entry, tests: [{ ...entry.tests[0]!, assertionsFrom: 'lint' as const }, second] };
+  const nonPassing = { ...entry, verdict: 'failed' as const, tests: [{ title: 'color', status: 'skipped', assertions: 0 }] };
+  const render = (e: LedgerEntry) => {
+    const ledger: Ledger = { issue: '77', title: 'Palette', proven: e.verdict === 'met', entries: [e] };
+    const before = JSON.stringify(ledger);
+    const outputs = [renderLedgerMarkdown(ledger), renderReport([{ ledgers: [ledger] }]), buildReportHtml([{ label: 'saved', ledger }])];
+    assert.equal(JSON.stringify(ledger), before);
+    return outputs;
+  };
+  assert.match(whyVerdict(entry, entry), /source lint.*runner count is unknown/i);
+  for (const output of render(entry)) {
+    assert.match(output, /1 test\(s\): source lint \(runner count unknown\)/);
+    assert.doesNotMatch(output, /assertion count recorded \(origin unspecified\)/);
+  }
+  assert.match(whyVerdict(ambiguous, ambiguous), /legacy.*multiple.*ambiguous/i);
+  for (const output of render(ambiguous)) {
+    assert.match(output, /2 test\(s\): legacy source-lint association ambiguous/);
+    assert.doesNotMatch(output, /assertion count recorded \(origin unspecified\)|source lint \(runner count unknown\)/);
+  }
+  for (const output of render(explicit)) {
+    assert.match(output, /1 test\(s\): source lint \(runner count unknown\)/);
+    assert.match(output, /1 test\(s\): assertion count recorded \(origin unspecified\)/);
+  }
+  for (const output of render(nonPassing)) {
+    assert.doesNotMatch(output, /source lint \(runner count unknown\)|legacy source-lint association ambiguous/);
+    assert.match(output, /1 test\(s\): assertion count recorded \(origin unspecified\)/);
+  }
 });
