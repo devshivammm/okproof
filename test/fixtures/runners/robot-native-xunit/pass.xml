@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Tokens" tests="2" errors="0" failures="0" skipped="0" time="0.048" timestamp="1970-01-01T00:00:00.000000">
+<testcase classname="Tokens" name="Converts Mixed Case Input To Uppercase" time="0.002">
+</testcase>
+<testcase classname="Tokens" name="Trims Surrounding Whitespace" time="0.002">
+</testcase>
+</testsuite>

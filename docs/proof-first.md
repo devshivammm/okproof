@@ -1,8 +1,6 @@
 # The proof-first checks
 
-okproof's rule is that an auditor should try to disprove "done", and that silence is not proof. These checks add the ways a green run can still be wrong: it was incomplete, it tested a different build, it fixed one example of a bug but not the bug, it never tried two people at once, or the brief says something the criteria do not.
-
-Everything here is deterministic. None of it calls a model.
+Silence is not proof: try to disprove "done". A green run can be incomplete, target the wrong build, cover only one bug variant, miss concurrency cases, or miss rules in the brief. These checks are deterministic and use no model.
 
 ## Partial runs
 

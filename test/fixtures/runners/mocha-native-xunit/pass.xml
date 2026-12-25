@@ -1,0 +1,4 @@
+<testsuite name="Mocha Tests" tests="2" failures="0" errors="0" skipped="0" timestamp="Thu, 01 Jan 1970 00:00:00 GMT" time="0.003">
+<testcase classname="token behavior" name="splits comma-separated tokens in order [okproof:294.split]" file="test/tokens.test.cjs" time="0.001"/>
+<testcase classname="token behavior" name="removes surrounding whitespace from a token [okproof:294.trim]" file="test/tokens.test.cjs" time="0"/>
+</testsuite>

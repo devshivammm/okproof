@@ -144,7 +144,7 @@ test('ingest --strict-assertions makes unknown counts unproven', async () => {
   assert.match(on.stdout, /1 unproven \(no assertions\), not proven/);
   const gate = spawnSync(process.execPath, [cli, 'gate', join(root, '.okproof')], { encoding: 'utf8', env: cleanEnv() });
   assert.equal(gate.status, 1);
-  assert.match(gate.stderr, /UNPROVEN \(no assertions\)/);
+  assert.match(gate.stderr, /UNPROVEN \(insufficient assertion evidence\).*assertion counts are unknown.*assertion-aware reporter/);
   await rm(root, { recursive: true, force: true });
 });
 

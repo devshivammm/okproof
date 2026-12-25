@@ -129,6 +129,8 @@ test('docs state the trust model up front and qualify the real-assertion claim',
   const quickStart = readme.indexOf('## Quick start');
   assert.ok(quickStart > 0, 'README must have a quick-start section');
   const intro = readme.slice(0, quickStart);
+  const example = readme.slice(quickStart, readme.indexOf('## Bring your own tests', quickStart));
+  assert.match(example, /Restore the test and rerun both commands before saving a report\.[\s\S]*\*\*Save a report\*\*/);
   assert.match(intro, /green build can still miss a requirement/i);
   assert.match(intro, /strict mode[^\n]*unknown assertion counts[^\n]*unless supported source lint supplies evidence/i);
   assert.match(intro, /lint is a heuristic, not a runtime count/i);
