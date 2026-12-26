@@ -8,8 +8,10 @@ request.
 
 1. Open an issue (or comment on one) so we agree on the approach.
 2. Fork the repository, create a branch, and make one focused change.
-3. Sign off your commits (`git commit -s`) and add the CLA phrase to your first PR.
-4. Open the PR and address any failing checks or review feedback.
+3. Sign off your commits (`git commit -s`), then open the PR.
+4. Complete [CLA Assistant](https://cla-assistant.io/okproof/okproof) when prompted,
+   satisfy the existing first-contribution comment check when requested, and
+   address failing checks or review feedback.
 5. The maintainer reviews and merges when the acceptance checklist below is met.
 
 ## Before you start
@@ -111,20 +113,24 @@ Use the email you are happy to have public, or your GitHub `noreply` address
 
 ## Contributor License Agreement
 
-Every contributor agrees to the [CLA](CLA.md) once. Comment on your first pull
-request, exactly:
+Review the [project-approved CLA](CLA.md). Open your pull request and follow
+the [CLA Assistant](https://cla-assistant.io/okproof/okproof) signing prompt
+using your own GitHub account. The app records electronic consent for the
+agreement and reports `license/cla`, a required status check on `main`.
+If the app asks you to sign again, review the current agreement first.
+
+The existing first-contribution comment check is separate and advisory.
+When it requests a signature, comment exactly:
 
 > I have read the okproof CLA and I agree to it.
 
-The CLA describes permission to relicense or offer commercial terms while you keep
-the copyright in your contribution. Read the draft and its lawyer-review note
-before signing. For the existing first-contribution check, the maintainer asks
-you to comment as yourself, then re-runs the check; no new commit is needed.
-The Actions job summary links the exact matching comment where available, so
-the maintainer can inspect it directly. An exempt check has not verified a
-consent comment. The comment is an electronic expression of consent, not a
-cryptographic signature or a durable versioned agreement record.
-Pull requests without it can't be merged.
+After commenting, ask a maintainer to rerun the CLA check. No new commit
+is needed. The Actions summary links the matching comment where available;
+an exempt result has not verified a consent comment. A comment is an
+electronic expression of consent, not a cryptographic commit signature or
+the app's versioned agreement record. It does not replace `license/cla`.
+DCO commit sign-off also remains required and separate. Pull requests without
+the applicable CLA acceptance can't be merged.
 
 ## Acceptance checklist
 
@@ -137,7 +143,8 @@ repeats this list.
 - [ ] `npm test` passes locally (Chrome-dependent tests may skip on your machine).
 - [ ] `npm run smoke` passes if you touched `package.json`, the CLI entry points,
       or package exports.
-- [ ] Every commit is signed off, and the CLA phrase is on your first PR.
+- [ ] Every non-merge commit is signed off, `license/cla` is green, and the
+      existing first-contribution comment check is addressed when requested.
 - [ ] No new runtime dependency, no `RegExp` built from input, no secrets or
       tokens in code, tests or logs.
 - [ ] Update the README or `docs/` for user-visible changes. Add a fragment in
@@ -164,13 +171,14 @@ workflow job names and required status-check contexts in sync.
 | `launchers` | CI | Builds the Rust, Docker and Python launchers |
 | `Analyze (javascript-typescript)` | CodeQL | Static security analysis |
 | `signoff` | DCO | Every non-merge commit has a Git `Signed-off-by` trailer matching its author or committer |
+| `license/cla` | CLA Assistant | Required on `main`; app reports agreement acceptance |
 | `review` | Dependency review | No vulnerable dependency (moderate or worse) and no denied licence ([docs/sbom-and-licences.md](docs/sbom-and-licences.md)) |
 | `action` | Action self-test | The GitHub Action proves its own fixture |
 
-The `cla` workflow is advisory because commenting does not re-trigger it.
-After commenting, ask a maintainer to rerun the CLA check. The
-[CLA agreement](#contributor-license-agreement) still applies. Other repository
-workflows run on their own triggers.
+The repository's separate `cla` workflow is advisory; a comment does not
+re-trigger it. After commenting, ask a maintainer to rerun the CLA check.
+The [CLA Assistant agreement](#contributor-license-agreement) and required
+`license/cla` status remain applicable. Other workflows run on their own triggers.
 
 If CodeQL reports an alert on your change, fix it in code first. If the code
 does exactly what it is meant to (for example, `sync` writing the issue checklist

@@ -1,12 +1,13 @@
 // Maintainer-only, advisory benchmarks. See docs/benchmarks.md.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus, release, tmpdir, totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { assertMatchingBuildConfig, collectPairs, summarizePairs, validPairs } from './benchmark-paired.mjs';
 
 const script = fileURLToPath(import.meta.url);
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -20,6 +21,8 @@ const policy = { ratio: 1.5, minMs: 5, minRssKiB: 16 * 1024 };
 const usage = [
   'Usage: node scripts/benchmark.mjs [--checkout <path>] [--profile small|large|all] [--samples 1..15]',
   '       node scripts/benchmark.mjs --compare <baseline.json> <candidate.json>',
+  '       node scripts/benchmark.mjs --paired <baseline-checkout> <candidate-checkout>',
+  '                                  [--profile small|large] [--pairs 16..24 even] [--effect-percent 1..100]',
 ].join('\n');
 
 function makeFixture(dir, counts) {
@@ -155,8 +158,113 @@ function compare(base, candidate) {
   return { schemaVersion, policy, baseline: base.build, candidate: candidate.build, regressions };
 }
 
+function pairedBuild(checkout) {
+  const git = (...args) => execFileSync('git', args, { cwd: checkout, encoding: 'utf8' }).trim();
+  if (realpathSync(git('rev-parse', '--show-toplevel')) !== checkout) {
+    throw new Error('Use the repository root for each paired checkout.');
+  }
+  if (git('status', '--porcelain', '--untracked-files=all', '--ignored=matching',
+    '--', 'src', 'package.json', 'package-lock.json', 'tsconfig.json') !== '') {
+    throw new Error('Paired benchmarks require clean committed build inputs.');
+  }
+  // Use the same freshness checker on both sides, including older revisions.
+  execFileSync(process.execPath, [join(root, 'scripts', 'dist-fresh.mjs')], {
+    cwd: checkout, stdio: ['ignore', 'ignore', 'inherit'],
+  });
+  const digest = createHash('sha256');
+  function walk(path) {
+    for (const entry of readdirSync(join(checkout, 'dist/src', path), { withFileTypes: true })
+      .sort((a, b) => a.name < b.name ? -1 : a.name === b.name ? 0 : 1)) {
+      const name = path + entry.name;
+      if (entry.isDirectory()) walk(name + '/');
+      else if (entry.isFile()) {
+        const hash = createHash('sha256').update(readFileSync(join(checkout, 'dist/src', name))).digest('hex');
+        digest.update(JSON.stringify([name, hash]) + '\n');
+      } else throw new Error('Paired build output must contain only regular files and directories.');
+    }
+  }
+  walk('');
+  const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  const pkg = JSON.parse(readFileSync(join(checkout, 'package.json'), 'utf8'));
+  const lock = JSON.parse(readFileSync(join(checkout, 'package-lock.json'), 'utf8'));
+  if (typeof pkg.scripts?.build !== 'string' || !lock.packages?.['']) throw new Error('Cannot identify paired build configuration.');
+  const typescript = execFileSync(process.execPath, [join(checkout, 'node_modules/typescript/bin/tsc'), '--version'],
+    { cwd: checkout, env: { ...process.env, NODE_OPTIONS: '' }, encoding: 'utf8', timeout: 10_000 }).trim();
+  if (!/^Version \d+\.\d+\.\d+[0-9A-Za-z.+-]*$/.test(typescript)) throw new Error('Cannot identify the TypeScript compiler.');
+  // Preserve dependency declarations/resolutions; ignore only root name/version.
+  const packages = { ...lock.packages, '': { ...lock.packages[''] } };
+  delete packages[''].name;
+  delete packages[''].version;
+  const canonical = (value) => Array.isArray(value) ? value.map(canonical)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
+  const config = {
+    tsconfigSha256: hash(readFileSync(join(checkout, 'tsconfig.json'))),
+    buildScriptSha256: hash(pkg.scripts.build),
+    lockPackagesSha256: hash(JSON.stringify(canonical(packages))),
+    typescript,
+  };
+  return { revision: git('rev-parse', 'HEAD'), distSrcSha256: digest.digest('hex'), config };
+}
+
+function pairedReport(args) {
+  if (args.length < 2 || args.slice(0, 2).some((path) => !path || path.startsWith('--'))) {
+    throw new Error('--paired expects baseline and candidate checkouts.');
+  }
+  let profile = 'small';
+  let pairs = 16;
+  let effectPercent = Math.round((policy.ratio - 1) * 100);
+  const seen = new Set();
+  for (let i = 2; i < args.length; i += 2) {
+    const [flag, value] = args.slice(i, i + 2);
+    if (seen.has(flag) || !value || value.startsWith('--')) throw new Error('Invalid or repeated paired option ' + flag + '.');
+    seen.add(flag);
+    if (flag === '--profile') profile = value;
+    else if (flag === '--pairs' && /^\d+$/.test(value)) pairs = Number(value);
+    else if (flag === '--effect-percent' && /^\d+$/.test(value)) effectPercent = Number(value);
+    else throw new Error('Unknown or invalid paired option ' + flag + '.');
+  }
+  if (!Object.hasOwn(profiles, profile)) throw new Error('Paired --profile must be small or large.');
+  if (!validPairs(pairs)) throw new Error('--pairs must be an even integer from 16 to 24.');
+  if (effectPercent < 1 || effectPercent > 100) throw new Error('--effect-percent must be an integer from 1 to 100.');
+
+  const [A, B] = args.slice(0, 2).map((path) => realpathSync(resolve(path)));
+  const baseline = pairedBuild(A);
+  const candidate = pairedBuild(B);
+  assertMatchingBuildConfig(baseline.config, candidate.config);
+  const environment = { node: process.version, platform: process.platform, arch: process.arch, osRelease: release(),
+    cpuModel: cpus()[0]?.model ?? null, availableParallelism: availableParallelism(), totalMemoryBytes: totalmem() };
+  const workerEnv = { ...process.env, NODE_OPTIONS: '' };
+  const floors = { elapsedMs: policy.minMs, peakRssKiB: policy.minRssKiB };
+  const dir = mkdtempSync(join(tmpdir(), 'okproof-bench-paired-'));
+  try {
+    const workload = 'ctrf';
+    const fixtureDir = join(dir, profile);
+    const fixtures = { [profile]: makeFixture(fixtureDir, profiles[profile]) };
+    const observations = collectPairs(pairs, (side) => {
+      const checkout = side === 'A' ? A : B;
+      const raw = execFileSync(process.execPath, [script, '--worker', checkout, fixtureDir, profile, workload, '1'],
+        { encoding: 'utf8', env: workerEnv, timeout: 120_000 });
+      const result = JSON.parse(raw);
+      if (result?.profile !== profile || result.workload !== workload || result.sampleMs?.length !== 1) {
+        throw new Error('Unexpected paired worker response.');
+      }
+      return { elapsedMs: result.sampleMs[0], peakRssKiB: result.peakRssKiB };
+    });
+    const measurements = [{ profile, workload, observations, metrics: summarizePairs(observations, effectPercent, floors) }];
+    if (!isDeepStrictEqual(baseline, pairedBuild(A)) || !isDeepStrictEqual(candidate, pairedBuild(B))) {
+      throw new Error('A paired checkout changed during measurement.');
+    }
+    return { schemaVersion, mode: 'paired', baseline, candidate, environment, pairs, fixtures,
+      policy: { effectPercent, absoluteFloors: floors, uncertainty: 'observed-score-range' }, measurements };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function report(args) {
   if (args.length === 1 && args[0] === '--help') return usage;
+  if (args[0] === '--paired') return JSON.stringify(pairedReport(args.slice(1)), null, 2);
   if (args[0] === '--compare') {
     if (args.length !== 3) throw new Error('--compare expects two report files.');
     return JSON.stringify(compare(...args.slice(1).map((path) => JSON.parse(readFileSync(path, 'utf8')))), null, 2);

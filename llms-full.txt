@@ -1089,20 +1089,13 @@ cleans it up afterwards. There are two profiles:
 | Small | 12 | 120 | 120 | 120 | 6 | 60 |
 | Large | 200 | 12,000 | 12,000 | 12,000 | 120 | 6,000 |
 
-The measurements cover proof-file read and parse, the normal file ingestion
-path for JUnit and CTRF with a mix of outcomes, mapping read and application,
-and discovery and lint of TypeScript and Python source. These are not browser,
-pipeline, end-to-end, or above-cap streaming benchmarks.
-
-The JSON records the exact fixture sizes and fingerprint, target Git revision
-and whether build inputs changed, Node and OS, CPU model, available parallelism,
-and memory. Each workload runs in a separate Node process without `NODE_OPTIONS`.
-Its first iteration warms up the path; the report contains the elapsed samples
-and their median after warm-up. Peak RSS is the workload process's maximum
-resident memory in KiB; it includes Node startup, warm-up, and all samples, not
-just allocations in okproof. Fixture generation and build time are excluded.
-Cached file reads, runtime load and hardware affect the results; these are
-observations rather than portable performance guarantees.
+Workloads: proof parsing, JUnit/CTRF ingestion, mapping, and TypeScript/Python
+source discovery and lint. No browser, pipeline, or above-cap streaming.
+Reports record fixture sizes and fingerprint, Git revision/build-input
+cleanliness, Node, OS, CPU, parallelism and memory. Each workload runs in a
+separate Node process without `NODE_OPTIONS`; the first iteration warms up.
+Peak RSS (KiB) includes Node startup, warm-up and all samples. Build/fixture
+generation is excluded. Cache, host load and hardware affect timings.
 
 ## Record a baseline and compare
 
@@ -1121,18 +1114,36 @@ node scripts/benchmark.mjs > /tmp/okproof-candidate.json
 node scripts/benchmark.mjs --compare /tmp/okproof-baseline.json /tmp/okproof-candidate.json
 ~~~
 
-Replace `origin/main` with the ref you want as the baseline. Use writable output
-paths appropriate to your shell. Keep the baseline report
-as the record of the revision, fixtures and environment. Prefer a quiet host;
-if a change is flagged, repeat both runs before drawing a conclusion. Comparison
-refuses different recorded environments, fixtures or sample counts. It reports
-a regression when elapsed median or peak RSS increases by at least 50% **and**
-by at least 5 ms or 16 MiB, respectively. These floors ignore small changes on
-small fixtures. Findings are advisory, not exit failures; invalid reports exit
-nonzero.
+Keep the baseline report. Mismatched environments, fixtures or sample counts
+are refused. The legacy comparison flags elapsed median or peak RSS increases
+of at least 50% **and** 5 ms or 16 MiB, respectively. Findings are advisory;
+invalid reports fail. Repeat on a quiet host before drawing conclusions.
 
-For a quick smoke run, add `--profile small --samples 1`. The defaults are both
-profiles and five measured samples each; `--samples` accepts 1 through 15.
+Defaults: both profiles, five measured samples. Use `--profile small --samples 1`
+for a quick smoke; `--samples` accepts 1–15.
+
+## Paired CTRF comparison
+
+In both clean, trusted checkouts run `npm ci && npm run build` with the same
+Node version, then compare on a quiet host (no concurrent builds/tests):
+
+~~~sh
+node scripts/benchmark.mjs --paired ../okproof-baseline . > /tmp/paired.json
+~~~
+
+One fresh process per side per pair, one warm-up then one timed ingestion.
+Alternating AB/BA order, 16–24 even pairs (`--pairs`, default 16), small or
+large fixture (`--profile`, default small); both sides share fixture and
+runtime. Both sides must match TypeScript version, tsconfig, build command and
+locked dependency entries. JSON records revisions, configuration and compiled
+fingerprints, and samples. Freshness checks can miss copied output; the HEAD
+label and compiled fingerprint do not attest build provenance.
+Predeclare `--effect-percent` (1–100, default 50); score each difference against
+the greater of that relative bound or the existing 5 ms/16 MiB floors. If all
+scores meet +1 the result is stable regression, at most -1 stable improvement;
+strictly inside is no material effect observed; otherwise inconclusive.
+Order-specific observed ranges are descriptive, not confidence intervals.
+Findings exit 0; invalid inputs or measurement errors exit 2.
 
 ---
 
