@@ -37,8 +37,8 @@ export function revertReceiptProblem(value: unknown, expectedIds: readonly strin
     }
   }
   if (roster.size !== expected.size) return rerun;
-  // Runs are shared across proof files. A previously passing criterion in this proof means
-  // every changed-source group was run; combined runs can repeat file paths.
+  // Runs are shared across proof files. When a criterion passed at HEAD, enforce the exact
+  // union of recorded changed-source files, allowing paths repeated across combined runs.
   if (hasBaselinePassing) {
     const testedFiles = new Set<string>(runs.flatMap((run) => run.files as string[]));
     if (testedFiles.size !== changedFiles.size || [...changedFiles].some((file) => !testedFiles.has(file))) return rerun;

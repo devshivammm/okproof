@@ -76,7 +76,7 @@ import { spawnSync } from 'node:child_process';
 import { runReportCommand } from './report.js';
 import { pushMissingCriteria } from './sync-push.js';
 import { runMigrateIds } from './stable-ids.js';
-import { EXTRA_FORMATS } from './formats.js';
+import { RESULT_FORMATS } from './formats.js';
 import { runTagHash } from './taghash.js';
 import { runBriefCheckCli } from './brief-cli.js';
 import { packageVersion } from './release-info.js';
@@ -753,8 +753,8 @@ async function main(): Promise<number> {
   if (cmd === 'tag-hash') return runTagHash(args.slice(1));
   if (cmd === 'migrate-ids') return runMigrateIds(args.slice(1));
   if (cmd === 'ingest') {
-    if (format !== undefined && format !== 'junit' && format !== 'ctrf' && !(EXTRA_FORMATS as readonly string[]).includes(format)) {
-      console.error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json. ${USAGE}`);
+    if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) {
+      console.error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr is also supported. ${USAGE}`);
       return 2;
     }
     return runIngest(args.slice(1), {

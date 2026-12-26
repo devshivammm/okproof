@@ -41,6 +41,32 @@ jobs:
       - run: npm ci --ignore-scripts
       # The browser and verifier tests need Node 22 (global WebSocket); on Node 20 they skip themselves, so this leg covers everything else.
       - run: npm test
+      # Native pytest is optional outside this designated CI leg. Re-run only the
+      # existing marker and draft regression files with an isolated pinned runner.
+      - name: Set up Python for native pytest regressions
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        id: native-python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+          update-environment: false
+      - name: Run native pytest regressions without skips
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        timeout-minutes: 5
+        env:
+          NATIVE_PYTHON: ${{ steps.native-python.outputs.python-path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/okproof-pytest.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          "$NATIVE_PYTHON" -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          "$py" -m pip --isolated install --require-hashes --only-binary=:all: --index-url https://pypi.org/simple -r test/requirements-native-pytest.txt
+          "$py" -m pytest --version
+          PATH="$work/venv/bin:$PATH" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONDONTWRITEBYTECODE=1 node --test --test-reporter=tap dist/test/{pytest-marker,draft-pytest-names}.test.js | tee "$work/native.tap"
+          node scripts/check-native-pytest-summary.mjs < "$work/native.tap"
       - run: node dist/src/cli.js check
       - name: llms-full.txt is current
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22

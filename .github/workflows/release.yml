@@ -22,6 +22,7 @@ jobs:
       tarball: ${{ steps.package.outputs.tarball }}
       sha256: ${{ steps.package.outputs.sha256 }}
       assets_name: ${{ steps.package.outputs.assets_name }}
+      producer_attempt: ${{ steps.package.outputs.producer_attempt }}
     permissions:
       contents: read
       id-token: write
@@ -89,7 +90,7 @@ jobs:
           tarball="./okproof-$version.tgz"
           node scripts/pack-smoke.mjs --runner-matrix --retain-tarball "$tarball"
           digest="$(sha256sum "$tarball" | cut -d ' ' -f 1)"
-          printf 'tarball=%s\nsha256=%s\nassets_name=%s\n' "$tarball" "$digest" "release-assets-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          printf 'tarball=%s\nsha256=%s\nassets_name=%s\nproducer_attempt=%s\n' "$tarball" "$digest" "release-assets-${GITHUB_RUN_ATTEMPT}" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       # Generate the bill of materials for the tested archive, binding its digest.
       - name: Generate the SBOM
         env:
@@ -126,6 +127,14 @@ jobs:
           cp "$TARBALL" release-assets/
           cp "$BUNDLE_PATH" "release-assets/okproof-$version.intoto.jsonl"
           cp "okproof-$version.spdx.json" "release-assets/okproof-$version.spdx.json"
+      - name: Create release retention manifest
+        env:
+          DIGEST: ${{ steps.package.outputs.sha256 }}
+          PRODUCER_ATTEMPT: ${{ steps.package.outputs.producer_attempt }}
+          ASSETS_NAME: ${{ steps.package.outputs.assets_name }}
+        run: |
+          test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          node scripts/retain-release-manifest.mjs create release-assets
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           # A failed publish can be retried without overwriting the previous attempt.
@@ -154,11 +163,27 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The verifier is from the exact reviewed release commit, not the downloaded artifact.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           # Use the successful producer attempt, including on downstream-only reruns.
           name: ${{ needs.publish.outputs.assets_name }}
           path: release-assets
+      - name: Verify the retained release manifest
+        env:
+          DIGEST: ${{ needs.publish.outputs.sha256 }}
+          PRODUCER_ATTEMPT: ${{ needs.publish.outputs.producer_attempt }}
+          ASSETS_NAME: ${{ needs.publish.outputs.assets_name }}
+        run: |
+          test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          node scripts/retain-release-manifest.mjs verify release-assets
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

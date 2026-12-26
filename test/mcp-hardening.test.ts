@@ -89,7 +89,7 @@ test('status results: one in-cwd file still works', async () => {
   assert.match(r.text, /Done|1\.1/);
 });
 
-test('format is limited to junit or ctrf for status and explain', async () => {
+test('format rejects unsupported values for status and explain', async () => {
   const { cwd } = await project();
   await writeFile(join(cwd, 'a.xml'), JUNIT);
   for (const name of ['okproof_status', 'okproof_explain']) {
@@ -115,7 +115,7 @@ test('status tool description says results is a single path inside the working d
   const status = tools.find((t) => t.name === 'okproof_status')!;
   const props = (status.inputSchema as { properties: Record<string, { description?: string; enum?: string[] }> }).properties;
   assert.match(props.results!.description!, /ONE .* path inside the working directory/);
-  assert.deepEqual(props.format!.enum, ['junit', 'ctrf']);
+  assert.deepEqual(props.format!.enum, ['junit', 'ctrf', 'testng-otr']);
 });
 
 test('finalize: a symlinked ledger-N.json is refused and the target is unchanged', async (t) => {

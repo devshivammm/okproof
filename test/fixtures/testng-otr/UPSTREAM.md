@@ -1,0 +1,8 @@
+TestNG experimental OTR conformance fixtures, Apache-2.0 (TestNG contributors).
+Source: https://github.com/testng-team/testng/tree/67e092a044405fb7a52d5ef38ef294549fde6098/testng-otr/src/test/resources/fixtures
+Revision 67e092a044405fb7a52d5ef38ef294549fde6098, draft PR #4047.
+The producer's fixture generation normalizes IDs/timestamps and stack trace paths from real runner executions.
+Hierarchy fixtures are byte-identical to upstream. Event fixtures add a single trailing newline to the upstream files. No downstream run or adoption implied.
+License: https://github.com/testng-team/testng/blob/67e092a044405fb7a52d5ef38ef294549fde6098/LICENSE.txt
+
+Supported subset: the opt-in experimental TestNG extension only, not general OTR. Use one complete event OR hierarchy document. The XML core namespaces are 0.2.0, and TestNG extension namespace is experimental/0.1.0. Node IDs repeat in the hierarchy to compensate for the converter dropping event IDs; digest of explicit run + node IDs is advisory identity within a run only, not across builds. Unknown history is never a zero-retry result. The reader does not follow attachments, DTDs, external schema URLs or infer assertions from stack traces. It is a bounded structural/semantic subset reader, not full XSD validation. Missing baseline invocation, unknown histories, failed configuration and incompatible report format block this experimental input. Use explicit mapping of actual native names, not tags inferred from parameter values, descriptions, or arbitrary CustomAttribute. The upstream fixtures were normalized by their own generation tests, not executed independently by this repository. TestNG draft remains unmerged/unpublished.

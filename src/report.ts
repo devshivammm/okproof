@@ -76,7 +76,7 @@ const REPORT_CSS = `
 .report-decision:has(.failed){border-left-color:var(--bad)}.report-decision:has(.met){border-left-color:var(--ok)}.report-decision strong{font-size:1.5rem;display:block;text-transform:capitalize}
 .report-decision .report-met-count{font-size:1.2rem;font-weight:700;text-align:end}
 .report-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.5rem;margin:.75rem 0 1rem}.report-counts div{border:1px solid var(--line);padding:.45rem .65rem;border-radius:6px;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}.report-counts dt{font-size:.85rem;overflow-wrap:anywhere}.report-counts dd{font-size:1.15rem;font-weight:700;margin:0;order:-1}
-.report-attention{list-style:none;margin:.5rem 0 1.2rem;padding:0;display:grid;gap:.5rem}.report-attention li{border:1px solid var(--line);border-radius:8px;padding:.85rem;min-width:0;overflow-wrap:anywhere}.report-attention li p{margin:.35rem 0}.report-attention-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;flex-wrap:wrap}.report-attention-head code{overflow-wrap:anywhere}.report-status{font-size:.8rem;font-weight:700;display:inline-block;border:1px solid currentColor;border-radius:4px;padding:.1rem .4rem}.report-status.wrong-build{color:var(--bad)}.report-status.partial{color:var(--warn)}.report-counts .wrong-build{color:var(--bad)}.report-counts .partial,.report-ui td.partial{color:var(--warn)}
+.report-attention{list-style:none;margin:.5rem 0 1.2rem;padding:0;display:grid;gap:.5rem}.report-attention li{border:1px solid var(--line);border-radius:8px;padding:.85rem;min-width:0;overflow-wrap:anywhere}.report-attention li p{margin:.35rem 0}.report-attention-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;flex-wrap:wrap}.report-attention-head code{overflow-wrap:anywhere}.report-status{font-size:.8rem;font-weight:700;display:inline-block;border:1px solid currentColor;border-radius:4px;padding:.1rem .4rem}.report-status.wrong-build{color:var(--bad)}.report-status.partial{color:var(--warn)}.report-counts .wrong-build,.report-ui td.wrong-build{color:var(--bad)}.report-counts .partial,.report-ui td.partial{color:var(--warn)}
 .report-assertion-origin{margin-block-start:.25rem}
 .report-source{margin:.5rem 0 1.2rem;padding:.35rem 0;border-block:1px solid var(--line);overflow-wrap:anywhere}.report-source summary{cursor:pointer;min-height:24px;font-weight:600}.report-source p{margin:.45rem 0}.report-ui .wrap{max-width:100%}.report-ui th,.report-ui td{overflow-wrap:anywhere}.report-ui h3{font-size:1.03rem}
 .report-ui th[scope="col"]{overflow-wrap:normal}
@@ -174,13 +174,14 @@ export function reportTable(caption: string, columns: readonly string[], rows: s
 
 function historyTable(rows: ReportRun[], caption: string): string {
   const hasPartial = rows.some(({ ledger }) => ledger.entries.some(e => e.verdict === 'partial'));
+  const hasWrongBuild = rows.some(({ ledger }) => ledger.entries.some(e => e.verdict === 'wrong-build'));
   const body = rows
     .map(({ label, ledger }) => {
       const c = countEntries(ledger.entries);
-      return `<tr><th scope="row">${esc(label)}</th><td>${c.verdicts.met} / ${c.total}</td><td class="failed">${c.verdicts.failed}</td><td class="unproven">${c.verdicts.unproven}</td><td class="untested">${c.verdicts.untested}</td><td class="insufficient">${c.verdicts.insufficient}</td>${hasPartial ? `<td class="partial">${c.verdicts.partial}</td>` : ''}<td class="flaky">${c.flaky}</td><td>${ledger.proven ? '<span class="met">proven</span>' : '<span class="failed">not proven</span>'}</td></tr>`;
+      return `<tr><th scope="row">${esc(label)}</th><td>${c.verdicts.met} / ${c.total}</td><td class="failed">${c.verdicts.failed}</td><td class="unproven">${c.verdicts.unproven}</td><td class="untested">${c.verdicts.untested}</td><td class="insufficient">${c.verdicts.insufficient}</td>${hasPartial ? `<td class="partial">${c.verdicts.partial}</td>` : ''}${hasWrongBuild ? `<td class="wrong-build">${c.verdicts['wrong-build']}</td>` : ''}<td class="flaky">${c.flaky}</td><td>${ledger.proven ? '<span class="met">proven</span>' : '<span class="failed">not proven</span>'}</td></tr>`;
     })
     .join('');
-  return reportTable(caption, ['Run', 'Met', 'Failed', 'Unproven', 'Untested', 'Insufficient', ...(hasPartial ? ['Partial'] : []), 'Flaky tests', 'Result'], body);
+  return reportTable(caption, ['Run', 'Met', 'Failed', 'Unproven', 'Untested', 'Insufficient', ...(hasPartial ? ['Partial'] : []), ...(hasWrongBuild ? ['Wrong build'] : []), 'Flaky tests', 'Result'], body);
 }
 
 function criteriaTable(ledger: Ledger): string {

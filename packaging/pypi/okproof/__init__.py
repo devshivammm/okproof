@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 
-__version__ = "0.6.1"
+__version__ = "0.6.2"
 
 NODE_HELP = (
     "okproof needs Node.js 20 or newer (it provides npx). Install it from https://nodejs.org and run this again.\n"

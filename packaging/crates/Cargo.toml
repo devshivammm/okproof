@@ -1,6 +1,6 @@
 [package]
 name = "okproof"
-version = "0.6.1"
+version = "0.6.2"
 edition = "2021"
 description = "Launcher for okproof, which checks a pull request against its issue's acceptance criteria, criterion by criterion. It runs the okproof npm package."
 license = "Apache-2.0"

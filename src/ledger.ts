@@ -41,6 +41,10 @@ export interface TestOutcome {
   assertions?: number;
   /** Complete observed producer attempt sequence; absent means history is unknown. Never grades proof. */
   retryHistory?: RetryAttempt[];
+  /** SHA-256 of a bounded native Allure historyId; case identity only, never assertion or retry proof. */
+  allureHistoryDigest?: string;
+  /** Digest of producer-reported run + logical invocation IDs; only when attempt history is complete. */
+  otrInvocationDigest?: string;
   /** Set to `lint` when the runner gave no count and `assertions` was filled in because lint found a real assertion in the source (static evidence, recorded in the ledger as `lint-upgraded`). */
   assertionsFrom?: 'lint';
   /** Set by lint: criterion ids this test claims but shares no key word with. Such a test cannot lift those criteria to E2. */
@@ -311,7 +315,8 @@ export function renderLedgerMarkdown(ledger: Ledger, options: RenderLedgerOption
 }
 
 const MAX_ENTRIES = 5_000;
-const MAX_TESTS_PER_ENTRY = 1_000;
+/** Also bounds conservative native-case expansion before criterion mapping is applied. */
+export const MAX_TESTS_PER_ENTRY = 1_000;
 const MAX_STRING = 10_000;
 const MAX_LIST = 1_000;
 const MAX_PROBLEMS = 20;
@@ -444,6 +449,8 @@ function check(value: unknown, problems: string[]): void {
         // Runner statuses are open-ended (passed, failed, flaky, skipped, timed-out, interrupted, ...): require a non-empty string.
         if (str(t.status, `${where}.tests[${j}].status`) && t.status === '') problems.push(`${where}.tests[${j}].status must not be empty`);
         optStr(t.evidence, `${where}.tests[${j}].evidence`);
+        if (t.otrInvocationDigest !== undefined && !(typeof t.otrInvocationDigest === 'string' && /^[0-9a-f]{64}$/.test(t.otrInvocationDigest))) problems.push(`${where}.tests[${j}].otrInvocationDigest must be a lowercase SHA-256 digest`);
+        if (t.allureHistoryDigest !== undefined && !(typeof t.allureHistoryDigest === 'string' && /^[0-9a-f]{64}$/.test(t.allureHistoryDigest))) problems.push(`${where}.tests[${j}].allureHistoryDigest must be a lowercase SHA-256 digest`);
         if (t.assertions !== undefined && !(typeof t.assertions === 'number' && Number.isInteger(t.assertions) && t.assertions >= 0)) problems.push(`${where}.tests[${j}].assertions must be a whole number`);
         if (t.retryHistory !== undefined && !retryHistoryForStatus(t.retryHistory, t.status)) problems.push(`${where}.tests[${j}].retryHistory must be a bounded contiguous sequence of observed retry ordinals and statuses`);
       });

@@ -158,7 +158,12 @@ queries npm.
   the version but the publish job failed, do not rerun publication or publish manually. Keep
   `v0` on the previous verified release. Recover the exact tested tarball, matching SBOM and
   attestation from the retained workflow artifacts for the verified publishing attempt,
-  using a separately reviewed recovery. If any original asset cannot be recovered and
+  using a separately reviewed recovery. New retained artifacts include a canonical
+  release-manifest.json binding the exact producer run and attempt, tagged commit and
+  three file digests. The normal downstream job checks that manifest before attaching
+  the same three public assets; the manifest stays in the retained artifact. Older
+  three-member artifacts did not include a manifest: never manufacture one for recovery.
+  If any original asset cannot be recovered and
   verified, stop and prepare a reviewed patch release
   through the normal workflow. Do not repoint `v0` to an unverified release.
 - **Rolling back `v0`.** Run the **Repoint major tag** workflow from the Actions tab with the

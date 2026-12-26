@@ -48,6 +48,14 @@ An **entry** has `id`, `text`, `verdict`, `tests` (the outcomes of the claiming 
 
 `verdict` is one of: `met`, `failed`, `unproven`, `untested`, `insufficient`, `flaky`, `partial`, `wrong-build`. A criterion is `met` only when a claiming test passed, asserted, and the evidence level reached the required level.
 
+#### Native Allure case identity
+
+An outcome in `entries[].tests[]` MAY carry `allureHistoryDigest`, a 64-character lowercase hexadecimal SHA-256 digest. The native Allure adapter derives it only from a runner-reported `historyId` matching `[A-Za-z0-9_-]{1,256}` (ASCII). Missing or invalid identities are not inferred or truncated. Ordinary CTRF input does not supply this field. Neither raw history IDs nor raw parameters are added to the ledger by this identity adapter.
+
+The existing file, classname, suite and title key is still required to correlate observations. Across result files, distinct native identities may distinguish cases within an unambiguous key; equal identities merge to the worst observed status and weakest assertion count. If any observation for a key lacks a valid identity, is flaky, carries assertion counts, or repeats that key inside one file, the entire key falls back to legacy merging without the digest. Legacy same-file duplicate rows are retained. If the combined run contains more than 1,000 raw parsed outcomes, no native identity expansion is attempted; this preserves the existing saved-ledger per-entry limit without claiming legacy inputs are always within it.
+
+The digest is stable and linkable, not anonymization or proof of independent execution. Review result and ledger contents before sharing. It does not establish an assertion, retry history, a stronger evidence level, or semantic correctness. A saved v1 ledger with this optional field is accepted by the published 0.6.1 reader, which does not interpret it; re-ingesting the same reports with 0.6.1 uses its original merge behavior. Readers implementing this extension validate the field when present. The schema version remains 1.
+
 ### 2.4 Evidence levels
 
 | Level | Meaning |

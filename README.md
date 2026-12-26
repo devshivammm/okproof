@@ -175,6 +175,6 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 
 ---
 
-Examples use published npm **0.6.1**. The core CLI/MCP requires Node 20+; the browser verifier requires Node 22+. No runtime dependencies. `main` can contain unreleased features, and minor versions may break APIs before 1.0. See [releases](https://github.com/okproof/okproof/releases).
+Examples use npm **0.6.1**. CLI/MCP: Node 20+; browser verifier: Node 22+. No runtime dependencies. `main` may contain unreleased features; minor versions may break APIs before 1.0. See [releases](https://github.com/okproof/okproof/releases).
 
-[Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE) · [Changelog](CHANGELOG.md)
+[Contribute](CONTRIBUTING.md) · [Credits](CONTRIBUTING.md#contributors) · [Security](SECURITY.md) · [Apache-2.0](LICENSE) · [Changelog](CHANGELOG.md)

@@ -10,10 +10,11 @@ import { readdir } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseCTRF } from './ctrf.js';
 import { commonRetryHistory } from './retry-history.js';
-import { EXTRA_FORMATS, convertExtraFormat } from './formats.js';
+import { parseTestngOtr, TESTNG_OTR_FORMAT } from './testng-otr.js';
+import { RESULT_FORMATS, convertExtraFormat } from './formats.js';
 import { inspectResults, type ResultsMeta } from './results-meta.js';
-import { MAX_RESULTS_BYTES, parseJUnit } from './junit.js';
-import type { TestOutcome } from './ledger.js';
+import { MAX_RESULTS_BYTES, parseJUnit, hasOpenTestReportingRoot, testngReportKind, type TestNGReportKind } from './junit.js';
+import { MAX_TESTS_PER_ENTRY, type TestOutcome } from './ledger.js';
 import { MAX_GLOB_CHARS, globMatch } from './lint.js';
 import { readResultsFileWithSize } from './results-file.js';
 import { MAX_STREAM_BYTES, streamResultsIfLarge } from './results-stream.js';
@@ -22,9 +23,15 @@ export const sha256Hex = (text: string): string => createHash('sha256').update(t
 
 /** Parses a results file; the format is guessed from the extension and first character unless given. */
 export function parseResults(text: string, file: string, format?: string): TestOutcome[] {
-  if (format !== undefined && format !== 'junit' && format !== 'ctrf' && !(EXTRA_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json.`);
+  if (format === TESTNG_OTR_FORMAT) return parseTestngOtr(text).outcomes;
+  if (hasOpenTestReportingRoot(text)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported.');
+  if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr is also supported.`);
   const extra = convertExtraFormat(text, file, format);
-  if (extra) return parseCTRF(extra);
+  if (extra) return parseCTRF(extra).map((outcome, i) => {
+    // Only the native Allure adapter provides this field. Ordinary CTRF input does not.
+    const identity = extra.results.tests[i]?.allureHistoryDigest;
+    return identity === undefined ? outcome : { ...outcome, allureHistoryDigest: identity };
+  });
   const kind = format ?? (file.toLowerCase().endsWith('.json') || text.trimStart().startsWith('{') ? 'ctrf' : 'junit');
   return kind === 'ctrf' ? parseCTRF(text) : parseJUnit(text);
 }
@@ -172,18 +179,51 @@ const keyOf = (o: TestOutcome): string => [o.file ?? '', o.classname ?? '', o.su
 /** The weaker of two assertion counts; an unknown count is weaker than any known one. */
 const weaker = (a: number | undefined, b: number | undefined): number | undefined => (a === undefined || b === undefined ? undefined : Math.min(a, b));
 
+const nativeCase = (o: TestOutcome): boolean => typeof o.allureHistoryDigest === 'string' && /^[0-9a-f]{64}$/.test(o.allureHistoryDigest);
+
+/**
+ * Distinguish only wholly identified native groups without assertion data, flaky
+ * observations or same-file ambiguity. Any uncertainty falls back for the entire
+ * legacy key, before quarantine/lint can count an outcome as separate evidence.
+ */
+function distinguishableCases(parts: TestOutcome[][]): Set<string> {
+  const known = new Set<string>();
+  // Mapping can assign every observation to one criterion later. Never expand a
+  // run above the existing saved-ledger reader's per-entry bound; keep legacy behavior.
+  if (parts.reduce((n, rows) => n + rows.length, 0) > MAX_TESTS_PER_ENTRY) return known;
+  for (const rows of parts) for (const o of rows) if (nativeCase(o)) known.add(keyOf(o));
+  if (known.size === 0) return known;
+  for (const rows of parts) {
+    const inFile = new Set<string>();
+    for (const o of rows) {
+      const key = keyOf(o);
+      if (!known.has(key)) continue;
+      if (!nativeCase(o) || o.status === 'flaky' || o.assertions !== undefined || inFile.has(key)) known.delete(key);
+      else inFile.add(key);
+    }
+  }
+  return known;
+}
+
 /**
  * Merges outcomes from several files. The same test (file + classname + suite +
  * name) reported by two different files is one outcome: the worst status wins
  * and the weakest assertion count wins, so a failure in one shard is never hidden
  * by a pass in another. Two identical outcomes inside one file are both kept.
+ * Unambiguous native Allure histories can distinguish separate cases.
  */
 export function mergeOutcomes(parts: TestOutcome[][]): TestOutcome[] {
+  const distinct = distinguishableCases(parts);
   const out: TestOutcome[] = [];
   const seen = new Map<string, { part: number; index: number }>();
   parts.forEach((outcomes, part) => {
-    for (const o of outcomes) {
-      const key = keyOf(o);
+    for (const row of outcomes) {
+      const base = keyOf(row);
+      const keepIdentity = distinct.has(base);
+      // Tuple encoding keeps extended and legacy keys disjoint, even for arbitrary report titles.
+      const key = distinct.size > 0 ? JSON.stringify([base, keepIdentity ? row.allureHistoryDigest : null]) : base;
+      const o = !keepIdentity && row.allureHistoryDigest !== undefined ? { ...row } : row;
+      if (o !== row) delete o.allureHistoryDigest;
       const prior = seen.get(key);
       if (prior && prior.part !== part) {
         const cur = out[prior.index]!;
@@ -210,6 +250,12 @@ function looksLikePlaywrightJUnit(text: string): boolean {
   return text.includes('[[ATTACHMENT|') && text.includes('<testsuite');
 }
 
+function testngWarning(report: TestNGReportKind | undefined, file: string): string | undefined {
+  if (report === 'native') return `okproof: ${file} is native TestNG XML (testng-results), which is unsupported. Use TestNG's JUnit export instead and retain the runner exit status.`;
+  if (report === 'junit') return `okproof: ${file} is TestNG's legacy JUnit export; it may omit criterion tags, logical case identities, assertion counts and retry history. A skipped row does not establish a retry.`;
+  return undefined;
+}
+
 /** Reads, parses and merges every file the specs name. */
 export async function loadResults(
   specs: string[],
@@ -220,6 +266,7 @@ export async function loadResults(
   // literal: every spec is exactly one file path; no globbing (the caller already confined it).
   const paths = opts.literal ? [...new Set(specs.map((s) => resolve(cwd, s)))].sort() : await expandResults(specs, cwd);
   if (paths.length === 0) throw new Error('No test results given.');
+  if (opts.format === TESTNG_OTR_FORMAT && paths.length !== 1) throw new Error('TestNG OTR experimental mode accepts exactly one report file; do not merge event and hierarchy views.');
   const parts: TestOutcome[][] = [];
   const metas: ResultsMeta[] = [];
   const files: ResultsFileRecord[] = [];
@@ -238,6 +285,8 @@ export async function loadResults(
     if (big) {
       total += big.bytes;
       if (big.playwrightJUnit) warnings.push(`okproof: ${rel} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
+      const warning = testngWarning(big.testngReport, rel);
+      if (warning !== undefined) warnings.push(warning);
       warnings.push(`okproof: ${rel} is ${Math.round(big.bytes / (1024 * 1024))} MB; it was read as a stream.`);
       parts.push(big.outcomes);
       metas.push(big.meta);
@@ -255,6 +304,15 @@ export async function loadResults(
     if (looksLikePlaywrightJUnit(text)) {
       warnings.push(`okproof: ${rel} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
     }
+    const warning = testngWarning(opts.format === undefined || opts.format === 'junit' ? testngReportKind(text) : undefined, rel);
+    if (warning !== undefined) warnings.push(warning);
+    if (opts.format === TESTNG_OTR_FORMAT) {
+      const parsed = parseTestngOtr(text);
+      if (parsed.meta.truncated.length) throw new Error('TestNG OTR: cannot gate incomplete report. ' + parsed.meta.truncated.join(' '));
+      parts.push(parsed.outcomes); metas.push(parsed.meta);
+      files.push({ path: rel, sha256: sha256Hex(text) });
+      continue;
+    }
     parts.push(parseResults(text, p, opts.format));
     try {
       metas.push(inspectResults(text, p, opts.format));
@@ -264,7 +322,9 @@ export async function loadResults(
     files.push({ path: rel, sha256: sha256Hex(text) });
   }
   const digest = files.length === 1 ? files[0]!.sha256 : sha256Hex(files.map((f) => `${f.path}:${f.sha256}`).join('\n'));
-  return { outcomes: parts.length === 1 ? parts[0]! : mergeOutcomes(parts), files, digest, metas, warnings };
+  // A single native array still needs identity reconciliation; preserve the legacy fast path otherwise.
+  const outcomes = parts.length === 1 && !parts[0]!.some(row => row.allureHistoryDigest !== undefined) ? parts[0]! : mergeOutcomes(parts);
+  return { outcomes, files, digest, metas, warnings };
 }
 
 /** Where this run came from. Values are read from the environment as given; they are only ever recorded, never used to build a URL. */

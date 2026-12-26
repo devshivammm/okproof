@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "okproof"
-version = "0.6.1"
+version = "0.6.2"
 description = "Launcher for okproof, which checks a pull request against its issue's acceptance criteria, criterion by criterion. It runs the okproof npm package."
 readme = "README.md"
 license = "Apache-2.0"

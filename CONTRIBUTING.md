@@ -84,15 +84,18 @@ Windows is supported and tested in CI. The repo uses LF line endings
 
 ## Commits and sign-off
 
-Every commit must carry a `Signed-off-by` line, which certifies the
+Every non-merge commit must carry a `Signed-off-by` trailer, which certifies the
 [Developer Certificate of Origin](https://developercertificate.org/):
 
 ```bash
 git commit -s -m "Fix JUnit names that contain >"
 ```
 
-You sign off **as yourself**, for work you wrote or have the right to submit. The
-`DCO` check fails the PR if any commit is missing the line. To repair your own commits,
+You sign off **as yourself**, for work you wrote or have the right to submit.
+This declaration is not a cryptographic commit signature (`git commit -S` is
+separate). The `DCO` check fails the PR if a non-merge commit has no matching
+author or committer sign-off in its Git trailer block; a matching line in the
+message body does not count. To repair your own commits,
 verify the PR target branch and commit range first. Sign only commits you can certify:
 
 ```bash
@@ -110,8 +113,15 @@ request, exactly:
 
 > I have read the okproof CLA and I agree to it.
 
-The CLA lets the project relicense or offer commercial terms later while you keep
-the copyright in your contribution. Pull requests without it can't be merged.
+The CLA describes permission to relicense or offer commercial terms while you keep
+the copyright in your contribution. Read the draft and its lawyer-review note
+before signing. For the existing first-contribution check, the maintainer asks
+you to comment as yourself, then re-runs the check; no new commit is needed.
+The Actions job summary links the exact matching comment where available, so
+the maintainer can inspect it directly. An exempt check has not verified a
+consent comment. The comment is an electronic expression of consent, not a
+cryptographic signature or a durable versioned agreement record.
+Pull requests without it can't be merged.
 
 ## Acceptance checklist
 
@@ -150,7 +160,7 @@ workflow job names and required status-check contexts in sync.
 | `test (macos-latest, 22)` | CI | Builds and tests on macOS |
 | `launchers` | CI | Builds the Rust, Docker and Python launchers |
 | `Analyze (javascript-typescript)` | CodeQL | Static security analysis |
-| `signoff` | DCO | Every commit has a `Signed-off-by` matching its author or committer |
+| `signoff` | DCO | Every non-merge commit has a Git `Signed-off-by` trailer matching its author or committer |
 | `review` | Dependency review | No vulnerable dependency (moderate or worse) and no denied licence ([docs/sbom-and-licences.md](docs/sbom-and-licences.md)) |
 | `action` | Action self-test | The GitHub Action proves its own fixture |
 
@@ -202,6 +212,10 @@ something related to the criterion.
 
 okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account.
 Independent technical reviews from other people are welcome.
+
+## Contributors
+
+Thanks to [@devshivammm](https://github.com/devshivammm) for QA and product improvements, including [responsive proof reports](https://github.com/okproof/okproof/pull/346), [MCP evidence diagnostics](https://github.com/okproof/okproof/pull/412), and [native SARIF regression coverage](https://github.com/okproof/okproof/pull/416). See the [project contributors](https://github.com/okproof/okproof/graphs/contributors).
 
 ## Reviews and decisions
 

@@ -8,6 +8,21 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-26
+
+### Added
+
+- Experimental `--format testng-otr` support for one TestNG Open Test Reporting events or hierarchy XML report with the draft TestNG 0.1.0 extension. Preserve producer-reported logical invocations and observed retry history; recovered tests remain flaky, unknown assertion counts remain unknown, and incomplete reports cannot establish acceptance. This is not a generic OTR reader.
+
+### Fixed
+
+- Preserve distinct native Allure case identities across unambiguous result files while retaining legacy merging for ambiguous, flaky, and oversized groups.
+- Compare uncounted JUnit wrappers' declared suite totals with the testcase rows those suites own, while retaining explicit root totals and all observed rows for baseline checks.
+- MCP explanations of fresh results now honor the configured minimum evidence level, so they no longer report an E2 pass when the gate requires E3.
+- Show wrong-build criterion counts in saved HTML run summaries when present, and clarify the revert receipt reader’s changed-source file coverage check.
+- Warn about unsupported native TestNG XML and the evidence limits of its legacy JUnit exporter.
+- Validate contributor DCO sign-offs in the actual Git trailer block rather than matching message prose. Link the observed CLA consent comment in the check summary and clarify the existing contributor signing steps, without changing the agreement or representing a comment as a cryptographic signature.
+
 ## [0.6.1] - 2026-12-25
 
 ### Fixed

@@ -3,12 +3,15 @@
 // Each is read by converting it to a CTRF-shaped object, so the rest of okproof (parser, completeness check, ledger)
 // sees one shape. Sizes are capped by the caller (readResultsFile); every scan here is a single linear pass.
 import { readTag, skipDeclaration, MAX_RESULTS_BYTES } from './junit.js';
+import { createHash } from 'node:crypto';
 
 export const EXTRA_FORMATS = ['trx', 'tap', 'cucumber', 'jest', 'allure', 'playwright-json'] as const;
 export type ExtraFormat = (typeof EXTRA_FORMATS)[number];
+/** Public result input formats. TestNG OTR is an explicit reader, not a CTRF converter. */
+export const RESULT_FORMATS = ['junit','ctrf',...EXTRA_FORMATS,'testng-otr'] as const;
 
 export interface CtrfLike {
-  results: { tests: Array<{ name: string; status: string; duration?: number; filePath?: string; suite?: string; flaky?: boolean }>; summary?: { tests: number }; extra?: Record<string, unknown> };
+  results: { tests: Array<{ name: string; status: string; duration?: number; filePath?: string; suite?: string; flaky?: boolean; allureHistoryDigest?: string }>; summary?: { tests: number }; extra?: Record<string, unknown> };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -285,9 +288,13 @@ export function allureToCtrf(text: string): CtrfLike {
     const status = ALLURE_STATUS[String(r.status).toLowerCase()] ?? 'other';
     const flaky = status === 'passed' && isObj(r.statusDetails) && r.statusDetails.flaky === true;
     const duration = typeof r.start === 'number' && typeof r.stop === 'number' && r.stop >= r.start ? r.stop - r.start : undefined;
+    // Preserve only a bounded opaque native identity; never serialize the runner's raw parameters or historyId.
+    const history = typeof r.historyId === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(r.historyId)
+      ? createHash('sha256').update(r.historyId).digest('hex') : undefined;
     tests.push({
       name: [name, ...tags].join(' '),
       status,
+      ...(history !== undefined ? { allureHistoryDigest: history } : {}),
       ...(duration !== undefined ? { duration } : {}),
       ...(suite ? { suite } : {}),
       ...(flaky ? { flaky: true } : {}),

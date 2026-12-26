@@ -23,15 +23,4 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          missing=0
-          for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
-            author="$(git log -1 --format='Signed-off-by: %an <%ae>' "$sha")"
-            committer="$(git log -1 --format='Signed-off-by: %cn <%ce>' "$sha")"
-            # The sign-off must be the author's or the committer's own, not any Signed-off-by line.
-            if ! git log -1 --format=%B "$sha" | grep -Fxq -e "$author" -e "$committer"; then
-              echo "::error::Commit $sha needs a Signed-off-by line that matches its author or committer ($author). Use git commit -s."
-              missing=1
-            fi
-          done
-          exit $missing
+        run: node scripts/dco-check.mjs

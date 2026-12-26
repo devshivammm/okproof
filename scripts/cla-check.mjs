@@ -24,15 +24,35 @@ export function isSignature(body) {
 }
 
 /**
- * @param {{ author: string, association: string, authorType?: string, comments: Array<{ user?: { login?: string }, body?: string }> }} p
- * @returns {{ ok: boolean, reason: string }}
+ * @param {{ author: string, association: string, authorType?: string, comments: Array<{ id?: number, user?: { login?: string }, body?: string }> }} p
+ * @returns {{ ok: boolean, reason: string, consultedComment?: true, signatureCommentId?: number }}
  */
 export function checkCla({ author, association, authorType, comments }) {
   if (authorType === 'Bot' || String(author).endsWith('[bot]')) return { ok: true, reason: `${author} is a bot; no CLA needed.` };
   if (!CHECKED.has(association)) return { ok: true, reason: `${author} is ${association}; no new CLA needed.` };
-  const signed = comments.some((c) => c?.user?.login === author && isSignature(c.body));
-  if (signed) return { ok: true, reason: `${author} signed the CLA on this pull request.` };
+  const signed = comments.find((c) => c?.user?.login === author && isSignature(c.body));
+  if (signed) {
+    const id = signed.id;
+    return { ok: true, reason: `${author} signed the CLA on this pull request.`, consultedComment: true,
+      ...(typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? { signatureCommentId: id } : {}) };
+  }
   return { ok: false, reason: `${author} has not signed the CLA. Comment exactly: ${CLA_PHRASE}` };
+}
+
+/** A comment is observable consent, not an immutable or cryptographic signature. */
+export function formatClaSummary(result, repo, number) {
+  const pr = `https://github.com/${repo}/pull/${number}`;
+  const agreement = `https://github.com/${repo}/blob/main/CLA.md`;
+  const lines = [`### CLA check: ${result.ok ? 'passed' : 'not signed'}`, '', result.reason, ''];
+  if (!result.ok) {
+    lines.push(`Read [CLA.md](${agreement}), post the exact sentence on [this pull request](${pr}), and ask a maintainer to re-run the CLA check. Commenting alone does not trigger it.`);
+  } else if (result.consultedComment) {
+    lines.push(result.signatureCommentId ? `Observed [author consent comment](${pr}#issuecomment-${result.signatureCommentId}).` : 'Observed author consent; comment link unavailable.');
+    lines.push('This records the comment as observed now, not a cryptographic signature or an immutable agreement record.');
+  } else {
+    lines.push('No new agreement is requested under the existing contributor policy; no consent comment was verified in this check.');
+  }
+  return lines.join('\n') + '\n';
 }
 
 async function listComments(repo, number, token, apiUrl = 'https://api.github.com') {
@@ -60,8 +80,8 @@ async function main(env) {
   console.log(result.reason);
   if (!result.ok) {
     console.log(`::error title=CLA not signed::${result.reason}`);
-    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `### CLA not signed\n\n${result.reason}\n\nSee [CLA.md](../blob/main/CLA.md). The maintainer cannot merge this pull request until the sentence is on the PR.\n`);
   }
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, formatClaSummary(result, REPO, PR_NUMBER));
   return result.ok ? 0 : 1;
 }
 

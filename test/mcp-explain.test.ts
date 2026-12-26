@@ -90,3 +90,20 @@ test('okproof_explain gives a clear error for an unknown criterion, a missing re
   assert.match((await call(cwd, { id: '142.1', results: 5 })).text, /string or an array of strings/);
   assert.match((await call(cwd, { id: '142.1', results: [1] })).text, /string or an array of strings/);
 });
+
+test('fresh explanation honors the operator minimum evidence level like status and gate', async () => {
+  const cwd = await project();
+  const previous = process.env.OKPROOF_MIN_LEVEL;
+  try {
+    for (const [level, verdict] of [['E2', 'met'], ['E3', 'INSUFFICIENT EVIDENCE']] as const) {
+      process.env.OKPROOF_MIN_LEVEL = level;
+      const result = await call(cwd, { id: '142.1', results: 'junit.xml' });
+      assert.equal(result.isError, false);
+      assert.match(result.text, new RegExp(`verdict: ${verdict}\\s+evidence E2/${level}`));
+      if (level === 'E3') assert.match(result.text, /the criterion requires E3/);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.OKPROOF_MIN_LEVEL;
+    else process.env.OKPROOF_MIN_LEVEL = previous;
+  }
+});

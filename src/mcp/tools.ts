@@ -86,10 +86,10 @@ function optString(args: Record<string, unknown>, key: string): string | undefin
 }
 
 /** `format` is a closed set; anything else is refused before it can reach a parser or an error message. */
-function formatArg(args: Record<string, unknown>): 'junit' | 'ctrf' | undefined {
+function formatArg(args: Record<string, unknown>): 'junit' | 'ctrf' | 'testng-otr' | undefined {
   const f = optString(args, 'format');
   if (f === undefined) return undefined;
-  if (f !== 'junit' && f !== 'ctrf') throw new ToolFailure('"format" must be "junit" or "ctrf".');
+  if (f !== 'junit' && f !== 'ctrf' && f !== 'testng-otr') throw new ToolFailure('"format" must be "junit", "ctrf" or "testng-otr".');
   return f;
 }
 
@@ -308,8 +308,8 @@ const okproof_status: ToolDefinition = {
     properties: {
       dir: { type: 'string', description: 'Folder holding proof files and ledgers, relative to the working directory. Default ".okproof".' },
       issue: { type: 'string', description: 'Only report this issue (matches /^[\\w-]+$/). Default: every proof file.' },
-      results: { type: 'string', description: 'ONE JUnit XML or CTRF JSON file path inside the working directory (a single path: no line breaks, no globs, no paths outside it). When given, the ledgers are rebuilt in memory from it (as okproof gate --results does in CI) and committed ledgers are ignored.' },
-      format: { type: 'string', enum: ['junit', 'ctrf'], description: 'junit or ctrf. Default: guessed from the results file.' },
+      results: { type: 'string', description: 'ONE supported report file path inside the working directory (experimental testng-otr requires explicit format) (a single path: no line breaks, no globs, no paths outside it). When given, the ledgers are rebuilt in memory from it (as okproof gate --results does in CI) and committed ledgers are ignored.' },
+      format: { type: 'string', enum: ['junit', 'ctrf', 'testng-otr'], description: 'junit, ctrf or experimental testng-otr. Default: guessed from the results file.' },
       json: { type: 'boolean', description: 'Answer with JSON instead of text: { done, met, total, todo: [{ issue, id, verdict, action, tag }], warnings }. The todo list is the work left, one item per unmet criterion; an agent can work through it and call again until done is true.' },
     },
     additionalProperties: false,
@@ -447,14 +447,14 @@ const okproof_ingest_junit: ToolDefinition = {
   name: 'okproof_ingest_junit',
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   description:
-    'Turn a JUnit XML or CTRF JSON test report (from Playwright, Jest, Vitest, pytest, ...) into okproof ledgers by matching test names that contain ' +
+    'Turn a supported test report (JUnit XML, CTRF JSON or explicit experimental testng-otr) into okproof ledgers by matching test names that contain ' +
     '[okproof:<issue>.<n>] tags. Run your tests with a JUnit reporter first, then call this, then call okproof_status. ' +
     'Never posts to GitHub. The file must be inside the working directory.',
   inputSchema: {
     type: 'object',
     properties: {
-      file: { type: 'string', description: 'Path to the JUnit XML or CTRF JSON file (one path), relative to the working directory.' },
-      format: { type: 'string', enum: ['junit', 'ctrf'], description: 'junit or ctrf. Default: guessed from the file.' },
+      file: { type: 'string', description: 'Path to one report inside the working directory (experimental testng-otr requires explicit format).' },
+      format: { type: 'string', enum: ['junit', 'ctrf', 'testng-otr'], description: 'junit, ctrf or experimental testng-otr. Default: guessed from the file.' },
       dir: { type: 'string', description: 'Folder holding proof files; ledgers are written here. Default ".okproof".' },
     },
     required: ['file'],
@@ -645,17 +645,17 @@ const okproof_explain: ToolDefinition = {
   annotations: { readOnlyHint: true, openWorldHint: false },
   description:
     'Read-only. Explains why ONE criterion is in the state it is in: which tests claim it, what each one did (status, assertions, evidence) and a sentence on the verdict. ' +
-    'Give the criterion id from okproof_criteria, for example "142.3". Without "results" it reads the committed ledger, which may be stale; pass the JUnit or CTRF file(s) from this working directory to explain from fresh results. ' +
+    'Give the criterion id from okproof_criteria, for example "142.3". Without "results" it reads the committed ledger, which may be stale; pass supported report file(s) from this working directory to explain from fresh results. Experimental testng-otr requires one explicitly formatted report. ' +
     'Same text as the okproof explain command. Paths must stay inside the working directory.',
   inputSchema: {
     type: 'object',
     properties: {
       id: { type: 'string', description: 'Criterion id, e.g. "142.3" (the part inside [okproof:...]).' },
       results: {
-        description: 'One results file path, or an array of them (JUnit XML or CTRF JSON), each a single path inside the working directory (no line breaks, no globs).',
+        description: 'Supported results path(s) inside the working directory (no line breaks, no globs). Experimental testng-otr requires one file and explicit format.',
         anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
       },
-      format: { type: 'string', enum: ['junit', 'ctrf'], description: 'junit or ctrf. Default: guessed from the results file.' },
+      format: { type: 'string', enum: ['junit', 'ctrf', 'testng-otr'], description: 'junit, ctrf or experimental testng-otr. Default: guessed from the results file.' },
       dir: { type: 'string', description: 'Folder holding proof files, relative to the working directory. Default ".okproof".' },
     },
     required: ['id'],
@@ -670,7 +670,8 @@ const okproof_explain: ToolDefinition = {
     }
     const list = raw === undefined || raw === null ? [] : Array.isArray(raw) ? (raw as string[]) : [raw];
     const results = list.map((r) => resultsPath(ctx.cwd, r, 'results'));
-    const out = await explainCriterion({ id, dirs: [abs], results, shownDirs: [shown] }, { format: formatArg(args), strictAssertions: process.env.OKPROOF_STRICT_ASSERTIONS === '1' });
+    const policy = policyFromEnv();
+    const out = await explainCriterion({ id, dirs: [abs], results, shownDirs: [shown] }, { format: formatArg(args), strictAssertions: policy.strictAssertions, minLevel: policy.minLevel });
     if (!out.ok) throw new ToolFailure(out.error);
     return [EXPLAIN_NOTE, '', ...out.lines].join('\n');
   },

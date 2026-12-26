@@ -6,7 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { Browser, findChrome } from '../src/driver/index.js';
-import { type Ledger } from '../src/ledger.js';
+import { checkBuild } from '../src/build-identity.js';
+import { buildLedger, type Ledger } from '../src/ledger.js';
+import { parseProof } from '../src/proof.js';
 import { buildReportHtml } from '../src/report.js';
 import { cleanEnv } from './helpers/clean-env.js';
 
@@ -31,6 +33,44 @@ test('saved run summaries include a partial count only when the represented runs
   const recovered = buildReportHtml([{ label: 'partial', ledger: partial }, { label: 'complete', ledger: complete }]);
   assert.equal(recovered.match(/<th scope="col">Partial<\/th>/g)?.length, 1);
   assert.equal(recovered.match(/<td class="partial">1<\/td>/g)?.length, 1);
+});
+
+test('saved run summaries expose wrong-build verdict counts only for represented runs', () => {
+  const proof = parseProof('## #77 Palette\n- [ ] {#color} Trim color token\n- [ ] {#width} Measure token width\n');
+  const outcomes = [
+    { title: 'trim [okproof:77.color]', status: 'passed' as const, assertions: 2 },
+    { title: 'width [okproof:77.width]', status: 'passed' as const, assertions: 2 },
+  ];
+  const expected = 'a'.repeat(40);
+  const ledger = (commit: string) => buildLedger(proof, outcomes, {
+    run: { build: checkBuild({ commits: [expected] }, { commit, source: 'results' }) },
+  });
+  const bad = ledger('b'.repeat(40)), good = ledger(expected);
+  assert.deepEqual(bad.entries.map(e => e.verdict), ['wrong-build', 'wrong-build']);
+  assert.equal(bad.proven, false);
+  assert.deepEqual(good.entries.map(e => e.verdict), ['met', 'met']);
+  assert.equal(good.proven, true);
+  const before = JSON.stringify([bad, good]);
+  const table = (html: string, caption: string): string => {
+    const start = html.indexOf('<caption>' + caption + '</caption>');
+    assert.ok(start >= 0, caption);
+    return html.slice(start, html.indexOf('</table>', start));
+  };
+  const counts = (html: string) => [...html.matchAll(/<td class="wrong-build">(\d+)<\/td>/g)].map(match => Number(match[1]));
+  const recovered = buildReportHtml([{ label: 'bad', ledger: bad }, { label: 'good', ledger: good }]);
+  const history = table(recovered, 'Run history for issue #77');
+  const latest = table(recovered, 'Latest supplied run for issue #77');
+  assert.match(history, /<th scope="col">Wrong build<\/th>/);
+  assert.deepEqual(counts(history), [2, 0]);
+  assert.doesNotMatch(latest, /<th scope="col">Wrong build<\/th>/);
+  assert.deepEqual(counts(latest), []);
+  const badOnly = table(buildReportHtml([{ label: 'bad', ledger: bad }]), 'Latest supplied run for issue #77');
+  assert.match(badOnly, /<th scope="col">Wrong build<\/th>/);
+  assert.deepEqual(counts(badOnly), [2]);
+  const goodOnly = table(buildReportHtml([{ label: 'good', ledger: good }]), 'Latest supplied run for issue #77');
+  assert.doesNotMatch(goodOnly, /<th scope="col">Wrong build<\/th>/);
+  assert.deepEqual(counts(goodOnly), []);
+  assert.equal(JSON.stringify([bad, good]), before);
 });
 
 test('partial attention asks for complete results before adding tests and retains other recorded actions', () => {
