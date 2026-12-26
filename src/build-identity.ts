@@ -136,7 +136,7 @@ export async function assessMeta(meta: ResultsMeta | undefined, env: Record<stri
   const build = checkBuild(resolveExpectation(env), recordedIdentity(meta, env));
   if (build) out.build = build;
   const otr=meta?.format==='testng-otr';
-  const baseline = await resolveBaseline(env.OKPROOF_BASELINE, otr?'testng-otr':undefined);
+  const baseline = await resolveBaseline(env.OKPROOF_BASELINE, otr?'testng-otr':meta?.format==='go-json'?'go-json':undefined);
   const partial = assessCompleteness(meta, baseline);
   if(otr && partial.partial) throw new Error('TestNG OTR: incomplete experimental report. ' + partial.reasons.join(' '));
   if (partial.partial) out.partial = partial;

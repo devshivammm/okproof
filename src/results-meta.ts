@@ -12,10 +12,11 @@ import { readTag, skipDeclaration, MAX_RESULTS_BYTES, hasOpenTestReportingRoot }
 import { readResultsFile } from './results-file.js';
 import { streamResultsIfLarge } from './results-stream.js';
 import { convertExtraFormat } from './formats.js';
+import { parseGoJson, GO_JSON_FORMAT } from './go-json.js';
 import { parseTestngOtr, TESTNG_OTR_FORMAT } from './testng-otr.js';
 
 export interface ResultsMeta {
-  format: 'junit' | 'ctrf' | typeof TESTNG_OTR_FORMAT;
+  format: 'junit' | 'ctrf' | typeof TESTNG_OTR_FORMAT | typeof GO_JSON_FORMAT;
   /** Testcases actually present. */
   testcases: number;
   /** What the file's own summary says (JUnit tests= on the outer suite(s), CTRF results.summary.tests). */
@@ -138,6 +139,7 @@ export function inspectCtrf(text: string): ResultsMeta {
 /** Same format guess as parseResults: an explicit format, else .json or a leading "{" means CTRF. */
 export function inspectResults(text: string, file: string, format?: string): ResultsMeta {
   if (format === TESTNG_OTR_FORMAT) return parseTestngOtr(text).meta;
+  if (format === GO_JSON_FORMAT) return parseGoJson(text).meta;
   if (hasOpenTestReportingRoot(text)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported.');
   const extra = convertExtraFormat(text, file, format);
   if (extra) return inspectCtrf(JSON.stringify(extra));
@@ -153,7 +155,7 @@ export interface Completeness {
 }
 
 /** Baseline: a whole number (the testcases a complete run has), or a path to an earlier results file. */
-export async function resolveBaseline(value: string | undefined, format?: typeof TESTNG_OTR_FORMAT): Promise<number | undefined> {
+export async function resolveBaseline(value: string | undefined, format?: typeof TESTNG_OTR_FORMAT | typeof GO_JSON_FORMAT): Promise<number | undefined> {
   if (value === undefined || value.trim() === '') return undefined;
   const v = value.trim();
   if (/^\d{1,9}$/.test(v)) return Number(v);

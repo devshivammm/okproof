@@ -1,0 +1,18 @@
+{"Time":"2026-12-26T13:53:02.605754547+05:30","Action":"start","Package":"example.test/neutral/pausedattr"}
+{"Time":"2026-12-26T13:53:02.626910629+05:30","Action":"run","Package":"example.test/neutral/pausedattr","Test":"TestParent"}
+{"Time":"2026-12-26T13:53:02.628229948+05:30","Action":"output","Package":"example.test/neutral/pausedattr","Test":"TestParent","Output":"=== RUN   TestParent\n"}
+{"Time":"2026-12-26T13:53:02.632166482+05:30","Action":"run","Package":"example.test/neutral/pausedattr","Test":"TestParent/child"}
+{"Time":"2026-12-26T13:53:02.632174484+05:30","Action":"output","Package":"example.test/neutral/pausedattr","Test":"TestParent/child","Output":"=== RUN   TestParent/child\n"}
+{"Time":"2026-12-26T13:53:02.632177589+05:30","Action":"output","Package":"example.test/neutral/pausedattr","Test":"TestParent/child","Output":"=== PAUSE TestParent/child\n"}
+{"Time":"2026-12-26T13:53:02.632179231+05:30","Action":"pause","Package":"example.test/neutral/pausedattr","Test":"TestParent/child"}
+{"Time":"2026-12-26T13:53:02.632320986+05:30","Action":"attr","Package":"example.test/neutral/pausedattr","Test":"TestParent/child","Key":"category","Value":"paused"}
+{"Time":"2026-12-26T13:53:02.632325242+05:30","Action":"output","Package":"example.test/neutral/pausedattr","Test":"TestParent/child","Output":"=== ATTR  TestParent/child category paused\n"}
+{"Time":"2026-12-26T13:53:02.632328838+05:30","Action":"cont","Package":"example.test/neutral/pausedattr","Test":"TestParent/child"}
+{"Time":"2026-12-26T13:53:02.632430341+05:30","Action":"output","Package":"example.test/neutral/pausedattr","Test":"TestParent/child","Output":"=== CONT  TestParent/child\n"}
+{"Time":"2026-12-26T13:53:02.632523873+05:30","Action":"output","Package":"example.test/neutral/pausedattr","Test":"TestParent/child","Output":"--- PASS: TestParent/child (0.00s)\n"}
+{"Time":"2026-12-26T13:53:02.632527439+05:30","Action":"pass","Package":"example.test/neutral/pausedattr","Test":"TestParent/child","Elapsed":0}
+{"Time":"2026-12-26T13:53:02.63253494+05:30","Action":"output","Package":"example.test/neutral/pausedattr","Test":"TestParent","Output":"--- PASS: TestParent (0.02s)\n"}
+{"Time":"2026-12-26T13:53:02.632537564+05:30","Action":"pass","Package":"example.test/neutral/pausedattr","Test":"TestParent","Elapsed":0.02}
+{"Time":"2026-12-26T13:53:02.632635001+05:30","Action":"output","Package":"example.test/neutral/pausedattr","Output":"PASS\n"}
+{"Time":"2026-12-26T13:53:02.633615973+05:30","Action":"output","Package":"example.test/neutral/pausedattr","Output":"ok  \texample.test/neutral/pausedattr\t0.027s\n"}
+{"Time":"2026-12-26T13:53:02.633724797+05:30","Action":"pass","Package":"example.test/neutral/pausedattr","Elapsed":0.028}

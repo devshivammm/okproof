@@ -3393,6 +3393,7 @@ Source file: docs/results-formats.md
 
 Notes: these adapters do not import assertion counts; JUnit's unknown-count rules apply.
 TestNG JUnit may lose case IDs, assertions and retry data. Experimental `--format testng-otr` reads one event OR hierarchy report with `https://testng.org/otr/experimental/0.1.0`, not general OTR. Complete producer IDs/history required; recovery stays flaky, assertions unknown. Map reported titles explicitly. No mixed reports; numeric or same-format baseline. Incomplete reports block; retain runner exit.
+Explicit `--format go-json`: one buffered `go test -json -count=1` stdout file, no globs or repeats. Package and exact test name identify results; assertion counts, source and retries are unknown. Map names explicitly; same names across packages may both match. Open lifecycles, build or unattributed package failures and malformed streams reject. Ignore attributes; mixed benchmark/profiling runs are unsupported. Keep the runner exit; missing whole packages are unknown.
 TAP reads only top-level tests; tags on indented subtests are ignored.
 A TAP plan (`1..N`) larger than observed tests, `Bail out!`, a Jest file that failed to run, or TRX `ResultSummary` outcome `Aborted` marks the run incomplete. TAP accepts `# SKIP` and `# SKIPPED`. For VSTest `Failed`, only the explicit English `RunInfo` error "The active test run was aborted." (optional "Reason: ..." suffix) also marks incomplete; ordinary, unrecognized or localized messages do not. In Cucumber JSON a scenario tag `@okproof:7.1` becomes `[okproof:7.1]` on the test title; a scenario
 with any failed step or failed hook (the `before`/`after` lists Cucumber-JVM and Ruby write, on the scenario or on a step) fails, one with undefined or skipped steps counts as skipped. In Allure results each test is its own file: pass the glob `'allure-results/*-result.json'` (quoted), or the
@@ -3416,7 +3417,7 @@ Files up to 50 MB are buffered. Larger JUnit/CTRF files stream up to 2 GB:
 
 - JUnit XML is read in 1 MB pieces. Only suites, testcases, failure/error/skipped/rerun markers and properties are retained; text, CDATA and comments are dropped. Outcomes and completeness match buffered parsing. Retained structure over 50 MB is refused.
 - CTRF streams `results.tests` individually (16 MB per entry), keeping `results.summary`, `results.extra`, `results.environment` and top-level `extra` for completeness. Brackets are checked throughout; unread contents are not.
-- TRX, TAP, Cucumber, Jest, Allure, Playwright JSON and experimental TestNG OTR are buffered; above 50 MB use smaller reports or JUnit/CTRF. Auto-detection uses report shape, not nested metadata field names.
+- TRX, TAP, Cucumber, Jest, Allure, Playwright JSON experimental TestNG OTR and Go JSON are buffered; above 50 MB use smaller reports or JUnit/CTRF. Auto-detection uses report shape, not nested metadata field names.
 
 Run limits: 2 GiB total (one streamed file may use it), plus 200 MiB buffered total. Both count input bytes including Unicode and UTF-8 BOM. Split runs or omit noisy `system-out` if a limit is exceeded.
 

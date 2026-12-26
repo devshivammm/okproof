@@ -754,7 +754,7 @@ async function main(): Promise<number> {
   if (cmd === 'migrate-ids') return runMigrateIds(args.slice(1));
   if (cmd === 'ingest') {
     if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) {
-      console.error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr is also supported. ${USAGE}`);
+      console.error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr and go-json are also supported. ${USAGE}`);
       return 2;
     }
     return runIngest(args.slice(1), {
