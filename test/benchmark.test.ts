@@ -85,3 +85,89 @@ test('benchmark rejects invalid selector and sample counts', () => {
     assert.equal(result.stdout, '');
   }
 });
+
+test('paired benchmark associates balanced runs by side, not by position', async () => {
+  const moduleUrl = new URL('../../scripts/benchmark-paired.mjs', import.meta.url).href;
+  const { collectPairs } = await import(moduleUrl);
+  const calls: string[] = [];
+  const rows = collectPairs(16, (side: string) => {
+    calls.push(side);
+    return calls.length;
+  });
+  assert.equal(calls.join(''), 'ABBA'.repeat(8));
+  assert.deepEqual(rows.slice(0, 4), [
+    { order: 'AB', baseline: 1, candidate: 2 },
+    { order: 'BA', baseline: 4, candidate: 3 },
+    { order: 'AB', baseline: 5, candidate: 6 },
+    { order: 'BA', baseline: 8, candidate: 7 },
+  ]);
+  for (const n of [0, 14, 17, 26, NaN]) {
+    assert.throws(() => collectPairs(n, () => assert.fail('invalid count still triggered work')), /even/i);
+  }
+});
+
+test('paired benchmark reports the bound, order effects, and inconclusive mixed observations', async () => {
+  const moduleUrl = new URL('../../scripts/benchmark-paired.mjs', import.meta.url).href;
+  const { summarizePairs } = await import(moduleUrl);
+  const sample = (elapsedMs: number, peakRssKiB = 50_000) => ({ elapsedMs, peakRssKiB });
+  const rows = (before: number, ab: number, ba = ab) => Array.from({ length: 16 }, (_, i) => ({
+    order: i % 2 ? 'BA' : 'AB',
+    baseline: sample(before),
+    candidate: sample(i % 2 ? ba : ab),
+  }));
+  const compare = (pairs: ReturnType<typeof rows>, percent = 50) =>
+    summarizePairs(pairs, percent, { elapsedMs: 5, peakRssKiB: 16_384 });
+
+  assert.equal(compare(rows(10, 15)).elapsedMs.classification, 'stable-regression');
+  assert.equal(compare(rows(10, 5)).elapsedMs.classification, 'stable-improvement');
+  assert.equal(compare(rows(1, 4)).elapsedMs.classification, 'no-material-effect');
+  assert.equal(compare(rows(20, 26)).elapsedMs.classification, 'no-material-effect');
+  assert.equal(compare(rows(20, 26), 25).elapsedMs.classification, 'stable-regression');
+  assert.equal(compare(rows(0, 0)).elapsedMs.classification, 'no-material-effect');
+  const mixed = compare(rows(10, 16, 10));
+  assert.equal(mixed.elapsedMs.classification, 'inconclusive');
+  assert.equal(mixed.elapsedMs.medianScore, 0.6);
+  assert.deepEqual(mixed.elapsedMs.observedRange, { min: 0, max: 1.2 });
+  assert.deepEqual(mixed.elapsedMs.orderRanges, { AB: { min: 1.2, max: 1.2 }, BA: { min: 0, max: 0 } });
+  assert.equal(mixed.peakRssKiB.classification, 'no-material-effect');
+  assert.throws(() => compare(rows(1, Infinity)), /invalid paired measurement/i);
+  assert.throws(() => compare(rows(1, 1).slice(1)), /balanced/i);
+  const duplicateOrder = rows(1, 1);
+  duplicateOrder[1].order = 'AB';
+  assert.throws(() => compare(duplicateOrder), /balanced/i);
+  const invalidRss = rows(1, 1);
+  invalidRss[0].candidate.peakRssKiB = 0;
+  assert.throws(() => compare(invalidRss), /invalid paired measurement/i);
+});
+
+test('paired benchmark rejects invalid options without measuring or changing legacy compare', () => {
+  for (const args of [
+    ['--paired', '.'],
+    ['--paired', '.', '.', '--pairs', '15'],
+    ['--paired', '.', '.', '--effect-percent', '101'],
+    ['--paired', '.', '.', '--profile', 'all'],
+    ['--paired', '.', '.', '--pairs', '16', '--pairs', '18'],
+    ['--paired', '.', '.', '--samples', '1'],
+  ]) {
+    const result = run(...args);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /paired|pairs|effect-percent/i);
+    assert.equal(result.stdout, '');
+  }
+});
+
+
+test('paired benchmark refuses incompatible compiler, config, build script and dependency identities', async () => {
+  const moduleUrl = new URL('../../scripts/benchmark-paired.mjs', import.meta.url).href;
+  const { assertMatchingBuildConfig } = await import(moduleUrl);
+  const config = {
+    tsconfigSha256: 'a'.repeat(64),
+    buildScriptSha256: 'b'.repeat(64),
+    lockPackagesSha256: 'c'.repeat(64),
+    typescript: 'Version 7.1.2',
+  };
+  assert.doesNotThrow(() => assertMatchingBuildConfig(config, structuredClone(config)));
+  for (const key of Object.keys(config)) {
+    assert.throws(() => assertMatchingBuildConfig(config, { ...config, [key]: 'different' }), /configurations differ/);
+  }
+});
