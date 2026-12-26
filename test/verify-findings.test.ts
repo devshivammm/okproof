@@ -185,6 +185,9 @@ test('MCP tool okproof_verify_findings: inline findings, path escape refused, bl
   const ok = await runTool(tool, { findings: [f({ id: 'hi', file: 'src/b.ts', quote: 'export const b = 2;', severity: 'high' })] }, { cwd: root });
   assert.equal(ok.isError, undefined);
   assert.match(ok.content[0]!.text, /^Blocked: 1 confirmed finding/);
+  const untrusted = await runTool(tool, { findings: [f({ id: 'GH-123', file: 'src/b.ts', quote: 'export const b = 2;', severity: 'high' })] }, { cwd: root });
+  assert.match(untrusted.content[0]!.text.split('\n')[0]!, /\(`GH-123`\)/, 'untrusted MCP blocker ID must be rendered as literal text');
+
   const bad = await runTool(tool, { findings: '../../etc/passwd' }, { cwd: root });
   assert.equal(bad.isError, true);
   assert.match(bad.content[0]!.text, /outside the working directory/);

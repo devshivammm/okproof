@@ -127,7 +127,7 @@ test('result-based evidence help discloses strict assertion policy and its limit
 });
 
 test('gate and ingest help list accepted result formats and suggest help describes the candidate cap', () => {
-  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS, 'testng-otr'].join('|');
+  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS, 'testng-otr', 'junit-otr', 'nunit', 'cucumber-messages', 'go-json'].join('|');
   const global = run('--help');
   assert.equal(global.status, 0, global.stderr);
   for (const command of ['gate', 'ingest', 'suggest']) {
@@ -147,7 +147,7 @@ test('gate and ingest help list accepted result formats and suggest help describ
 });
 
 test('read-only diagnostic help exposes format, directory, lint and verdict semantics', () => {
-  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS, 'testng-otr'].join('|');
+  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS, 'testng-otr', 'junit-otr', 'nunit', 'cucumber-messages', 'go-json'].join('|');
   const global = run('--help');
   for (const command of ['review', 'matrix', 'explain', 'suggest']) {
     for (const r of [global, run('help', command), run(command, '--help')]) {

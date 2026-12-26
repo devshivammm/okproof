@@ -8,6 +8,10 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 
 ## [Unreleased]
 
+### Added
+
+- Explicit experimental JUnit Platform OTR 0.2.0 event/hierarchy reader with native case identities, leaf-only default claims and conservative lifecycle validation. Assertion counts and retry history remain unknown.
+
 ## [0.6.2] - 2026-12-26
 
 ### Added

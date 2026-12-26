@@ -15,6 +15,7 @@
 //
 // This module also folds a run assessment (build identity, completeness) into
 // ledger entries: wrong-build for every criterion, partial for criteria with no evidence.
+import { alternateCiClaim } from './ci.js';
 import { assessCompleteness, inspectResults, resolveBaseline, type Completeness, type ResultsMeta } from './results-meta.js';
 import { readVerifyFile } from './verify/ledger.js';
 
@@ -95,7 +96,7 @@ export function recordedIdentity(meta: ResultsMeta | undefined, env: Record<stri
   // pull request head against GitHub's own record of the run it took the results from. It ranks below the results file's own
   // commit and above GITHUB_SHA, which on a workflow_run job is the default branch's commit, not the tested one.
   const given = (env.OKPROOF_RECORDED_COMMIT ?? '').trim().toLowerCase();
-  const envSha = isHex(given) ? given : (env.GITHUB_SHA ?? '').trim();
+  const envSha = isHex(given) ? given : (alternateCiClaim(env) ? '' : (env.GITHUB_SHA ?? '').trim());
   const commit = meta?.commit ?? (envSha !== '' ? envSha : undefined);
   const source = meta?.commit ? 'results' : envSha !== '' ? 'env' : 'none';
   return { ...(commit ? { commit } : {}), ...(meta?.url ? { url: meta.url } : {}), source };
@@ -135,10 +136,13 @@ export async function assessMeta(meta: ResultsMeta | undefined, env: Record<stri
   const out: RunAssessment = {};
   const build = checkBuild(resolveExpectation(env), recordedIdentity(meta, env));
   if (build) out.build = build;
-  const otr=meta?.format==='testng-otr';
-  const baseline = await resolveBaseline(env.OKPROOF_BASELINE, otr?'testng-otr':undefined);
+  const format=meta?.format;
+  const otr=format==='testng-otr'||format==='junit-otr';
+  const native = otr ? format : (format==='nunit'||format==='cucumber-messages') ? format : undefined;
+  const baseline = await resolveBaseline(env.OKPROOF_BASELINE, format==='go-json'?'go-json':native);
   const partial = assessCompleteness(meta, baseline);
-  if(otr && partial.partial) throw new Error('TestNG OTR: incomplete experimental report. ' + partial.reasons.join(' '));
+  if(otr && partial.partial) throw new Error((format==='junit-otr'?'JUnit Platform OTR':'TestNG OTR')+': incomplete experimental report. '+partial.reasons.join(' '));
+  if(native && !otr && partial.partial) throw new Error(native + ': incomplete native report. ' + partial.reasons.join(' '));
   if (partial.partial) out.partial = partial;
   return out;
 }

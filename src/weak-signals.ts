@@ -171,6 +171,27 @@ function readIdent(code: string, i: number): { name: string; end: number } | und
   return j > i ? { name: code.slice(i, j), end: j } : undefined;
 }
 
+/** Only the truthiness assertion forms, not equality or exact-boolean forms. */
+function truthAssertionOpen(code: string, at: number, pair: Int32Array): number | undefined {
+  if (!code.startsWith('assert', at) || isIdent(code[at - 1]) || isIdent(code[at + 6])) return undefined;
+  let k = skipWs(code, at + 6);
+  if (code[k] === '.') {
+    k = skipWs(code, k + 1);
+    if (!code.startsWith('ok', k) || isIdent(code[k + 2])) return undefined;
+    k = skipWs(code, k + 2);
+  }
+  return code[k] === '(' && pair[k] > k ? k : undefined;
+}
+
+/** A declaration ending in a direct expression-bodied assert/ok arrow (no generalized JS expression parsing). */
+function assertionArrowBody(code: string, start: number, pair: Int32Array): Range | undefined {
+  const open = truthAssertionOpen(code, start, pair);
+  if (open === undefined) return undefined;
+  const end = pair[open] + 1;
+  const next = skipWs(code, end);
+  return next === code.length || code[next] === ';' || code[next] === '}' ? [start, end] : undefined;
+}
+
 /**
  * Body range of a function whose parameter list closes at `paren`: the "{" right after it (or after "=>", or after a
  * same-line ": ReturnType"). Anything else is not a function body.
@@ -184,7 +205,10 @@ function bodyAfterParams(code: string, paren: number, pair: Int32Array): Range |
     }
     if (k >= limit || code[k] === '\n' || code[k] === ';') return undefined;
   }
-  if (code[k] === '=' && code[k + 1] === '>') k = skipWs(code, k + 2);
+  if (code[k] === '=' && code[k + 1] === '>') {
+    k = skipWs(code, k + 2);
+    if (code[k] !== '{') return assertionArrowBody(code, k, pair);
+  }
   return code[k] === '{' && pair[k] > k ? [k, pair[k] + 1] : undefined;
 }
 
@@ -244,6 +268,10 @@ function uncalledFunctions(code: string, pair: Int32Array): Range[] {
               if (code[a] === '=' && code[a + 1] === '>') {
                 const b = skipWs(code, a + 2);
                 if (code[b] === '{' && pair[b] > b) out.push([b, pair[b] + 1]);
+                else {
+                  const body = assertionArrowBody(code, b, pair);
+                  if (body) out.push(body);
+                }
               }
             }
           }
@@ -356,6 +384,31 @@ function trivialCalls(code: string, pair: Int32Array): Range[] {
   return out;
 }
 
+/** A direct assert(x || true) is always truthy if x returns; do not generalize
+ * to equality, ternary, comma, assignments, nullish coalescing, or nested conjunctions. */
+function tautologicalTruthAssertions(code: string, pair: Int32Array): Range[] {
+  const out: Range[] = [];
+  let at = findWord(code, 'assert', 0);
+  let seen = 0;
+  while (at !== -1 && seen++ < 5000) {
+    const open = truthAssertionOpen(code, at, pair);
+    if (open !== undefined) {
+      const close = pair[open];
+      let disjunction = -1;
+      let unsafe = false;
+      for (let i = open + 1; i < close; i++) {
+        if (pair[i] > i) { i = pair[i]; continue; }
+        // A top-level yield has lower precedence: its resumed value need not be truthy.
+        if (code[i] === '?' || code[i] === ',' || code[i] === '=' || (code.startsWith('yield', i) && !isIdent(code[i - 1]) && !isIdent(code[i + 5]))) { unsafe = true; break; }
+        if (code[i] === '|' && code[i + 1] === '|') { disjunction = i; i++; }
+      }
+      if (!unsafe && disjunction !== -1 && code.slice(open + 1, disjunction).trim() && code.slice(disjunction + 2, close).trim() === 'true') out.push([at, close + 1]);
+    }
+    at = findWord(code, 'assert', at + 6);
+  }
+  return out;
+}
+
 const PY_CMP = ['==', '!=', '<=', '>=', '<', '>'];
 const PY_FIXTURES = FIXTURE_NAMES;
 
@@ -442,7 +495,8 @@ export function judge(code: string, python = false): Judgement {
   }
   if (detail) return { weak: true, trivial: true, detail };
 
-  const rest = removeTrivial(blank(live, trivialCalls(live, pairBrackets(live))));
+  const livePair = pairBrackets(live);
+  const rest = removeTrivial(blank(live, [...trivialCalls(live, livePair), ...tautologicalTruthAssertions(live, livePair)]));
   if (rest !== live && !ASSERTION.test(rest)) {
     return { weak: true, trivial: true, detail: isTrivialPlain(live) ? undefined : 'only constant or fixture comparisons' };
   }

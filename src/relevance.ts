@@ -36,6 +36,51 @@ const NON_ASCII_LETTER = /[\p{L}\p{M}]/u;
 const isLower = (c: number): boolean => (c >= 97 && c <= 122) || (c > 127 && NON_ASCII_LETTER.test(String.fromCharCode(c)));
 const isUpper = (c: number): boolean => c >= 65 && c <= 90;
 
+// Preserve all pre-existing exact/stem matches. For a wholly unmatched
+// unspaced CJK token, a literal contained phrase may supply relevance only
+// when it spans at least two distinct meaningful dictionary words. Shared
+// particles or a shared object alone cannot unlock the new fallback.
+const CJK_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const HANGUL = /\p{Script=Hangul}/u;
+const HAN = /\p{Script=Han}/u;
+const CJK_STOP = new Set(['する', 'れる', 'できる', 'ある', 'いる', 'なる', 'こと', 'もの', 'ため', 'です', 'ます', '的', '了', '在', '是', '与', '和', '或', '可以', '能够', '需要', '应该', '必须', '一个', '以及', '进行', '使用']);
+const cjkSegmenters = new Map<string, Intl.Segmenter>();
+const eligibleCjkWord = (word: string): boolean => CJK_SCRIPT.test(word) && !CJK_STOP.has(word) && ([...word].length >= 2 || HAN.test(word));
+
+function cjkPhrase(word: string): boolean {
+  const locale = KANA.test(word) ? 'ja' : HANGUL.test(word) ? 'ko' : 'zh';
+  let segmenter = cjkSegmenters.get(locale);
+  if (!segmenter) {
+    segmenter = new Intl.Segmenter(locale, { granularity: 'word' });
+    cjkSegmenters.set(locale, segmenter);
+  }
+  const distinct = new Set<string>();
+  for (const part of segmenter.segment(word)) {
+    if (part.isWordLike && eligibleCjkWord(part.segment)) distinct.add(part.segment);
+    if (distinct.size >= 2) return true;
+  }
+  return false;
+}
+
+function cjkLiteralFallback(keys: string[], missing: string[], words: Set<string>): string[] {
+  if (missing.length !== keys.length || !missing.some(k => CJK_SCRIPT.test(k))) return missing;
+  const candidates = [...words].filter(w => w.length <= 2000 && CJK_SCRIPT.test(w));
+  // Do not make a pathological token matrix an unbounded new lint cost.
+  if (candidates.length * missing.length > 20_000) return missing;
+  const phrases = new Map<string, boolean>();
+  return missing.filter(k => {
+    if (k.length > 2000 || !CJK_SCRIPT.test(k)) return true;
+    return !candidates.some(w => {
+      const shorter = k.includes(w) ? w : w.includes(k) ? k : undefined;
+      if (!shorter) return false;
+      let eligible = phrases.get(shorter);
+      if (eligible === undefined) { eligible = cjkPhrase(shorter); phrases.set(shorter, eligible); }
+      return eligible;
+    });
+  });
+}
+
 /** Split identifiers and prose into lowercase words: camelCase, snake_case, kebab-case, acronyms (HTMLParser -> html, parser). Digits and punctuation separate. */
 export function splitWords(text: string, out: string[] = [], limit = MAX_WORDS): string[] {
   const n = text.length;
@@ -116,7 +161,7 @@ export function bodyWords(code: string, literals: string[]): Set<string> {
 /** Keywords of the criterion that the test body never mentions (all of them when the test is unrelated). */
 export function missingKeywords(keys: string[], words: Set<string>, lang?: Lang): string[] {
   // English (lint and suggest pass the detected language): exact words and simple stems only, so "marker" never matches "markerconfirmation".
-  if (lang === 'en') return keys.filter((k) => !forms(k).some((f) => words.has(f)));
+  if (lang === 'en') return cjkLiteralFallback(keys, keys.filter((k) => !forms(k).some((f) => words.has(f))), words);
   // Language unknown: also accept compounds and inflected forms of long words (relatedWord).
   if (lang === undefined) {
     let list: string[] | undefined;

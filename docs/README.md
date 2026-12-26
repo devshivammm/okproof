@@ -48,6 +48,20 @@ Every page in this folder, grouped by what you are trying to do. New here? Read 
 - [Roadmap](ROADMAP.md), [Architecture decision records](adr/README.md)
 - [Good first issues](good-first-issues.md), [Reviewers wanted](reviewers-wanted.md)
 
+## Project activity
+
+Historical snapshot from data through 25 December 2026 (UTC).
+
+| Metric | Count | Reporting period (UTC, inclusive) |
+| --- | ---: | --- |
+| GitHub clone events | 10,485 | 12–25 Dec 2026 |
+| GitHub unique cloners (GitHub deduplication) | 849 | 12–25 Dec 2026 |
+| npm package downloads | 1,101 | 19–25 Dec 2026 |
+
+Sources: [GitHub Traffic](https://github.com/okproof/okproof/graphs/traffic) (repository push access required) · [npm downloads API](https://api.npmjs.org/downloads/point/2026-12-19:2026-12-25/okproof).
+
+These are activity counts, not unique people, installs, customers or adoption. Clone events and downloads can include automation and repeats. The reporting periods differ. This is a dated, manually refreshed snapshot, not a live counter; if newer source data is unavailable, retain the last verified snapshot rather than reporting zero or estimating missing data.
+
 ## Maintainers
 
 - [Maintainers and review policy](maintainers.md), [Succession plan](succession.md)

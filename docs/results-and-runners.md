@@ -1,6 +1,8 @@
 # Results files, runners and flaky tests
 
-Part of the okproof reference; the [README](../README.md) has the short version and the full list of pages.
+Combine supported runner reports and inspect flaky, incomplete, or missing test evidence.
+
+[Reference index](README.md).
 
 ## Several results files, several proof folders
 
@@ -174,3 +176,19 @@ pass as proof of runtime assertions. See [how source lint matches results](asser
 ## Check run
 
 With `--checks` (Action input `checks`, default `true`) `okproof gate` publishes one check run named `okproof` on the pull request head commit: a summary table and annotations on the test file and line (or the proof file line) of every criterion that is not met, plus dangling tags. It is built from the same problem list that decides the exit code. It needs `checks: write`; when the token cannot write checks (a fork's read-only token, a missing permission) okproof falls back to the job summary with a one-line note and never fails the run. The pull request comment stays controlled by `comment`. Evidence cells in the comment and summary link to the CI run.
+
+### Optional signed results receipt
+
+A separate Ed25519 receipt authenticates the exact completed result bytes and length, full lowercase commit SHA, and an externally supplied canonical base64url nonce (16–96 bytes). The verifier must obtain its expected SPKI public key, commit and fresh nonce independently of the tested code; signing uses an unencrypted PKCS8 PEM key kept outside the untrusted checkout. Keep the receipt path new for each run. This does not change gate evidence levels, prove assertions or test execution, or prevent reuse of the same nonce; the trusted verifier owns freshness. Use trusted directories, and upload the report and receipt together. Never expose the private key to untrusted test code.
+
+After a real pytest run, for example:
+
+```sh
+pytest --junitxml=results.xml
+okproof results-receipt sign results.xml --key "$SIGN_KEY" --commit "$EXPECTED_SHA" --nonce "$RUN_NONCE" --out results.receipt.json
+okproof results-receipt verify results.xml --key "$TRUSTED_PUB" --commit "$EXPECTED_SHA" --nonce "$RUN_NONCE" --receipt results.receipt.json
+```
+
+Preserve the test runner exit code separately; signing a failed report is not a pass. Verify before ingesting the same unchanged report. Do not let files change between verification and ingestion.
+
+The Playwright reporter also accepts explicit `resultsFile` and `receipt: { key, commit, nonce, out }` options. Both output paths must be new; a signing or writing error marks the reporter run failed. Never use the in-process signer with an untrusted runner that can access the signing key; use the separately controlled post-run signer instead. This receipt is distinct from GitHub artifact attestation.

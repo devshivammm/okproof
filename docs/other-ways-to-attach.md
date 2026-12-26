@@ -5,7 +5,7 @@ A `[okproof:<id>]` tag in the test title is the default. Three more ways, for te
 - **Playwright annotation.** With the okproof reporter, `test('plays', { annotation: { type: 'okproof', description: '7.play' } }, ...)`
   (or `test.info().annotations.push(...)`) claims criterion `7.play`. Several ids may be comma or space separated.
   Lint does not see annotations in source, only the reporter does, so run the gate with the reporter's results.
-- **Mapping file.** `.okproof/mapping.json` maps a criterion to tests by their exact reported title:
+- **Mapping file.** `.okproof/mapping.json` maps a criterion to tests by their reported title. Use the exact title where possible; a leaf title can also match after whitespace or a suite/name delimiter (for example `Suite > Test one`), but not inside a longer joined name:
 
   ```json
   { "7.login": ["Signs in with a password"], "7.lock": [{ "title": "Locks out after 5 tries", "file": "tests/auth.test.ts" }] }
@@ -13,7 +13,7 @@ A `[okproof:<id>]` tag in the test title is the default. Three more ways, for te
 
   The tag is added to the matching test's title when the results are read (ingest, gate, review). Entries that match
   no test are listed, and a file-qualified mapping requires matching source-file metadata in the report. A matching
-  title alone is not enough. For pytest JUnit use `-o junit_family=xunit1` so the report includes testcase files; its
+  title alone is not enough. Delimited suffixes can still be ambiguous across suites, so use the full reported title and file where available. For pytest JUnit use `-o junit_family=xunit1` so the report includes testcase files; its
   default xunit2 family can omit them. The mapping warning distinguishes absent title, missing file metadata, and
   a different reported file. The file is under the same CODEOWNERS rule as the proof files. With `--base`, the gate lists
   each entry added since the base, and `--require-new-tests-for-new-claims` fails it (see [trust.md](trust.md)).

@@ -42,6 +42,8 @@ export function createProtocol(options: ProtocolOptions): Protocol {
   /** The tool whose call timed out but has not ended yet. */
   let stuck: { name: string } | undefined;
   const state = { adds: 0 };
+  // Before initialize, retain the legacy text-only compatibility behavior.
+  let negotiated: string | undefined;
 
   const send = async (msg: object) => {
     await options.write(JSON.stringify(msg));
@@ -54,8 +56,9 @@ export function createProtocol(options: ProtocolOptions): Protocol {
     switch (method) {
       case 'initialize': {
         const asked = p?.protocolVersion;
+        negotiated = typeof asked === 'string' && SUPPORTED.includes(asked) ? asked : LATEST;
         return reply(id, {
-          protocolVersion: typeof asked === 'string' && SUPPORTED.includes(asked) ? asked : LATEST,
+          protocolVersion: negotiated,
           capabilities: { tools: {} },
           serverInfo: { name: 'okproof', version },
         });
@@ -63,12 +66,12 @@ export function createProtocol(options: ProtocolOptions): Protocol {
       case 'ping':
         return reply(id, {});
       case 'tools/list':
-        return reply(id, { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, ...(t.annotations ? { annotations: t.annotations } : {}) })) });
+        return reply(id, { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, ...(negotiated === LATEST && t.outputSchema ? { outputSchema: t.outputSchema } : {}), ...(t.annotations ? { annotations: t.annotations } : {}) })) });
       case 'tools/call': {
         if (!p || typeof p.name !== 'string') return fail(id, -32602, 'tools/call needs params.name (string).');
         const tool = tools.find((t) => t.name === p.name);
         if (!tool) return fail(id, -32602, `Unknown tool "${p.name}". Available: ${tools.map((t) => t.name).join(', ')}.`);
-        const args = p.arguments ?? {};
+        const args = p.arguments === undefined ? {} : p.arguments;
         if (typeof args !== 'object' || args === null || Array.isArray(args)) {
           return fail(id, -32602, 'params.arguments must be an object.');
         }
@@ -80,7 +83,7 @@ export function createProtocol(options: ProtocolOptions): Protocol {
         const timedOut = new Promise<'timeout'>((resolve) => {
           timer = setTimeout(() => resolve('timeout'), limit);
         });
-        const running = runTool(tool, args as Record<string, unknown>, { cwd, state, allowCommands: options.allowCommands === true });
+        const running = runTool(tool, args as Record<string, unknown>, { cwd, state, allowCommands: options.allowCommands === true }, negotiated === LATEST);
         try {
           const result = await Promise.race([running, timedOut]);
           if (result === 'timeout') {

@@ -68,23 +68,42 @@ const ledger = (text: string, title: string): Ledger =>
   ({ issue: '1', title: 'T', proven: false, entries: [{ id: '1.1', text, verdict: 'failed', tests: [{ title, status: 'failed', evidence: title }] }] }) as unknown as Ledger;
 
 test('ledger markdown cells are one line and carry no live HTML, mentions, code or links', () => {
-  const hostile = ['a\nb\r\nc\td\u0000e', '<img src=x onerror=1>', '@someone', '[x](http://evil.test)', '![i](http://evil.test/p.png)', '`code`'];
-  for (const h of hostile) {
+  const hostile = [
+    { input: 'a\nb\r\nc\td\u0000e' }, { input: '<img src=x onerror=1>' }, { input: '@someone' }, { input: '`code`' },
+    // Each literal destination is checked as complete Markdown, never authorized by a URL substring.
+    { input: '[x](http://evil.test)', literal: '[x&#93;(`http://evil.test`)' },
+    { input: '![i](http://evil.test/p.png)', literal: '!&#91;i&#93;(`http://evil.test/p.png`)' },
+    { input: '[x](http://evil.test.attacker.invalid)', literal: '[x&#93;(`http://evil.test.attacker.invalid`)' },
+    { input: '[x](http://not-evil.test)', literal: '[x&#93;(`http://not-evil.test`)' },
+    { input: '[x](https://example.invalid/http://evil.test)', literal: '[x&#93;(`https://example.invalid/http://evil.test`)' },
+    { input: '[x](http://evil.test@elsewhere.invalid)', literal: '[x&#93;(`http://evil.test@elsewhere.invalid`)' },
+    { input: '[x](http://evil.test/p.png?target=other)', literal: '[x&#93;(`http://evil.test/p.png?target=other`)' },
+    { input: '[x](http://evil.\u0000test)', literal: '[x&#93;(`http://evil.test`)' },
+  ];
+  for (const { input, literal } of hostile) {
     for (const evidenceUrl of [undefined, 'https://github.com/o/r/actions/runs/1']) {
-      const md = renderLedgerMarkdown(ledger(h, h), evidenceUrl ? { evidenceUrl } : {});
+      const md = renderLedgerMarkdown(ledger(input, input), evidenceUrl ? { evidenceUrl } : {});
       const row = md.split('\n').find((l) => l.startsWith('| 1.1'))!;
       assert.ok(row, 'the row stays on one line');
       assert.ok(row.endsWith('|'));
-      assert.doesNotMatch(row, /[<>`]/);
-      assert.doesNotMatch(row, /@\w/);
-      assert.doesNotMatch(row, /\[x\]\(http:\/\/evil/);
+      if (literal !== undefined) {
+        assert.equal(safeCell(input), literal, 'the complete untrusted link/image is literal display text');
+        const evidence = `${literal}; 1 test(s): assertion count unknown`;
+        const expectedEvidence = evidenceUrl ? `[${evidence}](${evidenceUrl})` : evidence;
+        // Assert both cells in full: a correct evidence span must not mask a different/bare URL in the criterion.
+        // A trusted CI run is the only generated link; an @ in a literal URL is not a live mention.
+        assert.equal(row, `| 1.1 ${literal} | FAILED | — | ${expectedEvidence} |`);
+      } else {
+        assert.doesNotMatch(row, /[<>`]/);
+        assert.doesNotMatch(row, /@\w/);
+      }
       assert.doesNotMatch(row, /[\u0000-\u0008\u000b-\u001f]/);
       assert.equal(md.split('\n').filter((l) => l.startsWith('|')).length, 3);
     }
   }
   assert.equal(safeCell('plain text, 100% fine'), 'plain text, 100% fine');
   assert.equal(safeCell('a|b\\'), 'a\\|b\\\\');
-  assert.equal(safeCell('x &#10; y'), 'x &amp;#10; y');
+  assert.equal(safeCell('x &#10; y'), 'x `&#10;` y'); // visible literal entity, never an active newline
   assert.equal(safeCell('add a real assertion: a [okproof:7.1]'), 'add a real assertion: a [okproof:7.1]', 'a plain tag stays readable');
   assert.ok(!safeCell('[x](http://evil.test)').includes('](') && !safeCell('![i](http://e.test/p.png)').includes('!['), 'link and image syntax is broken');
   const titled = renderLedgerMarkdown({ ...ledger('t', 't'), title: 'Hi\n<b>@x</b>' });

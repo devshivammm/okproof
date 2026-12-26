@@ -57,6 +57,29 @@ for (const { requested, negotiated } of negotiations) {
       return JSON.parse(line.value);
     }
 
+    // Legacy clients could query tools without initialization; do not break their text contract
+    // or expose features that have not yet been negotiated.
+    send({ id: 'pre-ping', method: 'ping' });
+    assert.deepEqual(await reply(), { jsonrpc: '2.0', id: 'pre-ping', result: {} });
+    send({ method: 'notifications/initialized' }); // cannot negotiate a version by itself
+    send({ id: 'pre-list', method: 'tools/list' });
+    const preList = await reply();
+    assert.equal(preList.id, 'pre-list');
+    assert.deepEqual(preList.result.tools.map((tool: { name: string }) => tool.name).sort(), toolNames);
+    assert.ok(preList.result.tools.every((tool: object) => !Object.hasOwn(tool, 'outputSchema')));
+    send({ id: 'pre-status', method: 'tools/call', params: { name: 'okproof_status', arguments: { issue: '5' } } });
+    const preStatus = await reply();
+    assert.equal(preStatus.id, 'pre-status');
+    assert.deepEqual(Object.keys(preStatus.result), ['content']);
+    assert.equal(preStatus.result.content.length, 1);
+    assert.equal(preStatus.result.content[0].type, 'text');
+    send({ id: 'pre-json', method: 'tools/call', params: { name: 'okproof_status', arguments: { issue: '5', json: true } } });
+    const preJson = await reply();
+    assert.equal(preJson.id, 'pre-json');
+    assert.deepEqual(Object.keys(preJson.result), ['content']);
+    assert.equal(preJson.result.content.length, 1);
+    assert.equal(JSON.parse(preJson.result.content[0].text).done, false);
+
     send({
       id: 'initialize', method: 'initialize',
       params: {
@@ -95,9 +118,21 @@ for (const { requested, negotiated } of negotiations) {
     assert.deepEqual(Object.keys(called).sort(), ['id', 'jsonrpc', 'result']);
     assert.equal(called.jsonrpc, '2.0');
     assert.equal(called.id, 'status');
-    assert.deepEqual(Object.keys(called.result), ['content']);
-    assert.equal(called.result.content.length, 1);
+    if (negotiated === '2025-06-18') {
+      assert.equal(status.outputSchema.type, 'object');
+      assert.deepEqual(Object.keys(called.result).sort(), ['content','structuredContent']);
+      assert.equal(called.result.content.length, 2);
+      assert.deepEqual(JSON.parse(called.result.content[1].text), called.result.structuredContent);
+      assert.equal(called.result.structuredContent.done, false);
+      assert.equal(called.result.structuredContent.total, 1);
+    } else {
+      assert.equal(status.outputSchema, undefined);
+      assert.deepEqual(Object.keys(called.result), ['content']);
+      assert.equal(called.result.content.length, 1);
+    }
     const item = called.result.content[0];
+    assert.deepEqual(item, preStatus.result.content[0], 'negotiation preserves the original text response');
+    if (negotiated === '2025-06-18') assert.deepEqual(called.result.structuredContent, JSON.parse(preJson.result.content[0].text));
     assert.deepEqual(Object.keys(item).sort(), ['text', 'type']);
     assert.equal(item.type, 'text');
     const statusLines = item.text.split('\n');

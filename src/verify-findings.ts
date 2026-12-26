@@ -14,7 +14,8 @@
 // A repro command is only run with allowCommands (--allow-commands): a findings file is
 // untrusted input and must not be able to run code by default.
 import { errorMessage } from './errors.js';
-import { scrubEnv } from './scrub-env.js';
+import { commandEnv, scrubEnv } from './scrub-env.js';
+import { literalMarkdownReferences } from './markdown-references.js';
 import { readFile } from 'node:fs/promises';
 import { lstatSync, realpathSync } from 'node:fs';
 import { exec } from 'node:child_process';
@@ -279,9 +280,11 @@ export { scrubEnv };
 
 
 function defaultRunCommand(command: string, cwd: string, timeoutMs = COMMAND_TIMEOUT_MS): Promise<{ status: number | null; output: string }> {
+  // Policy errors are usage errors, not inconclusive reproduction results.
+  const env = commandEnv(process.env);
   return new Promise((done) => {
     try {
-      exec(command, { cwd, encoding: 'utf8', timeout: Math.min(COMMAND_TIMEOUT_MS, Math.max(1, timeoutMs)), maxBuffer: 16 * 1024 * 1024, env: scrubEnv(process.env) }, (err, stdout, stderr) => {
+      exec(command, { cwd, encoding: 'utf8', timeout: Math.min(COMMAND_TIMEOUT_MS, Math.max(1, timeoutMs)), maxBuffer: 16 * 1024 * 1024, env }, (err, stdout, stderr) => {
         // A command killed by the timeout (or one that could not start) has no numeric exit code: status null, like spawnSync.
         const code = err === null ? 0 : typeof (err as { code?: unknown }).code === 'number' && err.killed !== true ? ((err as { code: number }).code) : null;
         done({ status: code, output: `${stdout ?? ''}${stderr ?? ''}`.trim().slice(-600) });
@@ -366,6 +369,7 @@ export function assertSafeBase(base: string): void {
 
 export async function verifyFindings(findings: ReviewFinding[], o: VerifyFindingsOptions = {}): Promise<FindingResult[]> {
   if (o.base !== undefined) assertSafeBase(o.base);
+  if (o.allowCommands && findings.some((f) => f.repro && 'command' in f.repro)) commandEnv(process.env);
   const cwd = resolve(o.cwd ?? '.');
   const fuzz = o.fuzz ?? 5;
   const budget: Budget = { spent: 0, total: o.commandBudgetMs ?? DEFAULT_COMMAND_BUDGET_MS };
@@ -471,31 +475,36 @@ export function renderFindingsJson(results: FindingResult[], threshold: Severity
   return JSON.stringify({ version: 1, blockingSeverity: threshold, blocking: results.filter((r) => isBlocking(r, threshold)).map((r) => r.id), results }, null, 2);
 }
 
-/** Makes untrusted text safe inside a markdown table cell or line: no HTML, links, images, mentions, code spans or control characters. */
+/** Makes untrusted display text safe in a Markdown cell/line; autolink-shaped references get literal spans. */
 export function mdSafe(s: string): string {
-  let out = '';
+  let normalized = '';
   for (const ch of s) {
     const c = ch.codePointAt(0)!;
-    // C0 (newline and tab become a space), DEL, C1, line/paragraph separators, bidi controls and zero-width characters.
+    // C0/C1, DEL, line/paragraph separators, bidi controls and zero-width characters.
     if (c < 0x20 || (c >= 0x7f && c <= 0x9f) || c === 0x2028 || c === 0x2029 || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || (c >= 0x200b && c <= 0x200f) || c === 0xfeff) {
-      out += c === 0x09 || c === 0x0a || c === 0x0d || c === 0x2028 || c === 0x2029 ? ' ' : '';
-      continue;
-    }
-    switch (ch) {
-      case '\\': out += '\\\\'; break;
-      case '|': out += '\\|'; break;
-      case '&': out += '&amp;'; break;
-      case '<': out += '&lt;'; break;
-      case '>': out += '&gt;'; break;
-      case '[': out += '\\['; break;
-      case ']': out += '\\]'; break;
-      case '`': out += '\\`'; break;
-      case '@': out += '&#64;'; break;
-      default: out += ch;
-    }
+      normalized += c === 0x09 || c === 0x0a || c === 0x0d || c === 0x2028 || c === 0x2029 ? ' ' : '';
+    } else normalized += ch;
   }
-  return out;
+  return literalMarkdownReferences(normalized, (text) => {
+    let out = '';
+    for (const ch of text) {
+      switch (ch) {
+        case '\\': out += '\\\\'; break;
+        case '|': out += '\\|'; break;
+        case '&': out += '&amp;'; break;
+        case '<': out += '&lt;'; break;
+        case '>': out += '&gt;'; break;
+        case '[': out += '\\['; break;
+        case ']': out += '\\]'; break;
+        case '`': out += '&#96;'; break;
+        case '@': out += '&#64;'; break;
+        default: out += ch;
+      }
+    }
+    return out;
+  });
 }
+
 const cell = mdSafe;
 
 export function renderFindingsMarkdown(results: FindingResult[], threshold: Severity = DEFAULT_BLOCKING): string {

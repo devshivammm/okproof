@@ -1,13 +1,14 @@
 // `okproof gate`: the command behind the merge gate. It gates each proof folder on
 // its own ledgers (never mixing two folders' ledgers), prints one result, and can
 // publish the same result as a GitHub check run.
+import { alternateCiClaim } from './ci.js';
 import { buildSarif } from './sarif.js';
 import { positionalIdWarnings } from './stable-ids.js';
 import { errorMessage } from './errors.js';
 import { readdir } from 'node:fs/promises';
 import { safeWriteFile } from './safe-write.js';
 import { join, relative, resolve, sep } from 'node:path';
-import { buildCheckOutput, proofLocations, publishCheck, repoPath, type CheckGroup } from './checks.js';
+import { buildCheckOutput, proofLocations, publishCheck, repoPath, type CheckGroup, type RelevancePolicyFinding } from './checks.js';
 import { runUrl, type RunEnv } from './comment.js';
 import { danglingTags, danglingWarnings, knownCriterionIds } from './dangling.js';
 import type { EvidenceLevel } from './evidence.js';
@@ -15,8 +16,18 @@ import { evaluateGate, parseIssueList, readReplays, type ReplayResults } from '.
 import { holdoutProblemsFor } from './holdout.js';
 import { parseLedgerText, type Ledger } from './ledger.js';
 import { loadResults, type LoadedResults } from './results-merge.js';
+import { reportedTagsWarning, trackedResultWarnings } from './results-provenance.js';
 import type { TagScope } from './tag-scope.js';
 import { applyTagScope } from './tag-scope.js';
+import type { LintResult } from './lint.js';
+
+export function strictRelevanceFindings(lint: LintResult): RelevancePolicyFinding[] {
+  return [
+    ...lint.unrelated.map(u => ({ id: u.id, file: u.file, line: u.line, rule: 'strict-relevance-unrelated' as const, message: `Criterion ${u.id} is possibly unrelated to a tagged test (--strict-relevance). See lint diagnostics for the mismatched keywords.` })),
+    ...lint.overclaims.flatMap(o => [...new Set(o.ids)].map(id => ({ id, file: o.file, line: o.line, rule: 'strict-relevance-overclaim' as const, message: `Criterion ${id}: a tagged test is over-claiming (${o.ids.length} criteria, maximum ${o.max}); split the test or adjust --max-claims (--strict-relevance).` }))),
+  ];
+}
+
 import { ledgersFromResults, parseGateArgs, proofNameProblems, requiredIssueProblems, unboundLedgerWarnings, type GateArgs, type LintRequest } from './trust.js';
 import { claimedCriteria, parseProof, readJsonFileSafe, readProofFileSafe } from './proof.js';
 import { proofDirRelative, resolveCriteriaBaseInfo } from './criteria-diff.js';
@@ -53,6 +64,7 @@ interface DirResult {
   problems: string[];
   notes: string[];
   ledgers?: Ledger[];
+  relevanceFindings?: Omit<RelevancePolicyFinding, 'message'>[];
 }
 
 /** Ledgers a folder already holds on disk, for a gate run without --results. */
@@ -127,6 +139,8 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   const requireRedFirst = a.requireRedFirst || process.env.OKPROOF_REQUIRE_RED_FIRST === '1';
   const multi = a.dirs.length > 1;
   const warnings: string[] = [];
+  const provenanceWarnings: string[] = [];
+  const missingSourceTags = new Set<string>();
   const incompleteWarnings = new Set<string>();
   const reportIncomplete = (line: string): void => {
     // One run can be shared by several proof folders. Preserve its existing warning once
@@ -142,6 +156,7 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   if (a.results.length > 0) {
     try {
       loaded = await loadResults(a.results, { format: opts.format, expectedShards: a.expectedShards });
+      provenanceWarnings.push(...trackedResultWarnings(loaded.sourcePaths));
     } catch (e) {
       console.error(`Could not read test results from ${a.results.join(', ')}: ${errorMessage(e)}`);
       return 2;
@@ -182,7 +197,11 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
       criteriaRoot = repoRoot(process.cwd());
       const info = resolveCriteriaBaseInfo(criteriaRoot, a.base);
       criteriaBase = info.sha;
-      if (info.note) console.error(`okproof: ${info.note}`);
+      if (info.note) {
+        const warning = `okproof: ${info.note}`;
+        console.error(warning);
+        if (json) warnings.push(warning);
+      }
     } catch (e) {
       console.error(`--base: ${errorMessage(e)}`);
       return 2;
@@ -246,9 +265,13 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
           report: say,
           reportIncomplete,
           onLint: (l) => {
+            for (const { id } of l.untested) missingSourceTags.add(id);
             group.locations = new Map();
             for (const f of [...l.weak, ...l.asserting]) for (const id of f.ids) if (!group.locations.has(id)) group.locations.set(id, { file: f.file, line: f.line });
             group.dangling = l.dangling.map((d) => ({ id: d.ids[0]!, file: d.file, line: d.line }));
+          },
+          onStrictRelevanceFailure: (lint) => {
+            group.relevanceProblems = strictRelevanceFindings(lint);
           },
           onOutcomes: (o) => {
             preparedOutcomes ??= o;
@@ -266,7 +289,8 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
       else warnings.push(...positional.map((w) => `warning: ${w}`));
     }
     const names = await proofNameProblems(dir);
-    results.push({ dir, ok: result.ok && names.length === 0, problems: [...result.problems, ...names], notes: result.notes, ...(ledgers ? { ledgers } : {}) });
+    const relevanceProblems = (group.relevanceProblems ?? []).map((f) => f.message);
+    results.push({ dir, ok: result.ok && names.length === 0 && relevanceProblems.length === 0, problems: [...result.problems, ...names, ...relevanceProblems], notes: result.notes, ...(ledgers ? { ledgers } : {}), ...(group.relevanceProblems?.length ? { relevanceFindings: group.relevanceProblems.map(({ id, rule, file, line }) => ({ id, rule, file, line })) } : {}) });
     group.ledgers = ledgers ?? (await committedLedgers(dir));
     groups.push(group);
     if (!loaded) {
@@ -285,11 +309,15 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   extraProblems.push(...(await holdoutProblemsFor(a.dirs[0]!, loaded ? (preparedOutcomes ?? loaded.outcomes) : undefined)));
 
   if (loaded) {
+    const warning = reportedTagsWarning(loaded.outcomes, missingSourceTags);
+    if (warning !== undefined) provenanceWarnings.push(warning);
     const outcomes = preparedOutcomes ?? applyTagScope(loaded.outcomes, opts.tagScope ?? 'test');
     warnings.push(...danglingWarnings(danglingTags(outcomes, await knownCriterionIds(a.dirs))));
     // Phantom results: a tagged result naming a test the suite does not have.
     if (testsList && testsListFile !== undefined) extraProblems.push(...phantomProblems(phantomResults(loaded.outcomes, testsList), testsListFile));
   }
+
+  warnings.push(...provenanceWarnings);
 
   // Tags moved onto tests that already existed at the base: always listed, a failure under the policy.
   const extraNotes: string[] = [];
@@ -305,6 +333,12 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   const wide = wideClaims(groups.flatMap((g) => g.ledgers));
   if (wide.length > 0) extraNotes.push(`okproof: tests claiming more than ${WIDE_CLAIM_NOTE_ABOVE} criteria (check each claim is real, or set --max-claims):`, ...wideClaimLines(wide).map((l) => `  ${l}`));
 
+  // The Action may continue from ingest solely to publish fresh diagnostics.
+  // A later clean recomputation cannot authorize a job where strict relevance
+  // already failed. This is a failure-only input, never a source of evidence.
+  if (process.env.OKPROOF_INGEST_STRICT_RELEVANCE_FAILED === 'true' && !groups.some(g => (g.relevanceProblems?.length ?? 0) > 0)) {
+    extraProblems.push('okproof: strict relevance failed during ingest of this job; rerun the Action with consistent results and sources.');
+  }
   const problems = [...results.flatMap((r) => (multi ? r.problems.map((p) => `[${r.dir}] ${p}`) : r.problems)), ...extraProblems];
   const ok = results.every((r) => r.ok) && extraProblems.length === 0;
   const notes = [...results.flatMap((r) => (multi ? r.notes.map((n) => `[${r.dir}] ${n}`) : r.notes)), ...extraNotes];
@@ -328,16 +362,18 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   }
   if (opts.checks === true) {
     const url = runUrl(process.env as RunEnv);
-    const out = buildCheckOutput(groups, { ok, problems }, { runUrl: url, advisories: [...incompleteWarnings] });
+    const out = buildCheckOutput(groups, { ok, problems }, { runUrl: url, advisories: [...incompleteWarnings, ...provenanceWarnings] });
     const r = await publishCheck(out, undefined, undefined, url);
     checkLine = r.status === 'skipped' ? (r.reason === 'not running in GitHub Actions' ? undefined : `okproof: no check run (${r.reason}); the ledger is in the job summary.`) : `okproof: check run ${r.status} (${r.annotations ?? 0} annotation${r.annotations === 1 ? '' : 's'})`;
   }
 
   if (json) {
+    const ciIdentity = alternateCiClaim();
     console.log(
       JSON.stringify({
         schemaVersion: GATE_JSON_VERSION,
         command: 'gate',
+        ...(ciIdentity ? { ciIdentity } : {}),
         ok,
         problems,
         notes,
@@ -347,6 +383,7 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
           ok: r.ok,
           problems: r.problems,
           notes: r.notes,
+          ...(r.relevanceFindings ? { relevanceFindings: r.relevanceFindings } : {}),
           ...(r.ledgers
             ? {
                 ledgers: r.ledgers.map((l) => ({

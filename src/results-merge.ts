@@ -3,14 +3,19 @@
 // (no regular expression is ever built from the pattern: lint's globMatch does
 // the matching), every file is read with the size cap, and the outcomes are
 // merged with one dedupe rule that can only make a verdict worse, never better.
+import { alternateCiClaim, type CiIdentityClaim } from './ci.js';
 import { toPosix } from './git-util.js';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdir } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { lstat, readdir, stat } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseCTRF } from './ctrf.js';
 import { commonRetryHistory } from './retry-history.js';
+import { parseGoJson, GO_JSON_FORMAT } from './go-json.js';
+import { parseJUnitOtr, JUNIT_OTR_FORMAT } from './junit-otr.js';
 import { parseTestngOtr, TESTNG_OTR_FORMAT } from './testng-otr.js';
+import { parseNunit, NUNIT_FORMAT, hasNunitRoot } from './nunit-native.js';
+import { parseCucumberMessages, CUCUMBER_MESSAGES_FORMAT, looksLikeCucumberMessages } from './cucumber-messages.js';
 import { RESULT_FORMATS, convertExtraFormat } from './formats.js';
 import { inspectResults, type ResultsMeta } from './results-meta.js';
 import { MAX_RESULTS_BYTES, parseJUnit, hasOpenTestReportingRoot, testngReportKind, type TestNGReportKind } from './junit.js';
@@ -24,9 +29,15 @@ export const sha256Hex = (text: string): string => createHash('sha256').update(t
 
 /** Parses a results file; the format is guessed from the extension and first character unless given. */
 export function parseResults(text: string, file: string, format?: string): TestOutcome[] {
+  if (format === GO_JSON_FORMAT) return parseGoJson(text).outcomes;
+  if (format === JUNIT_OTR_FORMAT) return parseJUnitOtr(text).outcomes;
   if (format === TESTNG_OTR_FORMAT) return parseTestngOtr(text).outcomes;
-  if (hasOpenTestReportingRoot(text)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported.');
-  if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr is also supported.`);
+  if (format === NUNIT_FORMAT) return parseNunit(text).outcomes;
+  if (format === CUCUMBER_MESSAGES_FORMAT) return parseCucumberMessages(text).outcomes;
+  if (hasNunitRoot(text)) throw new Error('NUnit native XML requires explicit --format nunit.');
+  if (looksLikeCucumberMessages(text)) throw new Error('Cucumber Messages requires explicit --format cucumber-messages.');
+  if (hasOpenTestReportingRoot(text)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported. JUnit Platform reports use --format junit-otr.');
+  if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr or junit-otr, nunit, cucumber-messages or go-json are also supported.`);
   const extra = convertExtraFormat(text, file, format);
   if (extra) return parseCTRF(extra).map((outcome, i) => {
     // Only the native Allure adapter provides this field. Ordinary CTRF input does not.
@@ -72,6 +83,8 @@ export interface ResultsFileRecord {
  * shape keep working: id/sha/timestamp and run_id/commit/at.
  */
 export interface RunIdentity {
+  /** Optional non-GitHub provider metadata; never an attestation or a tested-build claim. */
+  ci?: CiIdentityClaim;
   /** GITHUB_RUN_ID (with GITHUB_RUN_ATTEMPT when present), when running in CI. */
   id?: string;
   /** The commit the ledger was built on: GITHUB_SHA, else `git rev-parse HEAD`. */
@@ -93,6 +106,8 @@ export interface RunIdentity {
 export interface LoadedResults {
   outcomes: TestOutcome[];
   files: ResultsFileRecord[];
+  /** Exact native absolute paths for local provenance checks only; not persisted in a ledger. */
+  sourcePaths: string[];
   /** sha256 of the one file's text; for several files, of the sorted "path:sha256" lines. Stands in for results_sha256. */
   digest: string;
   /** What each file says about itself (build identity, truncation); a file that cannot be inspected is left out. */
@@ -113,6 +128,26 @@ export function splitResultsSpec(values: string[]): string[] {
   return out;
 }
 
+/** Automatic discovery must not start through a link planted inside the working
+ * directory. Explicit result files and external roots selected by the caller
+ * keep their existing semantics. This does not sandbox concurrent writers. */
+async function assertDiscoveryPrefix(cwd: string, path: string): Promise<void> {
+  const base = resolve(cwd);
+  const rel = relative(base, path);
+  if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) return;
+  let current = base;
+  for (const part of rel.split(sep)) {
+    current = join(current, part);
+    const st = await lstat(current).catch(e => {
+      if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return undefined;
+      throw e;
+    });
+    if (!st) return;
+    if (st.isSymbolicLink()) throw new Error(`Cannot discover results through a symlink directory at ${JSON.stringify(current)}. Select the intended report files directly.`);
+    if (!st.isDirectory()) return;
+  }
+}
+
 async function expandGlob(spec: string, cwd: string): Promise<string[]> {
   if (spec.length > MAX_GLOB_CHARS) throw new Error(`--results pattern is longer than ${MAX_GLOB_CHARS} characters.`);
   const norm = slashes(spec).replace(/^\.\//, '');
@@ -121,6 +156,7 @@ async function expandGlob(spec: string, cwd: string): Promise<string[]> {
   const prefix = segs.slice(0, firstGlob).join('/');
   const root = isAbsolute(norm) || /^[A-Za-z]:/.test(norm) ? prefix : prefix === '' ? '.' : prefix;
   const baseAbs = resolve(cwd, root === '' ? '/' : root);
+  await assertDiscoveryPrefix(cwd, baseAbs);
   const tail = segs.slice(firstGlob).join('/');
   const found: string[] = [];
   const stack = [baseAbs];
@@ -162,8 +198,10 @@ export async function expandResults(specs: string[], cwd: string = process.cwd()
     } else {
       const one = resolve(cwd, spec);
       // An Allure results folder: every *-result.json in it (not its subfolders) is one test.
-      const entries = await readdir(one, { withFileTypes: true }).catch(() => undefined);
-      if (entries) {
+      const target = await stat(one).catch(() => undefined);
+      if (target?.isDirectory()) {
+        await assertDiscoveryPrefix(cwd, one);
+        const entries = await readdir(one, { withFileTypes: true });
         const results = entries.filter((e) => e.isFile() && e.name.endsWith('-result.json')).map((e) => join(one, e.name));
         if (results.length === 0) throw new Error(`--results "${spec}" is a folder with no *-result.json files (Allure results).`);
         for (const r of results) files.add(r);
@@ -267,9 +305,12 @@ export async function loadResults(
 ): Promise<LoadedResults> {
   const cwd = opts.cwd ?? process.cwd();
   // literal: every spec is exactly one file path; no globbing (the caller already confined it).
-  const paths = opts.literal ? [...new Set(specs.map((s) => resolve(cwd, s)))].sort() : await expandResults(specs, cwd);
+  if (opts.format === GO_JSON_FORMAT && (specs.length !== 1 || hasGlob(specs[0]!))) throw new Error('Go JSON: give exactly one report file, not duplicates or globs.');
+  const paths = opts.literal || opts.format === GO_JSON_FORMAT ? [...new Set(specs.map((s) => resolve(cwd, s)))].sort() : await expandResults(specs, cwd);
   if (paths.length === 0) throw new Error('No test results given.');
+  if (opts.format === JUNIT_OTR_FORMAT && paths.length !== 1) throw new Error('JUnit Platform OTR accepts exactly one report file; do not merge event and hierarchy views.');
   if (opts.format === TESTNG_OTR_FORMAT && paths.length !== 1) throw new Error('TestNG OTR experimental mode accepts exactly one report file; do not merge event and hierarchy views.');
+  if ((opts.format === NUNIT_FORMAT || opts.format === CUCUMBER_MESSAGES_FORMAT) && paths.length !== 1) throw new Error('Native NUnit/Cucumber Messages mode accepts exactly one report file.');
   const inventory: Array<{ path: string; shard: ShardObservation }> = [];
   const parts: TestOutcome[][] = [];
   const metas: ResultsMeta[] = [];
@@ -307,14 +348,26 @@ export async function loadResults(
     });
     total += bytes;
     bufferedTotal += bytes;
+    if (opts.format === GO_JSON_FORMAT) {
+      const parsed = parseGoJson(text);
+      parts.push(parsed.outcomes); metas.push(parsed.meta);
+      files.push({ path: rel, sha256: sha256Hex(text) });
+      continue;
+    }
     if (looksLikePlaywrightJUnit(text)) {
       warnings.push(`okproof: ${rel} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
     }
     const warning = testngWarning(opts.format === undefined || opts.format === 'junit' ? testngReportKind(text) : undefined, rel);
     if (warning !== undefined) warnings.push(warning);
-    if (opts.format === TESTNG_OTR_FORMAT) {
-      const parsed = parseTestngOtr(text);
-      if (parsed.meta.truncated.length) throw new Error('TestNG OTR: cannot gate incomplete report. ' + parsed.meta.truncated.join(' '));
+    if (opts.format === JUNIT_OTR_FORMAT || opts.format === TESTNG_OTR_FORMAT) {
+      const parsed = opts.format === JUNIT_OTR_FORMAT ? parseJUnitOtr(text) : parseTestngOtr(text);
+      if (parsed.meta.truncated.length) throw new Error((opts.format===JUNIT_OTR_FORMAT?'JUnit Platform OTR':'TestNG OTR')+': cannot gate incomplete report. ' + parsed.meta.truncated.join(' '));
+      parts.push(parsed.outcomes); metas.push(parsed.meta);
+      files.push({ path: rel, sha256: sha256Hex(text) });
+      continue;
+    }
+    if (opts.format === NUNIT_FORMAT || opts.format === CUCUMBER_MESSAGES_FORMAT) {
+      const parsed = opts.format === NUNIT_FORMAT ? parseNunit(text) : parseCucumberMessages(text);
       parts.push(parsed.outcomes); metas.push(parsed.meta);
       files.push({ path: rel, sha256: sha256Hex(text) });
       continue;
@@ -332,11 +385,16 @@ export async function loadResults(
   const digest = files.length === 1 ? files[0]!.sha256 : sha256Hex(files.map((f) => `${f.path}:${f.sha256}`).join('\n'));
   // A single native array still needs identity reconciliation; preserve the legacy fast path otherwise.
   const outcomes = parts.length === 1 && !parts[0]!.some(row => row.allureHistoryDigest !== undefined) ? parts[0]! : mergeOutcomes(parts);
-  return { outcomes, files, digest, metas, warnings, ...(opts.expectedShards === undefined ? {} : { shardWarnings: shardWarnings(inventory, opts.expectedShards) }) };
+  return { outcomes, files, sourcePaths: paths, digest, metas, warnings, ...(opts.expectedShards === undefined ? {} : { shardWarnings: shardWarnings(inventory, opts.expectedShards) }) };
 }
 
 /** Where this run came from. Values are read from the environment as given; they are only ever recorded, never used to build a URL. */
 export function runIdentity(env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): RunIdentity {
+  const ci = alternateCiClaim(env);
+  if (ci) {
+    const timestamp = now.toISOString();
+    return { ci, timestamp, at: timestamp };
+  }
   const clean = (v: string | undefined, re: RegExp): string | undefined => (v !== undefined && re.test(v) ? v : undefined);
   const runId = clean(env.GITHUB_RUN_ID, /^[0-9]{1,20}$/);
   const attempt = clean(env.GITHUB_RUN_ATTEMPT, /^[0-9]{1,5}$/);

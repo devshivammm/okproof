@@ -93,7 +93,7 @@ test('format rejects unsupported values for status and explain', async () => {
   const { cwd } = await project();
   await writeFile(join(cwd, 'a.xml'), JUNIT);
   for (const name of ['okproof_status', 'okproof_explain']) {
-    const r = await call(cwd, name, { id: '1.1', results: 'a.xml', format: 'yaml' });
+    const r = await call(cwd, name, { ...(name === 'okproof_explain' ? { id: '1.1' } : {}), results: 'a.xml', format: 'yaml' });
     assert.equal(r.isError, true, name);
     assert.match(r.text, /"format" must be/);
   }
@@ -115,7 +115,7 @@ test('status tool description says results is a single path inside the working d
   const status = tools.find((t) => t.name === 'okproof_status')!;
   const props = (status.inputSchema as { properties: Record<string, { description?: string; enum?: string[] }> }).properties;
   assert.match(props.results!.description!, /ONE .* path inside the working directory/);
-  assert.deepEqual(props.format!.enum, ['junit', 'ctrf', 'testng-otr']);
+  assert.deepEqual(props.format!.enum, ['junit', 'ctrf', 'testng-otr', 'junit-otr', 'nunit', 'cucumber-messages']);
 });
 
 test('finalize: a symlinked ledger-N.json is refused and the target is unchanged', async (t) => {
