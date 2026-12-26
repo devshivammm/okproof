@@ -1,0 +1,1 @@
+Treat explicit JUnit testcase nonexecution statuses as skipped, including native GoogleTest suppressed cases without a skipped child, while retaining failed-child precedence and ordinary run statuses.

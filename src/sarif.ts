@@ -36,6 +36,7 @@ function messageOf(issue: string, e: LedgerEntry): string {
 export function buildSarif(groups: CheckGroup[]): SarifLog {
   const results: SarifLog['runs'][0]['results'] = [];
   const verdicts = new Set<string>();
+  const relevanceRules = new Set<string>();
   for (const g of groups) {
     for (const l of g.ledgers) {
       for (const e of l.entries) {
@@ -56,6 +57,21 @@ export function buildSarif(groups: CheckGroup[]): SarifLog {
         });
       }
     }
+    for (const f of g.relevanceProblems ?? []) {
+      const uri = repoPath(f.file);
+      if (!uri) continue;
+      relevanceRules.add(f.rule);
+      const proof = g.proofLines?.get(f.id);
+      const proofUri = proof ? repoPath(proof.file) : undefined;
+      results.push({
+        ruleId: `okproof/${f.rule}`,
+        level: 'error',
+        message: { text: oneLine(f.message) },
+        locations: [{ physicalLocation: { artifactLocation: { uri }, region: { startLine: Math.max(1, f.line) } } }],
+        ...(proof && proofUri ? { relatedLocations: [{ id: 1, message: { text: 'acceptance criterion' }, physicalLocation: { artifactLocation: { uri: proofUri }, region: { startLine: Math.max(1, proof.line) } } }] } : {}),
+        partialFingerprints: { 'okproof/criterionId': f.id },
+      });
+    }
   }
   return {
     $schema: SARIF_SCHEMA,
@@ -66,7 +82,10 @@ export function buildSarif(groups: CheckGroup[]): SarifLog {
           driver: {
             name: 'okproof',
             informationUri: 'https://github.com/okproof/okproof',
-            rules: [...verdicts].sort().map((v) => ({ id: `okproof/${v}`, name: `Criterion ${v}`, shortDescription: { text: `An acceptance criterion whose verdict is ${v}` }, defaultConfiguration: { level: 'error' as const } })),
+            rules: [
+              ...[...verdicts].map((v) => ({ id: `okproof/${v}`, name: `Criterion ${v}`, shortDescription: { text: `An acceptance criterion whose verdict is ${v}` }, defaultConfiguration: { level: 'error' as const } })),
+              ...[...relevanceRules].map((v) => ({ id: `okproof/${v}`, name: v, shortDescription: { text: 'A strict relevance policy violation in a tagged test' }, defaultConfiguration: { level: 'error' as const } })),
+            ].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
           },
         },
         results,

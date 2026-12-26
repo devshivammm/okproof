@@ -3,8 +3,9 @@
 //
 //   { "142.3": ["Signs in with a password", { "title": "Locks out after 5 tries", "file": "tests/auth.test.ts" }] }
 //
-// Each entry names a test by its exact reported title (and optionally its file). The mapped tag is appended to that
-// test's title before the ledger is built, exactly as if the title carried it. The file lives in the proof folder, so
+// Each entry names a test by its exact reported title (and optionally its file). A leaf title may also match a
+// runner's delimited suite/describe prefix. The mapped tag is appended to that test's title before the ledger
+// is built, exactly as if the title carried it. The file lives in the proof folder, so
 // CODEOWNERS covers it like a proof file. Entries naming a criterion that does not exist are left for the dangling-tag
 // check; entries matching no test are reported.
 import { readFile } from 'node:fs/promises';
@@ -15,6 +16,8 @@ export const MAPPING_FILE = 'mapping.json';
 const MAX_BYTES = 1_000_000;
 const slash = (p: string): string => p.split(String.fromCharCode(92)).join('/');
 const ID = /^[\w-]+\.[a-z0-9-]+$/;
+// Same suite/name boundary convention used by the source lint's near-title matching.
+const PREFIX_BOUNDARY = /[\s>/:.|\u203a-]/u;
 
 export interface MappingEntry {
   id: string;
@@ -99,8 +102,9 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
     const stripped = o.title.replace(/\s*\[okproof:[^\]]*\]/g, '').trim();
     const matched = new Set<number>(byTitle.get(exact) ?? []);
     for (const len of lengths) {
-      if (len > stripped.length) continue;
-      for (const k of byTitle.get(stripped.slice(stripped.length - len)) ?? []) matched.add(k);
+      const start = stripped.length - len;
+      if (start < 0 || (start > 0 && !PREFIX_BOUNDARY.test(stripped[start - 1]!))) continue;
+      for (const k of byTitle.get(stripped.slice(start)) ?? []) matched.add(k);
     }
     for (const k of [...matched].sort((a, b) => a - b)) {
       const m = mapping.entries[k]!;

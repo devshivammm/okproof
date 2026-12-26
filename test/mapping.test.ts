@@ -1,10 +1,13 @@
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applyMapping, parseMapping, readMapping } from '../src/mapping.js';
 import { prepareOutcomes } from '../src/prepare.js';
+import { cleanEnv } from './helpers/clean-env.js';
 
 const outcomes = [
   { title: 'Shows the selected color', status: 'passed', file: 'tests/palette.test.ts', assertions: 1 },
@@ -80,4 +83,38 @@ test('outcome mapping, relevance lint and quarantine use the same relative proof
   assert.equal(p.lint?.filesScanned, 1);
   assert.deepEqual(p.lint?.untested, []);
   assert.equal(p.lintOk, true);
+});
+
+test('mapping preserves exact and separated runner suite leaves, not an arbitrary joined suffix', () => {
+  const titles = [
+    'Addition', 'Palette > Addition', 'Palette/Addition', 'Palette::Addition',
+    'Palette.Addition', 'Palette Addition', 'DISABLED_SecondAddition', 'OtherAddition',
+  ];
+  const result = applyMapping(titles.map(title => ({ title, status: 'passed', evidence: 'passed' })),
+    { entries: [{ id: '19.first', title: 'Addition' }], problems: [] });
+  assert.deepEqual(result.outcomes.map(row => row.title.endsWith('[okproof:19.first]')),
+    [true, true, true, true, true, true, false, false]);
+});
+
+test('native GoogleTest unrelated testcase with a joined name suffix cannot satisfy the mapped criterion', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-native-map-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, '.okproof'));
+  await writeFile(join(cwd, '.okproof', '19.md'), '## #19 Arithmetic\n- [ ] {#first} Basic addition\n');
+  await writeFile(join(cwd, '.okproof', 'mapping.json'), JSON.stringify({ '19.first': ['Addition'] }));
+  const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
+  const fixtures = fileURLToPath(new URL('../../test/fixtures/runners/googletest-status/', import.meta.url));
+  for (const [name, expectedExit, verdict, count] of [
+    ['mapping-exact', 0, 'met', 1],
+    ['mapping-collision', 1, 'untested', 0],
+  ] as const) {
+    const result = spawnSync(process.execPath, [cli, 'gate', '--results', join(fixtures, name + '.xml'), '--json'], {
+      cwd, encoding: 'utf8', env: cleanEnv(), timeout: 30_000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, expectedExit, result.stdout + result.stderr);
+    const row = JSON.parse(result.stdout).dirs[0].ledgers[0].criteria[0];
+    assert.equal(row.verdict, verdict);
+    assert.equal(row.tests, count);
+  }
 });

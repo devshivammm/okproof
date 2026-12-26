@@ -4,11 +4,12 @@
 //   addStableIds(source)         rewrites a proof file so every positional criterion gets a {#slug}
 //   migrateStableIds(...)        okproof migrate-ids: the same for a folder, plus the test tags that named the old ids
 //   positionalIdWarnings(...)    gate: a proof file the pull request changed that still uses positional ids
-import { readFile, readdir } from 'node:fs/promises';
-import { safeWriteFile } from './safe-write.js';
-import { join, resolve } from 'node:path';
-import { matchItem, parseProof, splitCriterionFlags, formatCriterionFlags, type ProofFile } from './proof.js';
-import { discoverTestFiles } from './lint.js';
+import { constants } from 'node:fs';
+import { access, lstat, readdir, realpath } from 'node:fs/promises';
+import { assertNoSymlinkDirs, assertWritableLeaf, safeWriteFile } from './safe-write.js';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { matchItem, parseProof, splitCriterionFlags, formatCriterionFlags, readProofFileSafe, readRegularFileCapped, type ProofFile } from './proof.js';
+import { discoverTestFiles, MAX_FILE_BYTES } from './lint.js';
 import { readBaseProofs, readHeadProofs } from './criteria-diff.js';
 
 const MAX_SLUG = 40;
@@ -106,45 +107,105 @@ export interface MigrateResult {
   lines: string[];
 }
 
+// Migration is a local mutation, not just a lint scan. A selected test scope
+// must be complete and contained in the project root before any ID changes.
+const MAX_MIGRATION_PLAN_BYTES = 64 * 1024 * 1024;
+const inside = (root: string, path: string): boolean => {
+  const rel = relative(root, path);
+  return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
+};
+
+async function requireDirectory(path: string): Promise<void> {
+  const st = await lstat(path);
+  if (st.isSymbolicLink()) throw new Error(`Refusing to migrate under ${path}: it is a symbolic link.`);
+  if (!st.isDirectory()) throw new Error(`Refusing to migrate under ${path}: it is not a directory.`);
+}
+
+async function preflightTestScope(root: string, spec: string): Promise<void> {
+  const segments = spec.split(sep).join('/').split('/');
+  const firstGlob = segments.findIndex(s => /[*?]/.test(s));
+  const prefix = firstGlob < 0 ? spec : segments.slice(0, firstGlob).join('/');
+  const path = resolve(root, prefix);
+  if (!inside(root, path)) throw new Error(`--tests path is outside the project root: ${spec}.`);
+  await assertNoSymlinkDirs(root, path);
+  const st = await lstat(path).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') throw new Error(`No such test path: ${spec}`);
+    throw e;
+  });
+  if (st.isSymbolicLink()) throw new Error(`Refusing to migrate ${path}: it is a symbolic link.`);
+  if (!st.isDirectory() && (firstGlob >= 0 || !st.isFile())) throw new Error(`--tests must name a regular file, directory or glob: ${spec}.`);
+}
+
+async function preflightFile(root: string, path: string): Promise<void> {
+  if (!inside(root, resolve(path)) || resolve(path) === root) throw new Error(`Refusing to migrate a file outside the selected root: ${path}.`);
+  await assertNoSymlinkDirs(root, path);
+  await assertWritableLeaf(path);
+}
+
 /** okproof migrate-ids: gives every positional criterion in a proof folder a stable id and rewrites the matching test tags. */
 export async function migrateStableIds(opts: MigrateOptions = {}): Promise<MigrateResult> {
   const dir = opts.dir ?? '.okproof';
   const root = resolve(opts.root ?? '.');
-  const names = (await readdir(dir)).filter((n) => n.endsWith('.md') && !n.startsWith('ledger-')).sort();
+  const dirAbs = resolve(dir);
+  await requireDirectory(root);
+  // The caller can deliberately select a different proof directory. It is its
+  // own write root; when it lies inside the project also validate its prefix.
+  if (inside(root, dirAbs)) await assertNoSymlinkDirs(root, join(dirAbs, '.okproof-migration-check'));
+  await requireDirectory(dirAbs);
+  const proofRoot = await realpath(dirAbs);
+  const names = (await readdir(proofRoot)).filter(n => n.endsWith('.md') && !n.startsWith('ledger-')).sort();
   const result: MigrateResult = { files: [], retagged: [], lines: [] };
   const all: IdRewrite[] = [];
+  const writes: { root: string; path: string; text: string }[] = [];
+  const plannedPaths = new Set<string>();
+  let planBytes = 0;
+  const planWrite = (base: string, path: string, text: string): void => {
+    if (opts.dryRun) return;
+    if (plannedPaths.has(path)) throw new Error(`Refusing to migrate ${path} as both proof and test.`);
+    plannedPaths.add(path);
+    planBytes += Buffer.byteLength(text, 'utf8');
+    if (planBytes > MAX_MIGRATION_PLAN_BYTES) throw new Error('Migration write plan is larger than 64 MiB. Migrate a smaller proof and test scope.');
+    writes.push({ root: base, path, text });
+  };
   for (const n of names) {
-    const path = join(dir, n);
-    let src: string;
-    try {
-      src = await readFile(path, 'utf8');
-      parseProof(src);
-    } catch {
-      continue;
-    }
-    const { text, rewrites } = addStableIds(src);
+    const path = join(proofRoot, n);
+    await preflightFile(proofRoot, path);
+    const read = await readProofFileSafe(path);
+    if ('skipped' in read) throw new Error(`Cannot migrate ${path}: it ${read.skipped}.`);
+    try { parseProof(read.text); } catch { continue; }
+    const { text, rewrites } = addStableIds(read.text);
     if (rewrites.length === 0) continue;
-    if (!opts.dryRun) await safeWriteFile(path, text);
-    result.files.push({ file: path, rewrites });
+    planWrite(proofRoot, path, text);
+    result.files.push({ file: join(dir, n), rewrites });
     all.push(...rewrites);
     for (const r of rewrites) result.lines.push(`  ${r.from} -> ${r.to}`);
   }
-  if (all.length > 0) {
-    const { files } = await discoverTestFiles(root, opts.tests);
-    for (const f of files) {
-      let src: string;
-      try {
-        src = await readFile(f, 'utf8');
-      } catch {
-        continue;
-      }
-      const { text, changed } = retag(src, all);
+  if (opts.tests !== undefined) await preflightTestScope(root, opts.tests);
+  if (all.length > 0 || opts.tests !== undefined) {
+    // Request strict traversal for mutation, including inaccessible directories.
+    // The default project scan may legitimately find no tests; an explicit scope
+    // that matches nothing and an incomplete/truncated scan are both errors.
+    const { files, notes } = await discoverTestFiles(root, opts.tests ?? '.', true);
+    if (notes.some(n => n.startsWith('scan stopped early'))) throw new Error(notes.join('; '));
+    if (opts.tests !== undefined && files.length === 0) throw new Error(`No test files matched --tests "${opts.tests}".`);
+    if (all.length > 0) for (const f of files) {
+      await preflightFile(root, f);
+      const read = await readRegularFileCapped(f, MAX_FILE_BYTES);
+      if ('skipped' in read) throw new Error(`Cannot migrate ${f}: it ${read.skipped}.`);
+      const { text, changed } = retag(read.text, all);
       if (changed === 0) continue;
-      if (!opts.dryRun) await safeWriteFile(f, text, { root });
+      planWrite(root, f, text);
       result.retagged.push({ file: f, tags: changed });
       result.lines.push(`  retagged ${changed} tag(s) in ${f}`);
     }
   }
+  // Check all planned targets before the first write. The safe writer repeats
+  // its own checks during mutation; this preflight is not a filesystem transaction.
+  for (const write of writes) {
+    await preflightFile(write.root, write.path);
+    await access(write.path, constants.W_OK);
+  }
+  for (const write of writes) await safeWriteFile(write.path, write.text, { root: write.root });
   return result;
 }
 

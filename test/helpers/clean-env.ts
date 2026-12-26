@@ -5,7 +5,7 @@
 export function cleanEnv(extra: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (k.startsWith('GITHUB_') || (k.startsWith('OKPROOF_') && k !== 'OKPROOF_CHROME') || k === 'GH_TOKEN' || k === 'ANTHROPIC_API_KEY' || k === 'CI' || k === 'RUNNER_TEMP') continue;
+    if (k.startsWith('GITLAB_') || k.startsWith('CIRCLE_') || k === 'CIRCLECI' || k.startsWith('BITBUCKET_') || k.startsWith('CI_') || k.startsWith('BUILD_') || k.startsWith('SYSTEM_') || k === 'TF_BUILD' || k.startsWith('GITHUB_') || (k.startsWith('OKPROOF_') && k !== 'OKPROOF_CHROME') || k === 'GH_TOKEN' || k === 'ANTHROPIC_API_KEY' || k === 'CI' || k === 'RUNNER_TEMP') continue;
     env[k] = v;
   }
   // The CLI writes stable ids by default; the older tests assert positional ones. Tests of the default override this.

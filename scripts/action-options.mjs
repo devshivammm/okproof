@@ -1,8 +1,8 @@
 // Used by action.yml: turns the Action inputs into one set of OKPROOF_* environment
 // variables, once, so the ingest and gate steps do not each parse them again.
 // The okproof CLI reads these variables (see src/cli.ts). Nothing here runs a
-// shell: values are validated, must be a single line, and are written to
-// $GITHUB_ENV as NAME=value.
+// shell: policy values are validated as a single line and written to
+// $GITHUB_ENV as NAME=value. Results are passed separately as a quoted CLI argument.
 //
 // Fails (exit 1) when the gate would trust committed ledgers by accident: gate is
 // "true", no `results` input is given and allow-committed-ledgers is not "true".
@@ -43,7 +43,31 @@ export function resolveOptions(e, proofFiles) {
   };
 
   const gate = bool('gate', e.GATE, true);
-  const results = single('results', (e.RESULTS ?? '').trim());
+  // The CLI supports one path or glob per line, with LF or CRLF separators.
+  // Unlike policy values, RESULTS is never written to $GITHUB_ENV or $GITHUB_OUTPUT.
+  const results = e.RESULTS ?? '';
+  const validResults = !/\r(?!\n)|\0/.test(results);
+  if (!validResults) errors.push('results must not contain a bare carriage return or NUL.');
+  const missingResults = validResults && results.trim() === '';
+  const differential = e.DIFFERENTIAL ?? 'off';
+  if (differential !== '' && differential !== 'off' && differential !== 'on') {
+    errors.push('differential must be "off" or "on".');
+  }
+  if (differential === 'on') {
+    // Differential worktrees each produce one file at this exact path, not a glob or list.
+    // Ingest and gate split and trim lists; do not let their path semantics differ here.
+    if (validResults && (results === '' || results !== results.trim() || /[\r\n*?]/.test(results) || results.startsWith('--'))) {
+      errors.push('differential: on needs a single literal results file path, not a list or glob.');
+    }
+    if ((e.TEST_COMMAND ?? '').trim() === '') errors.push('differential: on needs the test-command input.');
+  }
+  const rawTestsList = e.TESTS_LIST ?? '';
+  const testsList = single('tests-list', rawTestsList);
+  if (testsList !== '') {
+    if (testsList.trim() === '') errors.push('tests-list must be a nonblank manifest file path.');
+    else if (!gate) errors.push('tests-list needs gate: true.');
+    else if (missingResults) errors.push('tests-list needs fresh results input.');
+  }
   const allowCommitted = bool('allow-committed-ledgers', e.ALLOW_COMMITTED, false);
   const strictAssertions = bool('strict-assertions', e.STRICT_ASSERTIONS, true);
   const strictRelevance = bool('strict-relevance', e.STRICT_RELEVANCE, true);
@@ -62,12 +86,12 @@ export function resolveOptions(e, proofFiles) {
   const maxClaims = single('max-claims', (e.MAX_CLAIMS ?? '').trim());
   if (maxClaims !== '' && !/^[1-9]\d{0,5}$/.test(maxClaims)) errors.push(`max-claims must be a positive whole number, got "${maxClaims}".`);
 
-  if (gate && results === '' && !allowCommitted) {
+  if (gate && missingResults && differential !== 'on' && !allowCommitted) {
     errors.push(
       'okproof: no `results` input was given, so the ledger is not bound to a test run in this job. The gate would trust committed ledger files, which anyone who can commit can forge. Set the results input to your JUnit or CTRF file, or set allow-committed-ledgers: true if you accept that risk.',
     );
   }
-  if (gate && results === '' && allowCommitted) {
+  if (gate && missingResults && differential !== 'on' && allowCommitted) {
     warnings.push('okproof: allow-committed-ledgers is true and no results input was given: the gate trusts committed ledger files. Anyone who can commit can forge one.');
   }
   if (strictAssertions && lint === 'off') {
@@ -93,6 +117,9 @@ function main() {
     {
       GATE: process.env.GATE,
       RESULTS: process.env.RESULTS,
+      DIFFERENTIAL: process.env.DIFFERENTIAL,
+      TEST_COMMAND: process.env.TEST_COMMAND,
+      TESTS_LIST: process.env.TESTS_LIST,
       ALLOW_COMMITTED: process.env.ALLOW_COMMITTED,
       STRICT_ASSERTIONS: process.env.STRICT_ASSERTIONS,
       STRICT_RELEVANCE: process.env.STRICT_RELEVANCE,

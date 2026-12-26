@@ -4,12 +4,40 @@
 // A test file that fails is run once more on its own (only the files that failed, not the whole suite). A file that
 // passes the second time is reported as FLAKY, loudly, in the log and the job summary, and does not fail the run; a
 // file that fails twice fails it. Set OKPROOF_NO_RETRY=1 to turn the retry off (use it when fixing a flaky test).
-import { readdirSync, readFileSync, writeFileSync, appendFileSync, rmSync, mkdtempSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, appendFileSync, rmSync, mkdtempSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 
 const dir = join('dist', 'test');
+// A contributor convenience only. Deterministic core contracts, no browser,
+// native-package install, large streaming fixture or timing-sensitive suite.
+const FAST_TESTS = ['ledger', 'taghash', 'formats', 'ctrf', 'junit-status', 'retry-history', 'results-budget', 'ledger-boundary', 'cli-required-values'];
+if (process.argv.includes('--fast')) {
+  if (process.argv.includes('--coverage')) {
+    console.error('The non-release --fast subset cannot be used with --coverage.');
+    process.exit(1);
+  }
+  const selected = FAST_TESTS.map((name) => join(dir, `${name}.test.js`));
+  if (selected.length === 0) {
+    console.error('The fast contributor subset is empty.');
+    process.exit(1);
+  }
+  for (const file of selected) {
+    try {
+      const stat = lstatSync(file);
+      if (!stat.isFile() || stat.size === 0) throw new Error('not a non-empty regular file');
+    } catch {
+      console.error(`Missing or empty compiled fast test: ${file}. Run npm run build first.`);
+      process.exit(1);
+    }
+  }
+  console.log(`Non-release fast contributor subset: ${selected.length} test files (no retries). Run npm test before review.`);
+  const run = spawnSync(process.execPath, ['--test', ...selected], { stdio: 'inherit' });
+  if (run.status === null || run.signal) console.error('Fast contributor test run stopped before completion.');
+  process.exit(run.status ?? 1);
+}
+
 const files = readdirSync(dir).filter((f) => f.endsWith('.test.js')).map((f) => join(dir, f));
 if (files.length === 0) {
   console.error(`No compiled tests in ${dir}. Run npm run build first.`);

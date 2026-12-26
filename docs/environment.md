@@ -31,6 +31,7 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_POSITIONAL_IDS` | CLI | `1`: `okproof sync` writes positional ids (`142.1`) instead of stable slugs for new criteria. |
 | `OKPROOF_REVIEWER_COMMENT` | CLI, Action | `1`: the pull request comment includes the reviewer table. The Action sets it from its `reviewer-table` input. |
 | `OKPROOF_REVIEW_BASE` | CLI, Action | Base commit the reviewer table compares against. The Action sets it to the resolved base. |
+| `OKPROOF_CI_PROVIDER` | CLI, MCP, reporters | Explicit alternate provider identity metadata: `gitlab-ci`, `azure-pipelines`, `circleci`, or `bitbucket-pipelines`. Claims only, not validated test evidence ([trust](trust.md)). |
 | `OKPROOF_RECORDED_COMMIT` | gate | A commit the caller already verified (the split-trust workflow passes the PR head here). |
 | `OKPROOF_BASELINE` | CLI, Action | Baseline results used to detect a partial run (a result file that lost tests). |
 | `OKPROOF_LINT` | CLI | `off`, `auto`, or a path: whether and where static lint evidence is read. |
@@ -50,6 +51,9 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_ANTHROPIC_API_KEY` | `verify` | API key for the Anthropic verifier. `ANTHROPIC_API_KEY` is never read. |
 | `OKPROOF_CHROME` | `verify`, driver | Path to a Chrome, Chromium or Edge binary. |
 | `OKPROOF_INHERIT_ENV` | worktree runs | `1`: test commands run with the full environment (`--inherit-env`). Off, secret-looking variables are removed. |
+| `OKPROOF_COMMAND_ENV` | worktree runs, findings (CLI/MCP) | `strict`: pass only portable shell/runtime variables and explicitly allowed names. Unset or `scrub` preserves the best-effort default. Strict conflicts with full inheritance. |
+| `OKPROOF_COMMAND_ENV_ALLOW` | strict command environment | Optional comma-separated exact environment names, chosen by the trusted operator (no patterns; Windows matches case-insensitively). An allowed credential is deliberately passed; never put values here. |
+| `OKPROOF_INGEST_STRICT_RELEVANCE_FAILED` | internal Action gate handoff | `true`: records an observed strict-relevance failure from ingest, so the gate cannot turn it into success. Internal Action state; do not set it. |
 | `OKPROOF_SIDE` | set by okproof | `base` or `head`: which side a differential test command is running on. Set for your command; do not set it yourself. |
 | `OKPROOF_ALLOW_PROOF_EDIT` | Claude Code hook | `1`: the protect hook lets the agent edit proof files. |
 | `OKPROOF_PROOF_DIRS` | Claude Code hook | Comma-separated custom proof folders the protect hook guards. |
@@ -61,3 +65,5 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_REVIEW_BASE` | `ingest` (set by the Action) | Base commit the reviewer table compares with. |
 | `OKPROOF_BASE_URL` | tests written by `harden` | Origin the hardened Playwright test opens; the recorded origin is the default. |
 | `OKPROOF_NO_RETRY` | `npm test` | `1`: do not retry a failed test file (use when fixing a flaky test). |
+
+Strict command environment is opt-in, for example `OKPROOF_COMMAND_ENV=strict OKPROOF_COMMAND_ENV_ALLOW=HOME,PROJECT_MODE okproof diff ...`. It forwards PATH, Windows system/command settings, temp and locale names where present; HOME, arbitrary variables and loader settings are absent unless explicitly allowed. The operator controls the exact list, not a findings file or MCP caller. `OKPROOF_SIDE` remains engine-controlled. This is an environment filter, not a sandbox or a guarantee against access to secrets through files, other processes or the network.

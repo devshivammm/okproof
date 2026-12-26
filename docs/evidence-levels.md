@@ -1,6 +1,8 @@
 # Evidence levels
 
-Part of the okproof reference; the [README](../README.md) has the short version and the full list of pages.
+Choose the required evidence grade for each criterion, from a claim to CI-bound evidence.
+
+[Reference index](README.md).
 
 ## Evidence levels
 

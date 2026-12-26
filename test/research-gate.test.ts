@@ -1,7 +1,7 @@
 // One gate verdict everywhere (gate, comment, outputs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { evaluateGate } from '../src/gate.js';
@@ -56,11 +56,21 @@ test('finalize: the PR comment says "not proven" when a linked issue has no proo
     }) as unknown as typeof fetch;
     await finalize(PASS, { dir, requireIssues: ['142', '143'] });
     assert.equal(bodies.length, 1);
-    assert.match(bodies[0]!, /not proven yet/);
-    assert.match(bodies[0]!, /#143 is linked by the pull request/);
+    const blockedBody: string = JSON.parse(bodies[0]!).body;
+    assert.match(blockedBody, /^<!-- okproof-ledger -->\n## okproof: not proven yet\n/);
+    assert.match(blockedBody, /- `#143` is linked by the pull request but there is no proof file/);
+    const blockedSummary = await readFile(summary, 'utf8');
+    assert.match(blockedSummary, /^## okproof: not proven yet\n/);
+    assert.match(blockedSummary, /- `#143` is linked by the pull request but there is no proof file/);
     bodies.length = 0;
     await finalize(PASS, { dir, requireIssues: ['142'] });
-    assert.match(bodies[0]!, /every criterion proven/);
+    assert.equal(bodies.length, 1);
+    const provenBody: string = JSON.parse(bodies[0]!).body;
+    assert.match(provenBody, /^<!-- okproof-ledger -->\n## okproof: every criterion proven\n/);
+    assert.doesNotMatch(provenBody, /is linked by the pull request but there is no proof file/);
+    const provenSummary = (await readFile(summary, 'utf8')).slice(blockedSummary.length);
+    assert.match(provenSummary, /^## okproof: every criterion proven\n/);
+    assert.doesNotMatch(provenSummary, /is linked by the pull request but there is no proof file/);
   } finally {
     globalThis.fetch = saved.fetch;
     for (const k of ['GITHUB_ACTIONS', 'GITHUB_STEP_SUMMARY', 'GITHUB_TOKEN', 'GITHUB_REPOSITORY', 'GITHUB_REF']) {
