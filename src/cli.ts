@@ -131,7 +131,7 @@ let allowQuarantined = process.env.OKPROOF_ALLOW_QUARANTINED === '1';
 let checksFlag = process.env.OKPROOF_CHECKS === '1';
 let tagScopeFlag: string | undefined = process.env.OKPROOF_TAG_SCOPE || undefined;
 // Standalone export, lint and doctor validate their own arguments before doing any I/O.
-const commandOwnsArgs = argv[0] === 'export' || argv[0] === 'lint' || argv[0] === 'doctor';
+const commandOwnsArgs = argv[0] === 'export' || argv[0] === 'lint' || argv[0] === 'doctor' || argv[0] === 'ci-diagnose';
 const args: string[] = commandOwnsArgs ? [...argv] : [];
 let commandArg = 0;
 let requireIssuesFlag: string | undefined = process.env.OKPROOF_REQUIRE_ISSUES || undefined;
@@ -813,6 +813,7 @@ async function main(): Promise<number> {
   if (cmd === 'init') return runInitCmd();
   if (cmd === 'draft') return (await import('./draft.js')).runDraftCommand(args.slice(1));
   if (cmd === 'doctor') return runDoctorCmd();
+  if (cmd === 'ci-diagnose') return (await import('./ci-diagnose.js')).runCiDiagnose(args.slice(1));
   if (cmd === 'report') return runReportCommand(args.slice(1));
   if (cmd === 'export') return (await import('./export.js')).runExportCommand(args.slice(1));
   if (cmd === 'page') return (await import('./proof-page.js')).runPageCommand(args.slice(1));
