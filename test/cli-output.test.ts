@@ -100,6 +100,27 @@ test('JSON commands retain stderr findings and distinguish structured usage and 
   assert.equal(JSON.parse(notFound.stdout).error.code, 'usage_error');
 });
 
+test('explicit command-first JSON and the default check keep their invocation boundaries', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-command-forms-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, '.okproof'));
+  await writeFile(join(cwd, '.okproof', '7.md'), '## #7 Command fixture\n- [ ] One criterion\n');
+  const implicit = await run(cwd, []);
+  const explicit = await run(cwd, ['check']);
+  assert.equal(implicit.code, 0);
+  assert.deepEqual(implicit, explicit);
+  const json = await run(cwd, ['check', '--json']);
+  assert.equal(json.code, 0);
+  assert.equal(json.stderr, '');
+  assert.equal(JSON.parse(json.stdout).command, 'check');
+  for (const args of [['--json'], ['--json', 'check']]) {
+    const invalid = await run(cwd, args);
+    assert.equal(invalid.code, 2);
+    assert.equal(invalid.stdout, '');
+    assert.match(invalid.stderr, /Unknown command "--json"/);
+  }
+});
+
 test('early help, version and usage errors wait for queued output', { timeout: 60_000 }, async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'okproof-cli-early-output-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));

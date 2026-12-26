@@ -1,6 +1,8 @@
 # Browser driver and verifier
 
-Part of the okproof reference; the [README](../README.md) has the short version and the full list of pages.
+Drive a supported browser, try to refute criteria, and replay confirmed findings without a model.
+
+[Reference index](README.md).
 
 ## Browser driver
 
@@ -104,12 +106,7 @@ criterion. Unnamed controls and overflow are severity 2: reported, not failing.
 
 ### Zero-token probes
 
-Most adversarial checks need no model. `okproof verify` first runs deterministic
-**probes**: scripted attacks that drive the same driver, record plain actions and end
-in an assertion that fails when the bug is present. Each finding is **replay-confirmed**
-exactly like a model's claim: the recorded actions are run again with no model in a
-fresh browser, and only a finding that reproduces counts. A confirmed finding at
-severity 3 or more refutes the criterion and writes the usual `.okproof/repro/<id>.json`.
+Probes are deterministic attacks through the same driver; model-free replay must reproduce a finding (severity ≥3 refutes and writes `.okproof/repro/<id>.json`).
 
 | Probe | What it catches | Criterion words that select it |
 | --- | --- | --- |
@@ -129,23 +126,9 @@ npx okproof verify --url https://preview.example.com --probes-only   # no key, z
 npx okproof verify --url https://preview.example.com                 # probes first, then the model
 ```
 
-`--probes-only` never reads a key and never calls a model. A criterion with no matching
-probe is reported `inconclusive` (`no-probe`), and one the probes could not refute is also
-`inconclusive` (`probes-clean`): a clean probe run does not prove the criterion holds.
-By default the model runs only for criteria a probe did not refute, so the saving comes from
-criteria probes refute: on an app with no bugs the probes find, the model still runs for every
-criterion. The run ends with the saving, for example `probes covered 4/6 criteria with 0 model tokens; model used for 2
-(1 had no matching probe, 1 survived their probes)`. Without a key the probes still run and
-the remaining criteria report why; `--no-probes` restores the model-only behaviour.
-Probes act on the app: they type, click and submit, so point them at a preview or test
-environment, as with the model. A probe that finds nothing to act on (no form, no link)
-says so rather than passing silently.
+`--probes-only` needs no key/model: no matching probe is `inconclusive` (`no-probe`), no refutation is `inconclusive` (`probes-clean`), never proof of holding. Default runs the model only for unrefuted criteria; the end-of-run saving reports probe coverage, model use and why. Missing key leaves other criteria with reasons; `--no-probes` restores model-only. Probes type/click/submit; use disposable preview/test apps. Missing form/link is reported, not silently passed.
 
-Known limits: probes fill every text field with the same text and use the first
-submit-like button, so forms with validated fields (email, number) may reject the input;
-the persistence probe submits, then loads the page again with a fresh navigation (Chrome restores typed form values on Reload, which would hide the bug) and expects a visible sign of success before it expects the data back;
-the offline probe uses the page's buttons and never reloads, because without a service worker every site shows the browser's own error page offline; the
-keyboard probe covers the top-level document only (no iframes, no focus traps in modals).
+Limits: same text in every field, first submit-like button; validated fields may reject it. Persistence re-navigates (Reload restores form values), requiring a visible success signal. Offline uses buttons without reload (no service worker means browser error). Keyboard covers top-level document, not iframes or modal focus traps.
 
 **Page load waits.** `--wait-until load|domcontentloaded|networkidle` (and
 `page.goto(url, { waitUntil, timeoutMs })` in the driver) choose what a navigation waits
@@ -177,24 +160,9 @@ criterion order.
 
 ### Keeping verifier cost low
 
-Every step resends the conversation, so cost grows with the page. okproof does
-four things about it:
+Each step resends the conversation. Costs are reduced by:
 
-- **Snapshot diffs.** The first view of the page is a full accessibility snapshot.
-  After that each step sends only the lines that were added (`+|`) or removed
-  (`-|`) with two lines of context, or "unchanged" when nothing moved. A full
-  snapshot is sent again when the diff would be as long as the page, every fifth
-  view, and whenever the agent calls the `snapshot` tool. A typical step sends a small
-  fraction of the characters.
-- **A token budget per criterion.** `--budget-tokens 20000` (the default) caps
-  input plus output tokens for one criterion, as the API reports them (cache reads
-  are reported separately and not counted). When a run goes over, it stops
-  cleanly with the verdict `inconclusive` and the outcome `budget`; it never
-  counts as holding. `--budget-tokens 0` removes the cap. The tokens used and the
-  budget are in `verify-<issue>.json` (`tokens`, `budgetTokens`, `usage`) and
-  printed per criterion by the CLI.
-- **Prompt caching.** The system prompt and the tool list never change within a
-  run, and the page content comes last, so the API can cache everything before it.
-- **A smaller model.** `--model <id>` picks any model your key can use; the
-  default is `claude-opus-5-5`. A smaller model makes cheaper runs, with fewer
-  and shallower attacks. Lower `--effort` and `--max-steps` also cut cost.
+- **Snapshot diffs:** initial full accessibility view, then added `+|` / removed `-|` lines plus two lines of context or "unchanged". Full view when diff as long as page, every fifth view, or `snapshot` tool call.
+- **Per-criterion budget:** `--budget-tokens 20000` (default) counts API input+output, excluding cache reads. Over budget stops `inconclusive` / `budget`; 0 disables. JSON `tokens`, `budgetTokens`, `usage` and CLI report usage.
+- **Prompt caching:** system/tools stay fixed, page content last.
+- **Model/effort:** `--model <id>` defaults `claude-opus-5-5`; smaller model, lower `--effort` or `--max-steps` reduce cost and attack depth.

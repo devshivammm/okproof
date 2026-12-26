@@ -31,6 +31,8 @@ const commands: Record<string, Command> = {
   'page': { requires: ['ledger or directory'], effects: ['read', 'write'], conditions: ['Writes okproof-proof-page.html unless --out chooses another destination.'] },
   'red-first': { requires: ['Git checkout', 'base revision', 'local test command', 'results path'], effects: ['read', 'write', 'run'], conditions: ['Runs a caller-supplied test command. Its own effects depend on that command.'] },
   'report': { requires: ['ledger or directory'], effects: ['read', 'write'], conditions: ['Writes okproof-report.html unless --out chooses another destination.'] },
+  'results-receipt': { requires: ['result report', 'local PEM key', 'expected commit', 'nonce'], effects: ['read', 'write'],
+    conditions: ['Sign writes a receipt. Verify only reads the supplied inputs.'] },
   'revert-check': { requires: ['Git checkout', 'base revision', 'local test command', 'results path'], effects: ['read', 'write', 'run'], conditions: ['Runs a caller-supplied test command. Its own effects depend on that command.'] },
   'review': { requires: ['Git checkout', 'proof directory', 'results'], effects: ['read', 'run'], conditions: ['Runs Git inspection and uses local source lint.'], options: ['--md'] },
   'suggest': { requires: ['proof directory', 'test sources'], effects: ['read', 'run'], conditions: ['Fresh results can read Git metadata.'] },

@@ -89,6 +89,8 @@ export interface Explained {
   why: string;
   tests: { title: string; status: string; assertions?: number; evidence?: string; failureDiagnostic?: ReturnType<typeof failureDetails>; quarantined?: { owner: string; expires: string } }[];
   gaps: string[];
+  /** Advisory diagnostics from fresh result files, when present. */
+  warnings?: string[];
 }
 
 export function explainEntry(proof: ProofFile, criterion: Criterion, entry: LedgerEntry | undefined, source: Explained['source']): Explained {
@@ -124,11 +126,14 @@ export function renderExplained(x: Explained): string[] {
   for (const t of x.tests) lines.push(`  ${t.status.padEnd(8)} ${t.title}${t.assertions !== undefined ? `  [${t.assertions} assertion${t.assertions === 1 ? '' : 's'}]` : '  [assertions unknown]'}${t.quarantined ? `  [quarantined: owner ${t.quarantined.owner}, expires ${t.quarantined.expires}]` : ''}${t.evidence ? `  (${t.evidence})` : ''}`);
   for (const t of x.tests) if (t.failureDiagnostic) lines.push(`  ${failureText(t.failureDiagnostic)}: ${t.title}`);
   if (x.gaps.length > 0) lines.push('to reach a higher evidence level:', ...x.gaps.map((g) => `  - ${g}`));
+  if (x.warnings?.length) lines.push('Warnings:', ...x.warnings.map(w => '  - ' + w));
   return lines;
 }
 
 export interface ExplainOptions {
   format?: string;
+  cwd?: string;
+  literal?: boolean;
   strictAssertions?: boolean;
   lint?: LintRequest;
   tagScope?: TagScope;
@@ -138,7 +143,11 @@ export interface ExplainOptions {
 }
 
 /** What explaining one criterion produced: the lines to print, or the error to show. No console output. */
-export type ExplainOutcome = { ok: true; lines: string[] } | { ok: false; error: string; code: 'usage_error' | 'read_error' };
+export interface StructuredExplanation extends Omit<Explained, 'tests' | 'warnings'> {
+  tests: (Omit<Explained['tests'][number], 'failureDiagnostic'> & { assertionOrigin: 'lint' | 'ambiguous' | 'unspecified' })[];
+  warnings: string[];
+}
+export type ExplainOutcome = { ok: true; lines: string[]; structured?: StructuredExplanation } | { ok: false; error: string; code: 'usage_error' | 'read_error' };
 
 export interface ExplainRequest {
   id: string;
@@ -147,6 +156,7 @@ export interface ExplainRequest {
   /** Results files or globs; empty means read the committed ledger. */
   results: string[];
   json?: boolean;
+  includeStructured?: boolean;
   /** How to name the folders in the "no such criterion" error. Default: `dirs`. */
   shownDirs?: string[];
 }
@@ -175,14 +185,16 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
       let entry: LedgerEntry | undefined;
       let stale: string | undefined;
       let source: Explained['source'] = 'none';
+      const warnings: string[] = [];
+      const quiet: string[] = [];
       if (results.length > 0) {
-        const quiet: string[] = [];
         let ledgers: Ledger[];
         try {
           ledgers = await ledgersFromResults(dir, results, {
-            format: opts.format, strictAssertions: opts.strictAssertions, lint: opts.lint, minLevel: opts.minLevel,
+            format: opts.format, cwd: opts.cwd, literal: opts.literal, strictAssertions: opts.strictAssertions, lint: opts.lint, minLevel: opts.minLevel,
             tagScope: opts.tagScope, allowQuarantined: opts.allowQuarantined, acceptManual: policyFromEnv().acceptManual,
             report: (l) => quiet.push(l),
+            reportResultsWarning: (line) => { if (!warnings.includes(line)) warnings.push(line); },
           });
         } catch (e) {
           return { ok: false, code: 'read_error', error: `Could not read test results: ${errorMessage(e)}` };
@@ -207,8 +219,18 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
         }
       }
       const x = explainEntry(proof, criterion, entry, source);
+      if (warnings.length) x.warnings = warnings;
       if (stale) x.why = `The current criterion is not proven by this ledger. ${stale}`;
-      return { ok: true, lines: req.json ? [JSON.stringify(x)] : renderExplained(x) };
+      const lines = req.json ? [JSON.stringify(x)] : renderExplained(x);
+      if (!req.includeStructured) return { ok: true, lines };
+      const origin = entry ? assertionOriginResolver(entry) : undefined;
+      const structured: StructuredExplanation = {
+        ...x,
+        // Keep the negotiated MCP structure unchanged; native advisories remain in human lines and CLI JSON.
+        tests: x.tests.map(({ failureDiagnostic: _diagnostic, ...t }, index) => ({ ...t, assertionOrigin: origin && entry?.tests[index] ? origin(entry.tests[index]!) : 'unspecified' })),
+        warnings: [...new Set([...warnings, ...(opts.lint ? quiet.filter(line => line.startsWith('okproof lint:')) : [])])],
+      };
+      return { ok: true, lines, structured };
     }
   }
   return { ok: false, code: 'usage_error', error: `No criterion ${id} in ${(req.shownDirs ?? dirs).join(', ')}. okproof check lists the ids.` };

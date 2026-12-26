@@ -1,0 +1,1 @@
+Record opt-in, claim-only GitLab, Azure Pipelines, CircleCI and Bitbucket job identity in ledger, gate JSON and doctor output without treating those environment variables as authenticated test evidence.

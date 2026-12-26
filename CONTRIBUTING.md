@@ -55,12 +55,15 @@ npm run smoke  # checks the published package layout
 Useful while working (run a focused compiled test while iterating, then run the full `npm test` before review):
 
 ```bash
+npm run test:fast                         # named non-release core subset, no retries
 npm run build
 node --test dist/test/cli-help.test.js       # an example focused test
 node dist/src/cli.js check                  # the CLI from your build
 node dist/src/cli.js lint --tests test/     # okproof lints its own tests
 npm run demo                                # the end-to-end demo (needs Chrome, Node 22)
 ```
+
+The fast subset is for local iteration only; it excludes browser, timing and large-stream suites. It does not replace `npm test`, coverage or required CI.
 
 Windows is supported and tested in CI. The repo uses LF line endings
 (`.gitattributes` enforces this), so you don't need to change any git setting.

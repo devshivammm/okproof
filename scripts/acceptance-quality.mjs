@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { runtimeTreeIdentity } from './runtime-tree-identity.mjs';
 
 const fixture = new URL('../test/fixtures/acceptance-quality/', import.meta.url);
 const catalogBytes = readFileSync(new URL('cases.json', fixture));
@@ -19,6 +20,7 @@ const builds = {
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const criterion = '41.labels';
 const cliDigest = digest(readFileSync(cli));
+const runtimeIdentity = runtimeTreeIdentity(cli);
 const testRevision = digest(testSource);
 const fixtureRevision = digest(JSON.stringify([digest(catalogBytes), testRevision, digest(oracleSource), builds]));
 const env = Object.fromEntries(Object.entries(process.env)
@@ -41,13 +43,22 @@ function project(name) {
   return dir;
 }
 
-function observe(dir, build, assertion, report, filter, forceFailure = false) {
+function observe(dir, build, assertion, report, { filter, forceFailure = false, omitCriterion = false, sequence } = {}) {
   writeFileSync(join(dir, 'implementation.mjs'), builds[build]);
   const args = ['--test', '--test-reporter=junit', ...(filter ? ['--test-name-pattern', filter] : []), 'fixture.test.mjs'];
-  const result = run(dir, args, { OKPROOF_FIXTURE_ASSERTION: assertion, ...(forceFailure ? { OKPROOF_FIXTURE_FORCE_FAILURE: '1' } : {}) });
-  const observedReport = /<testcase\b/.test(result.stdout);
+  const result = run(dir, args, { OKPROOF_FIXTURE_ASSERTION: assertion, ...(forceFailure ? { OKPROOF_FIXTURE_FORCE_FAILURE: '1' } : {}),
+    ...(omitCriterion ? { OKPROOF_FIXTURE_OMIT_CRITERION: '1' } : {}) });
+  // Inspect the native reporter's testcase rows; never rewrite the evidence.
+  const nativeRows = result.stdout.match(/<testcase\b[^>]*?(?:\/>|>[\s\S]*?<\/testcase>)/g) ?? [];
+  const taggedRows = nativeRows.filter((row) => row.slice(0, row.indexOf('>')).includes(`[okproof:${criterion}]`));
+  const unrelatedPassed = nativeRows.some((row) => row.slice(0, row.indexOf('>')).includes('name="unrelated output is available"') &&
+    !/<(?:skipped|failure|error)\b/.test(row));
   writeFileSync(join(dir, report), result.stdout);
-  return { build, buildIdentity: digest(builds[build]), testRevision, criterion, assertion, filter: filter ?? null, forceFailure, observedReport, runnerExit: result.status, command: ['node', ...args] };
+  return { build, buildIdentity: digest(builds[build]), testRevision, criterion, assertion, filter: filter ?? null, forceFailure, omitCriterion,
+    observedReport: nativeRows.length > 0, taggedTestcases: taggedRows.length,
+    skippedTaggedTestcases: taggedRows.filter((row) => /<skipped\b/.test(row)).length,
+    failedTaggedTestcases: taggedRows.filter((row) => /<(?:failure|error)\b/.test(row)).length,
+    unrelatedPassed, reportFile: report, ...(sequence === undefined ? {} : { sequence }), runnerExit: result.status, command: ['node', ...args] };
 }
 
 function gate(dir, args) {
@@ -62,7 +73,7 @@ function gate(dir, args) {
 
 function compare(rows) {
   if (rows.length !== 3 || new Set(rows.map((row) => row.buildIdentity)).size !== 3 ||
-      new Set(rows.map((row) => JSON.stringify([row.testRevision, row.criterion, row.assertion, row.filter, row.forceFailure]))).size !== 1 ||
+      new Set(rows.map((row) => JSON.stringify([row.testRevision, row.criterion, row.assertion, row.filter, row.forceFailure, row.omitCriterion]))).size !== 1 ||
       !rows.every((row) => row.runnerExit === 0 || row.runnerExit === 1)) return 'inconclusive';
   if (!rows.every((row) => row.observedReport && row.validation?.matches === (row.build !== 'counterexample'))) return 'inconclusive';
   const reference = rows.find((row) => row.build === 'reference');
@@ -76,10 +87,11 @@ function compare(rows) {
 }
 
 try {
-  const rows = catalog.cases.map(({ id, build, assertion, filter, mode, expectedRunner, expectedGate, expectedVerdict }) => {
+  const rows = catalog.cases.map(({ id, build, assertion, omitCriterion, mode, expectedRunner, expectedGate, expectedVerdict }) => {
     const dir = project(id);
-    const runner = observe(dir, build, assertion, 'result.xml', filter);
-    let gateArgs = ['--results', 'result.xml'];
+    const prior = mode === 'second-report' ? observe(dir, build, assertion, 'prior.xml', { forceFailure: true, sequence: 1 }) : undefined;
+    const runner = observe(dir, build, assertion, 'result.xml', { omitCriterion, ...(prior ? { sequence: 2 } : {}) });
+    let gateArgs = [...(prior ? ['--results', prior.reportFile] : []), '--results', runner.reportFile];
     if (mode === 'strict') gateArgs.push('--strict-assertions');
     if (mode === 'unrelated-change') {
       const git = (...args) => {
@@ -104,12 +116,19 @@ try {
       writeFileSync(join(dir, '.okproof', '41.md'), `## #41 Normalize labels\n- [ ] {#labels} ${catalog.criterion} Empty strings are omitted.\n`);
       gateArgs = [];
     }
-    const prior = mode === 'second-report' ? observe(dir, build, assertion, 'prior.xml', undefined, true) : undefined;
-    if (prior) gateArgs.push('--results', 'prior.xml');
     const result = gate(dir, gateArgs);
     return { id, expectedRunner, expectedGate, expectedVerdict, runner, ...(prior ? { prior } : {}), result,
-      agreement: runner.observedReport && runner.runnerExit === expectedRunner && result.exit === expectedGate && result.verdict === expectedVerdict };
+      agreement: runner.observedReport && (!omitCriterion || (runner.taggedTestcases === 0 && runner.unrelatedPassed)) &&
+        (!prior || (prior.runnerExit === 1 && prior.taggedTestcases === 1 && prior.failedTaggedTestcases === 1 &&
+          runner.taggedTestcases === 1 && runner.failedTaggedTestcases === 0 && runner.skippedTaggedTestcases === 0)) &&
+        runner.runnerExit === expectedRunner && result.exit === expectedGate && result.verdict === expectedVerdict };
   });
+  // A filtered test may be serialized as skipped or omitted, depending on Node.
+  // Keep this observation separate from the eight scored cases.
+  const filterDir = project('native-filter-control');
+  const filtered = observe(filterDir, 'reference', 'members', 'result.xml', { filter: 'unrelated' });
+  const filterResult = gate(filterDir, ['--results', 'result.xml']);
+  const controls = { nativeFilter: { runner: filtered, result: filterResult } };
   const comparisons = catalog.comparisons.map(({ id, assertion, expected }) => {
     const observations = Object.keys(builds).map((build) => {
       const dir = project(`${id}-${build}`);
@@ -135,9 +154,9 @@ try {
   const version = run(workspace, [cli, '--version']);
   assert.equal(version.status, 0, version.stderr);
   console.log(JSON.stringify({
-    catalogVersion: catalog.version, fixtureRevision, testRevision, cliDigest, packageVersion: version.stdout.trim(),
+    catalogVersion: catalog.version, fixtureRevision, testRevision, cliDigest, runtimeIdentity, packageVersion: version.stdout.trim(),
     environment: { node: process.version, platform: process.platform, architecture: process.arch },
-    agreement: { matched: rows.filter((row) => row.agreement).length, total: rows.length }, confusion, rows, comparisons,
+    agreement: { matched: rows.filter((row) => row.agreement).length, total: rows.length }, confusion, rows, comparisons, controls,
   }, null, 2));
   process.exitCode = rows.every((row) => row.agreement) && comparisons.every((row) => row.actual === row.expected) ? 0 : 1;
 } finally {

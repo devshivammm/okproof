@@ -13,11 +13,14 @@ import { readResultsFile } from './results-file.js';
 import { streamResultsIfLarge } from './results-stream.js';
 import { convertExtraFormat } from './formats.js';
 import { parseGoJson, GO_JSON_FORMAT } from './go-json.js';
+import { parseJUnitOtr, JUNIT_OTR_FORMAT } from './junit-otr.js';
 import { parseRobotJson, ROBOT_JSON_FORMAT } from './robot-json.js';
 import { parseTestngOtr, TESTNG_OTR_FORMAT } from './testng-otr.js';
+import { parseNunit, NUNIT_FORMAT, hasNunitRoot } from './nunit-native.js';
+import { parseCucumberMessages, CUCUMBER_MESSAGES_FORMAT, looksLikeCucumberMessages } from './cucumber-messages.js';
 
 export interface ResultsMeta {
-  format: 'junit' | 'ctrf' | typeof TESTNG_OTR_FORMAT | typeof GO_JSON_FORMAT | typeof ROBOT_JSON_FORMAT;
+  format: 'junit' | 'ctrf' | typeof TESTNG_OTR_FORMAT | typeof JUNIT_OTR_FORMAT | typeof NUNIT_FORMAT | typeof CUCUMBER_MESSAGES_FORMAT | typeof GO_JSON_FORMAT | typeof ROBOT_JSON_FORMAT;
   /** Testcases actually present. */
   testcases: number;
   /** What the file's own summary says (JUnit tests= on the outer suite(s), CTRF results.summary.tests). */
@@ -139,10 +142,15 @@ export function inspectCtrf(text: string): ResultsMeta {
 
 /** Same format guess as parseResults: an explicit format, else .json or a leading "{" means CTRF. */
 export function inspectResults(text: string, file: string, format?: string): ResultsMeta {
-  if (format === TESTNG_OTR_FORMAT) return parseTestngOtr(text).meta;
   if (format === GO_JSON_FORMAT) return parseGoJson(text).meta;
   if (format === ROBOT_JSON_FORMAT) return parseRobotJson(text).meta;
-  if (hasOpenTestReportingRoot(text)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported.');
+  if (format === JUNIT_OTR_FORMAT) return parseJUnitOtr(text).meta;
+  if (format === TESTNG_OTR_FORMAT) return parseTestngOtr(text).meta;
+  if (format === NUNIT_FORMAT) return parseNunit(text).meta;
+  if (format === CUCUMBER_MESSAGES_FORMAT) return parseCucumberMessages(text).meta;
+  if (hasNunitRoot(text)) throw new Error('NUnit native XML requires explicit --format nunit.');
+  if (looksLikeCucumberMessages(text)) throw new Error('Cucumber Messages requires explicit --format cucumber-messages.');
+  if (hasOpenTestReportingRoot(text)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported. JUnit Platform reports use --format junit-otr.');
   const extra = convertExtraFormat(text, file, format);
   if (extra) return inspectCtrf(JSON.stringify(extra));
   const kind = format ?? (file.toLowerCase().endsWith('.json') || text.trimStart().startsWith('{') ? 'ctrf' : 'junit');
@@ -157,7 +165,7 @@ export interface Completeness {
 }
 
 /** Baseline: a whole number (the testcases a complete run has), or a path to an earlier results file. */
-export async function resolveBaseline(value: string | undefined, format?: typeof TESTNG_OTR_FORMAT | typeof GO_JSON_FORMAT | typeof ROBOT_JSON_FORMAT): Promise<number | undefined> {
+export async function resolveBaseline(value: string | undefined, format?: typeof TESTNG_OTR_FORMAT | typeof JUNIT_OTR_FORMAT | typeof NUNIT_FORMAT | typeof CUCUMBER_MESSAGES_FORMAT | typeof GO_JSON_FORMAT | typeof ROBOT_JSON_FORMAT): Promise<number | undefined> {
   if (value === undefined || value.trim() === '') return undefined;
   const v = value.trim();
   if (/^\d{1,9}$/.test(v)) return Number(v);
@@ -165,7 +173,7 @@ export async function resolveBaseline(value: string | undefined, format?: typeof
   if (big) return big.meta.testcases;
   const text = await readResultsFile(v);
   const meta=inspectResults(text,v,format);
-  if(format===TESTNG_OTR_FORMAT && meta.truncated.length) throw new Error('TestNG OTR: incomplete baseline report. ' + meta.truncated.join(' '));
+  if((format===TESTNG_OTR_FORMAT||format===JUNIT_OTR_FORMAT) && meta.truncated.length) throw new Error((format===JUNIT_OTR_FORMAT?'JUnit Platform OTR':'TestNG OTR')+': incomplete baseline report. '+meta.truncated.join(' '));
   return meta.testcases;
 }
 

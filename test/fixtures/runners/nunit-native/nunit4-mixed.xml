@@ -1,0 +1,109 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" name="Neutral.dll" fullname="/fixture/nunit-native/bin/Debug/net8.0/Neutral.dll" testcasecount="7" result="Failed" start-time="2026-12-26T13:44:33.1664364Z" end-time="2026-12-26T13:44:33.2665779Z" duration="0.100088" total="7" passed="2" failed="3" inconclusive="1" skipped="1" warnings="0" asserts="4" random-seed="559678584">
+  <command-line><![CDATA[/fixture/nunit-native/bin/Debug/net8.0/Neutral.dll --result=mixed.xml --workers=1]]></command-line>
+  <filter />
+  <test-suite type="Assembly" id="1009" name="Neutral.dll" fullname="/fixture/nunit-native/bin/Debug/net8.0/Neutral.dll" runstate="Runnable" testcasecount="7" result="Failed" site="Child" start-time="2026-12-26T13:44:33.1664364Z" end-time="2026-12-26T13:44:33.2665779Z" duration="0.100088" total="7" passed="2" failed="3" warnings="0" inconclusive="1" skipped="1" asserts="4">
+    <environment framework-version="4.3.2.0" clr-version="8.0.11" os-version="Debian GNU/Linux 13 (trixie)" platform="Unix" cwd="/fixture/nunit-native" machine-name="fixture" user="fixture" user-domain="fixture" culture="" uiculture="" os-architecture="x64" />
+    <settings>
+      <setting name="NumberOfTestWorkers" value="1" />
+      <setting name="WorkDirectory" value="/fixture/nunit-native" />
+    </settings>
+    <properties>
+      <property name="_PID" value="0" />
+      <property name="_APPDOMAIN" value="Neutral" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="TestFixture" id="1000" name="Arithmetic" fullname="Arithmetic" classname="Arithmetic" runstate="Runnable" testcasecount="7" result="Failed" site="Child" start-time="2026-12-26T13:44:33.1842038Z" end-time="2026-12-26T13:44:33.2665483Z" duration="0.082344" total="7" passed="2" failed="3" warnings="0" inconclusive="1" skipped="1" asserts="4">
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-case id="1002" name="Fail" fullname="Arithmetic.Fail" methodname="Fail" classname="Arithmetic" runstate="Runnable" seed="1168175462" result="Failed" start-time="2026-12-26T13:44:33.1890966Z" end-time="2026-12-26T13:44:33.2538183Z" duration="0.064783" asserts="1">
+        <properties>
+          <property name="okproof" value="158.fail" />
+        </properties>
+        <failure>
+          <message><![CDATA[  Assert.That(Add(1, 2), Is.EqualTo(4))
+  Expected: 4
+  But was:  3
+]]></message>
+          <stack-trace><![CDATA[   at Arithmetic.Fail() in /fixture/nunit-native/Program.cs:line 11
+]]></stack-trace>
+        </failure>
+        <assertions>
+          <assertion result="Failed">
+            <message><![CDATA[  Assert.That(Add(1, 2), Is.EqualTo(4))
+  Expected: 4
+  But was:  3
+]]></message>
+            <stack-trace><![CDATA[   at Arithmetic.Fail() in /fixture/nunit-native/Program.cs:line 11
+]]></stack-trace>
+          </assertion>
+        </assertions>
+      </test-case>
+      <test-case id="1004" name="Inconclusive" fullname="Arithmetic.Inconclusive" methodname="Inconclusive" classname="Arithmetic" runstate="Runnable" seed="169978969" result="Inconclusive" start-time="2026-12-26T13:44:33.2558349Z" end-time="2026-12-26T13:44:33.2570000Z" duration="0.001165" asserts="0">
+        <properties>
+          <property name="okproof" value="158.inconclusive" />
+        </properties>
+        <reason>
+          <message><![CDATA[Neutral uncertainty control]]></message>
+        </reason>
+      </test-case>
+      <test-case id="1005" name="Invalid" fullname="Arithmetic.Invalid" methodname="Invalid" classname="Arithmetic" runstate="NotRunnable" seed="1338371584" result="Failed" label="Invalid" start-time="2026-12-26T13:44:33.2570609Z" end-time="2026-12-26T13:44:33.2577434Z" duration="0.000683" asserts="0">
+        <properties>
+          <property name="_SKIPREASON" value="No arguments were provided" />
+          <property name="okproof" value="158.invalid" />
+        </properties>
+        <failure>
+          <message><![CDATA[No arguments were provided]]></message>
+        </failure>
+      </test-case>
+      <test-case id="1001" name="Pass" fullname="Arithmetic.Pass" methodname="Pass" classname="Arithmetic" runstate="Runnable" seed="2070454390" result="Passed" start-time="2026-12-26T13:44:33.2577865Z" end-time="2026-12-26T13:44:33.2585205Z" duration="0.000734" asserts="1">
+        <properties>
+          <property name="okproof" value="158.pass" />
+        </properties>
+      </test-case>
+      <test-suite type="ParameterizedMethod" id="1008" name="Rows" fullname="Arithmetic.Rows" classname="Arithmetic" runstate="Runnable" testcasecount="2" result="Failed" site="Child" start-time="2026-12-26T13:44:33.2590078Z" end-time="2026-12-26T13:44:33.2655118Z" duration="0.006504" total="2" passed="1" failed="1" warnings="0" inconclusive="0" skipped="0" asserts="2">
+        <properties>
+          <property name="okproof" value="158.rows" />
+        </properties>
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-case id="1006" name="Identical display" fullname="Arithmetic.Identical display" methodname="Rows" classname="Arithmetic" runstate="Runnable" seed="549230185" result="Passed" start-time="2026-12-26T13:44:33.2592665Z" end-time="2026-12-26T13:44:33.2595982Z" duration="0.000332" asserts="1" />
+        <test-case id="1007" name="Identical display" fullname="Arithmetic.Identical display" methodname="Rows" classname="Arithmetic" runstate="Runnable" seed="811254984" result="Failed" start-time="2026-12-26T13:44:33.2598118Z" end-time="2026-12-26T13:44:33.2631920Z" duration="0.003380" asserts="1">
+          <failure>
+            <message><![CDATA[  Assert.That(Add(n,1), Is.EqualTo(n == 1 ? 2 : 99))
+  Expected: 99
+  But was:  3
+]]></message>
+            <stack-trace><![CDATA[   at Arithmetic.Rows(Int32 n) in /fixture/nunit-native/Program.cs:line 19
+   at InvokeStub_Arithmetic.Rows(Object, Span`1)
+]]></stack-trace>
+          </failure>
+          <assertions>
+            <assertion result="Failed">
+              <message><![CDATA[  Assert.That(Add(n,1), Is.EqualTo(n == 1 ? 2 : 99))
+  Expected: 99
+  But was:  3
+]]></message>
+              <stack-trace><![CDATA[   at Arithmetic.Rows(Int32 n) in /fixture/nunit-native/Program.cs:line 19
+   at InvokeStub_Arithmetic.Rows(Object, Span`1)
+]]></stack-trace>
+            </assertion>
+          </assertions>
+        </test-case>
+      </test-suite>
+      <test-case id="1003" name="Skip" fullname="Arithmetic.Skip" methodname="Skip" classname="Arithmetic" runstate="Ignored" seed="1612965109" result="Skipped" label="Ignored" start-time="2026-12-26T13:44:33.2663743Z" end-time="2026-12-26T13:44:33.2663956Z" duration="0.000021" asserts="0">
+        <properties>
+          <property name="_SKIPREASON" value="Neutral unavailable control" />
+          <property name="okproof" value="158.skip" />
+        </properties>
+        <reason>
+          <message><![CDATA[Neutral unavailable control]]></message>
+        </reason>
+      </test-case>
+    </test-suite>
+  </test-suite>
+</test-run>

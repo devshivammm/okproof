@@ -1,16 +1,11 @@
 # What counts as an assertion, runner by runner
 
-For automated evidence, all claiming tests not set aside by quarantine must pass cleanly, and at least one must qualify under the assertion policy. A recorded zero cannot supply that evidence. With strict assertions on, an unknown count cannot qualify unless enabled and permitted source lint supplies assertion evidence; with strict assertions off, unknown counts can qualify for compatibility, not because a runtime assertion was observed. Explicitly accepted [manual evidence](manual-evidence.md) is a separate path only when no tagged test claims the criterion. This page describes each input and what its evidence means.
+For automated evidence, every claiming test not set aside by quarantine must pass cleanly and at least one qualify under the assertion policy. A recorded zero never qualifies. With strict assertions, an unknown count needs enabled and permitted source lint; with strict assertions off, the CLI compatibility default accepts unknown counts. Source lint is not an inferred runtime assertion. Explicitly accepted [manual evidence](manual-evidence.md) applies only when no tagged test claims the criterion.
 
-Two settings decide what "unknown" means:
+- Strict assertions: `--strict-assertions`, `OKPROOF_STRICT_ASSERTIONS=1`, reporter `strictAssertions: true`, Action `strict-assertions` (default true). Unknown is weak when strict; zero is always weak.
+- Lint: `--lint` on ingest/gate, Action `lint: auto` by default. It can supply a signal for unknown counts or mark weak tests; `--exclude-lint-upgraded` refuses lint-supplied counts. Runner counts stand except for the trivial-pattern exception below.
 
-- **Strict assertions** (`--strict-assertions`, `OKPROOF_STRICT_ASSERTIONS=1`, the reporter option `strictAssertions: true`, the Action input `strict-assertions`, which is `true` by default). With it on, a passing test whose count is unknown is weak. With it off (the command line default), unknown is not weak and the criterion can be `met`. A count of exactly `0` is weak either way.
-- **Lint** (`--lint` on `ingest` and `gate`; the Action's `lint` input, `auto` by default). It reads your test source and can supply an assertion signal for an unknown count, or mark a test weak. The `--exclude-lint-upgraded` policy refuses lint-supplied counts. It never overrides a count the runner reported, with one exception (below).
-
-The ledger Markdown and PR evidence table label source-lint evidence, unknown counts,
-counts with unspecified origin, and existing manual records. An older ledger with a
-count but no recorded source does not gain runtime provenance from this display.
-These labels do not change the criterion's evidence grade or verdict.
+Ledger Markdown and PR tables label source-lint evidence, unknown/unspecified counts and existing manual records. Older unspecified counts gain no runtime provenance; labels change neither grades nor verdicts.
 
 ## The table
 
@@ -86,11 +81,7 @@ expected it to pass and it did.
 
 ## CTRF JSON
 
-Source: `src/ctrf.ts`, function `parseCTRF`.
-
-`extra.assertions` is read when it is `typeof number`, an integer and not below 0. In a run, `2` was accepted; `"2"` (a string) and `-1` were both treated as unknown, and under strict mode both criteria were `unproven`. A test with no `extra` is unknown. Status `passed` with `flaky: true` or `retries` above 0 becomes `flaky`.
-
-CTRF has no standard assertion count. A CTRF writer has to put the number in `extra.assertions` for okproof to see it. See "If your runner is not listed".
+`src/ctrf.ts` (`parseCTRF`): test `extra.assertions` must be a non-negative integer number (2 accepted, string "2" and -1 unknown/unproven in strict mode). Missing `extra` is unknown. A passed test with `flaky: true` or retries above 0 is flaky. CTRF has no standard assertion count; the writer supplies this extra field.
 
 ## Generic JUnit XML
 
@@ -158,18 +149,11 @@ If strict mode is on and lint is off in the Action, it prints a warning that eve
 
 ## Limits
 
-- A deterministic tool cannot judge whether an assertion is **meaningful**. okproof knows a test passed and, at best, that an assertion ran or an assertion word is in the source. It does not know the assertion checks the right thing.
-- Lint catches **trivial patterns**, not every weak test. `expect(response).toBeTruthy()` on a value that is always truthy, an assertion on the wrong field, an assertion repeated from setup, an assertion in a helper, or a Page Object method that does not check anything will all pass.
-- Lint is a heuristic with no parser; a hit is a prompt to look, not a verdict. It is biased towards not flagging, so a missed weak test is more likely than a false one.
-- A runner's count is trusted as given. A reporter or CTRF writer that writes a made-up number defeats the count; protect your reporter configuration and the results path like the proof files (see [the trust model](trust.md)).
-- The Playwright reporter counts `expect` steps only. A Playwright test that asserts with `node:assert` or chai reports 0.
-- A pass on retry in Playwright's own JUnit output cannot be told from a clean pass.
-- The strongest checks are the ones that do not rely on a count: the differential proof, the revert check and the verifier (see the README). Use them for criteria that matter.
+A deterministic tool cannot judge meaningful assertions: it sees a pass and at best an observed count or source assertion signal. Heuristic lint misses wrong fields, always-truthy nontrivial values, setup repetitions and helpers/Page Objects; it favors missed weakness over false positives and is not a parser. Trust the writer's count only with protected reporter/results configuration ([trust](trust.md)). Playwright counts expect-only (node:assert/chai report zero); own JUnit cannot distinguish retry passes. Prefer verify, differential proof and revert checks for criteria that matter.
 
 ## What was run
 
-All in a temporary folder with `.okproof/1.md` (two criteria) and a results file, using `node dist/src/cli.js gate --results <file> --min-level E1` and `node dist/src/cli.js explain <id> --results <file>`, with and without `--strict-assertions`, and with `--lint`. The repros: JUnit with no counts, with `assertions` values `3`, `0`, `" 4 "`, `1.5`; JUnit with `<flakyFailure>` and a `rerun` property; a Playwright-style JUnit file with an attachment marker; CTRF with `extra.assertions` as `2`, `"2"` and `-1`; the reporter driven with step lists; `okproof lint` on a TypeScript spec with each weak kind, a Python test, a Java test, a Go test, and Ruby and Rust files.
-
+Temporary two-criterion proof; compiled CLI `gate --results <file> --min-level E1`, `explain <id> --results <file>`, strict/lax/lint. Controls: JUnit unknown/3/0/" 4 "/1.5, flakyFailure/rerun/Playwright attachment, CTRF 2/"2"/-1, reporter step lists, and lint specs for TypeScript weak forms, Python, Java, Go, Ruby and Rust.
 
 ## Tags on a parent test
 

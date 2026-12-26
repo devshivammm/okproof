@@ -211,7 +211,7 @@ test('MCP result capabilities disclose explicit experimental TestNG OTR, not gen
   for(const name of ['okproof_status','okproof_ingest_junit','okproof_explain']){
     const tool=tools.find(x=>x.name===name)!;
     const schema=tool.inputSchema as {properties:Record<string,{enum?:string[];description?:string}>};
-    assert.deepEqual(schema.properties.format?.enum,['junit','ctrf','testng-otr']);
+    assert.deepEqual(schema.properties.format?.enum,['junit','ctrf','testng-otr','junit-otr','nunit','cucumber-messages']);
     const path=schema.properties[name==='okproof_ingest_junit'?'file':'results'];
     assert.match(path?.description??'',/experimental testng-otr/i);
     assert.match(path?.description??'',/explicit/i);

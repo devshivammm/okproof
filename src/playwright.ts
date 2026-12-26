@@ -4,6 +4,7 @@
 //
 // Typed structurally so okproof needs no dependency on @playwright/test.
 import { mkdir } from 'node:fs/promises';
+import { signResultsReceipt, type SignReceiptOptions } from './results-receipt.js';
 import { safeWriteFile } from './safe-write.js';
 import { dirname, isAbsolute, relative, basename } from 'node:path';
 import { finalize, type FinalizeOptions } from './finalize.js';
@@ -127,6 +128,8 @@ export interface ReporterOptions extends FinalizeOptions {
    * download them into one folder and run `okproof gate --results 'okproof-results/*.json'`.
    */
   resultsFile?: string;
+  /** Opt-in exact CTRF receipt. Requires a new explicit resultsFile and receipt path per run. */
+  receipt?: SignReceiptOptions;
 }
 
 /** CTRF JSON for the outcomes, with the assertion counts the reporter knows (JUnit cannot carry them). */
@@ -185,18 +188,28 @@ export default class OkproofPlaywrightReporter {
     this.results.set(key, { title: viaAnnotation.length === 0 ? base : `${base} ${viaAnnotation.join(' ')}`, ...(test.location?.file ? { file: test.location.file } : {}), status, evidence, ...(assertions !== undefined ? { assertions } : {}), ...(retryHistory ? { retryHistory } : {}) });
   }
 
-  async onEnd(): Promise<void> {
+  async onEnd(): Promise<void | {status: 'failed'}> {
     // A shard sees only some of the tests, so its ledger would mark the others untested and its PR comment
     // would fight the other shards'. Write nothing to GitHub from a shard; gate on the merged results instead.
-    const { resultsFile: wanted, ...finalizeOptions } = this.options;
+    const { resultsFile: wanted, receipt, ...finalizeOptions } = this.options;
     const options: FinalizeOptions = this.sharded ? { ...finalizeOptions, github: false } : finalizeOptions;
     const resultsFile = wanted ?? (this.sharded ? `okproof-results/shard-${this.shardLabel ?? 'x'}.json` : undefined);
+    if (receipt && !wanted) {
+      console.error('okproof: receipt signing requires a new explicit resultsFile.');
+      return {status:'failed'};
+    }
     if (resultsFile !== undefined) {
       try {
         await mkdir(dirname(resultsFile), { recursive: true });
-        await safeWriteFile(resultsFile, JSON.stringify(outcomesToCtrf([...this.results.values()])));
+        const output = JSON.stringify(outcomesToCtrf([...this.results.values()]));
+        await safeWriteFile(resultsFile, output, receipt ? {exclusive:true} : {});
+        if (receipt) await signResultsReceipt(resultsFile, receipt, Buffer.from(output));
         console.log(`okproof: wrote ${this.results.size} results to ${resultsFile} (merge shard files with okproof gate --results).`);
       } catch (e) {
+        if (receipt) {
+          console.error('okproof: could not write a fresh report and its results receipt.');
+          return {status:'failed'};
+        }
         console.log(`okproof: could not write ${resultsFile}: ${(e as Error).message}`);
       }
     }

@@ -1,0 +1,64 @@
+<?xml version="1.0" ?>
+<e:events xmlns="https://schemas.opentest4j.org/reporting/core/0.2.0" xmlns:e="https://schemas.opentest4j.org/reporting/events/0.2.0" xmlns:git="https://schemas.opentest4j.org/reporting/git/0.2.0" xmlns:java="https://schemas.opentest4j.org/reporting/java/0.2.0" xmlns:junit="https://schemas.junit.org/open-test-reporting" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schemas.junit.org/open-test-reporting https://schemas.junit.org/open-test-reporting/junit-1.9.xsd">
+<infrastructure><hostName>fixture-host</hostName><userName>fixture-user</userName><operatingSystem>Linux</operatingSystem><cpuCores>9</cpuCores><java:javaVersion>21.0.13.1</java:javaVersion><java:fileEncoding>UTF-8</java:fileEncoding><java:heapSize max="2613051392"></java:heapSize></infrastructure>
+<e:started id="1" name="JUnit Platform Suite" time="2000-01-01T13:49:40.265435728Z"><metadata><junit:uniqueId>[engine:junit-platform-suite]</junit:uniqueId><junit:legacyReportingName>JUnit Platform Suite</junit:legacyReportingName><junit:type>CONTAINER</junit:type></metadata></e:started>
+<e:finished id="1" time="2000-01-01T13:49:40.316779612Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:started id="2" name="JUnit Jupiter" time="2000-01-01T13:49:41.019114896Z"><metadata><junit:uniqueId>[engine:junit-jupiter]</junit:uniqueId><junit:legacyReportingName>JUnit Jupiter</junit:legacyReportingName><junit:type>CONTAINER</junit:type></metadata></e:started>
+<e:started id="3" name="PlatformOtrFixture" parentId="2" time="2000-01-01T13:49:41.837959600Z"><metadata><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]</junit:uniqueId><junit:legacyReportingName>PlatformOtrFixture</junit:legacyReportingName><junit:type>CONTAINER</junit:type></metadata><sources><java:classSource className="PlatformOtrFixture"></java:classSource></sources></e:started>
+<e:started id="4" name="Nested suite [okproof:71.parent]" parentId="3" time="2000-01-01T13:49:42.173451707Z"><metadata><tags><tag>okproof:71.suite</tag></tags><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[nested-class:Inner]</junit:uniqueId><junit:legacyReportingName>PlatformOtrFixture$Inner</junit:legacyReportingName><junit:type>CONTAINER</junit:type></metadata><sources><java:classSource className="PlatformOtrFixture$Inner"></java:classSource></sources></e:started>
+<e:started id="5" name="rows(int)" parentId="3" time="2000-01-01T13:49:42.433428249Z"><metadata><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[test-template:rows(int)]</junit:uniqueId><junit:legacyReportingName>rows(int)</junit:legacyReportingName><junit:type>CONTAINER</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture" methodName="rows" methodParameterTypes="int"></java:methodSource></sources></e:started>
+<e:started id="12" name="Failed [okproof:71.fail]" parentId="3" time="2000-01-01T13:49:42.506889827Z"><metadata><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[method:failing()]</junit:uniqueId><junit:legacyReportingName>failing()</junit:legacyReportingName><junit:type>TEST</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture" methodName="failing" methodParameterTypes=""></java:methodSource></sources></e:started>
+<e:started id="11" name="Dynamic factory [okproof:71.factory]" parentId="3" time="2000-01-01T13:49:42.489136821Z"><metadata><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[test-factory:factory()]</junit:uniqueId><junit:legacyReportingName>factory()</junit:legacyReportingName><junit:type>CONTAINER</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture" methodName="factory" methodParameterTypes=""></java:methodSource></sources></e:started>
+<e:started id="10" name="Tagged green" parentId="3" time="2000-01-01T13:49:42.462953144Z"><metadata><tags><tag>okproof:71.tag</tag></tags><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[method:explicitTag()]</junit:uniqueId><junit:legacyReportingName>explicitTag()</junit:legacyReportingName><junit:type>TEST</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture" methodName="explicitTag" methodParameterTypes=""></java:methodSource></sources></e:started>
+<e:started id="9" name="No leaf claim" parentId="4" time="2000-01-01T13:49:42.456847410Z"><metadata><tags><tag>okproof:71.suite</tag></tags><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[nested-class:Inner]/[method:noClaim()]</junit:uniqueId><junit:legacyReportingName>noClaim()</junit:legacyReportingName><junit:type>TEST</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture$Inner" methodName="noClaim" methodParameterTypes=""></java:methodSource></sources></e:started>
+<e:started id="8" name="Shape round [okproof:71.nested]" parentId="4" time="2000-01-01T13:49:42.453382275Z"><metadata><tags><tag>okproof:71.suite</tag></tags><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[nested-class:Inner]/[method:child()]</junit:uniqueId><junit:legacyReportingName>child()</junit:legacyReportingName><junit:type>TEST</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture$Inner" methodName="child" methodParameterTypes=""></java:methodSource></sources></e:started>
+<e:started id="6" name="Blue palette present [okproof:71.blue]" parentId="3" time="2000-01-01T13:49:42.447075719Z"><metadata><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[method:blue(org.junit.jupiter.api.TestReporter)]</junit:uniqueId><junit:legacyReportingName>blue(TestReporter)</junit:legacyReportingName><junit:type>TEST</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture" methodName="blue" methodParameterTypes="org.junit.jupiter.api.TestReporter"></java:methodSource></sources></e:started>
+<e:finished id="9" time="2000-01-01T13:49:42.956643418Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:started id="7" name="Aborted [okproof:71.abort]" parentId="3" time="2000-01-01T13:49:42.449471596Z"><metadata><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[method:aborted()]</junit:uniqueId><junit:legacyReportingName>aborted()</junit:legacyReportingName><junit:type>TEST</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture" methodName="aborted" methodParameterTypes=""></java:methodSource></sources></e:started>
+<e:finished id="12" time="2000-01-01T13:49:43.012435627Z"><result status="FAILED"><java:throwable assertionError="true" type="org.opentest4j.AssertionFailedError"><![CDATA[org.opentest4j.AssertionFailedError: expected: <red> but was: <blue>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:182)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:177)
+	at org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1145)
+	at PlatformOtrFixture.failing(PlatformOtrFixture.java:31)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at java.base/java.util.concurrent.ForkJoinTask.doExec(ForkJoinTask.java:387)
+	at java.base/java.util.concurrent.ForkJoinPool$WorkQueue.topLevelExec(ForkJoinPool.java:1312)
+	at java.base/java.util.concurrent.ForkJoinPool.scan(ForkJoinPool.java:1843)
+	at java.base/java.util.concurrent.ForkJoinPool.runWorker(ForkJoinPool.java:1808)
+	at java.base/java.util.concurrent.ForkJoinWorkerThread.run(ForkJoinWorkerThread.java:188)
+]]></java:throwable></result></e:finished>
+<e:finished id="8" time="2000-01-01T13:49:42.975866882Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:finished id="10" time="2000-01-01T13:49:42.958314512Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:started id="13" name="Disabled [okproof:71.skip]" parentId="3" time="2000-01-01T13:49:42.701435733Z"><metadata><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[method:disabled()]</junit:uniqueId><junit:legacyReportingName>disabled()</junit:legacyReportingName><junit:type>TEST</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture" methodName="disabled" methodParameterTypes=""></java:methodSource></sources></e:started>
+<e:finished id="13" time="2000-01-01T13:49:43.314378492Z"><result status="SKIPPED"><reason>neutral disabled fixture</reason></result></e:finished>
+<e:reported id="6" time="2000-01-01T13:49:43.159369281Z"><attachments><data time="2000-01-01T19:19:43.151358669"><entry key="fixture">neutral observation</entry></data></attachments></e:reported>
+<e:finished id="6" time="2000-01-01T13:49:43.382555209Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:finished id="7" time="2000-01-01T13:49:43.213199887Z"><result status="ABORTED"><java:throwable assertionError="false" type="org.opentest4j.TestAbortedException"><![CDATA[org.opentest4j.TestAbortedException: Assumption failed: assumption is not true
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:71)
+	at PlatformOtrFixture.aborted(PlatformOtrFixture.java:29)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at java.base/java.util.concurrent.ForkJoinTask.doExec(ForkJoinTask.java:387)
+	at java.base/java.util.concurrent.ForkJoinPool$WorkQueue.topLevelExec(ForkJoinPool.java:1312)
+	at java.base/java.util.concurrent.ForkJoinPool.scan(ForkJoinPool.java:1843)
+	at java.base/java.util.concurrent.ForkJoinPool.runWorker(ForkJoinPool.java:1808)
+	at java.base/java.util.concurrent.ForkJoinWorkerThread.run(ForkJoinWorkerThread.java:188)
+]]></java:throwable></result></e:finished>
+<e:started id="14" name="Dynamic numeral [okproof:71.dynamic]" parentId="11" time="2000-01-01T13:49:43.108515521Z"><metadata><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[test-factory:factory()]/[dynamic-test:#1]</junit:uniqueId><junit:legacyReportingName>factory()[1]</junit:legacyReportingName><junit:type>TEST</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture" methodName="factory" methodParameterTypes=""></java:methodSource></sources></e:started>
+<e:finished id="14" time="2000-01-01T13:49:44.491759017Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:finished id="4" time="2000-01-01T13:49:43.355194217Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:finished id="11" time="2000-01-01T13:49:44.566037108Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:started id="15" name="Repeated display [okproof:71.rows]" parentId="5" time="2000-01-01T13:49:44.576616425Z"><metadata><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[test-template:rows(int)]/[test-template-invocation:#1]</junit:uniqueId><junit:legacyReportingName>rows(int)[1]</junit:legacyReportingName><junit:type>TEST</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture" methodName="rows" methodParameterTypes="int"></java:methodSource></sources></e:started>
+<e:started id="16" name="Repeated display [okproof:71.rows]" parentId="5" time="2000-01-01T13:49:44.598407967Z"><metadata><junit:uniqueId>[engine:junit-jupiter]/[class:PlatformOtrFixture]/[test-template:rows(int)]/[test-template-invocation:#2]</junit:uniqueId><junit:legacyReportingName>rows(int)[2]</junit:legacyReportingName><junit:type>TEST</junit:type></metadata><sources><java:methodSource className="PlatformOtrFixture" methodName="rows" methodParameterTypes="int"></java:methodSource></sources></e:started>
+<e:finished id="16" time="2000-01-01T13:49:44.775027119Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:finished id="15" time="2000-01-01T13:49:44.809731932Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:finished id="5" time="2000-01-01T13:49:44.994153246Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:finished id="3" time="2000-01-01T13:49:45.027700871Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:finished id="2" time="2000-01-01T13:49:45.044447497Z"><result status="SUCCESSFUL"></result></e:finished>
+<e:started id="17" name="JUnit Vintage" time="2000-01-01T13:49:45.128245856Z"><metadata><junit:uniqueId>[engine:junit-vintage]</junit:uniqueId><junit:legacyReportingName>JUnit Vintage</junit:legacyReportingName><junit:type>CONTAINER</junit:type></metadata></e:started>
+<e:finished id="17" time="2000-01-01T13:49:45.212527459Z"><result status="SUCCESSFUL"></result></e:finished>
+</e:events>

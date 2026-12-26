@@ -28,6 +28,8 @@ export interface LintRequest {
   strictRelevance?: boolean;
   /** Flag a test claiming more criteria than this. Default 3. */
   maxClaims?: number;
+  /** Confine the source scan to the repository root (explicit MCP opt-in). */
+  confinedScan?: boolean;
 }
 
 export { parseResults, sha256Hex };
@@ -48,6 +50,8 @@ export interface FromResultsOptions {
   strictAssertions?: boolean;
   lint?: LintRequest;
   report?: (line: string) => void;
+  /** Optional dedicated reporter for result-file diagnostics. */
+  reportResultsWarning?: (line: string) => void;
   /** Optional dedicated reporter for the existing incomplete-run warning. */
   reportIncomplete?: (line: string) => void;
   minLevel?: EvidenceLevel;
@@ -64,6 +68,8 @@ export interface FromResultsOptions {
   loaded?: LoadedResults;
   /** Called with the lint run, so a caller can point at file:line. */
   onLint?: (lint: LintResult) => void;
+  /** A gate that can turn a strict relevance failure into a blocking policy finding. Other callers still throw. */
+  onStrictRelevanceFailure?: (lint: LintResult) => void;
   /** Called with the outcomes after tag scope, lint and quarantine. */
   onOutcomes?: (outcomes: TestOutcome[]) => void;
   run?: RunIdentity;
@@ -78,10 +84,13 @@ export interface FromResultsOptions {
 export async function ledgersFromResults(dir: string, results: string | string[], opts: FromResultsOptions = {}): Promise<Ledger[]> {
   const proofDir = opts.cwd === undefined ? dir : resolve(opts.cwd, dir);
   const loaded = opts.loaded ?? (await loadResults(opts.literal ? (Array.isArray(results) ? results : [results]) : splitResultsSpec(Array.isArray(results) ? results : [results]), { format: opts.format, cwd: opts.cwd, literal: opts.literal }));
-  for (const w of loaded.warnings ?? []) opts.report?.(w);
+  for (const w of loaded.warnings ?? []) (opts.reportResultsWarning ?? opts.report)?.(w);
   const prepared = await prepareOutcomes(loaded.outcomes, { dir: proofDir, cwd: opts.cwd, tagScope: opts.tagScope, lint: opts.lint, allowQuarantined: opts.allowQuarantined, report: opts.report });
   if (prepared.lint) opts.onLint?.(prepared.lint);
-  if (!prepared.lintOk) throw new Error('okproof lint: a tagged test is possibly unrelated to its criterion, or claims too many criteria (--strict-relevance).');
+  if (!prepared.lintOk) {
+    if (prepared.lint && opts.onStrictRelevanceFailure) opts.onStrictRelevanceFailure(prepared.lint);
+    else throw new Error('okproof lint: a tagged test is possibly unrelated to its criterion, or claims too many criteria (--strict-relevance).');
+  }
   const outcomes = prepared.outcomes;
   opts.onOutcomes?.(outcomes);
   const results_sha256 = loaded.digest;

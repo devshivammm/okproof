@@ -9,7 +9,7 @@ import type { EvidenceLevel } from './evidence.js';
 import { assessMetas, incompleteRunWarning } from './build-identity.js';
 import { finalize } from './finalize.js';
 import { evaluateGate, requiredIssueProblems } from './gate.js';
-import { presentIssues } from './gate-run.js';
+import { presentIssues, strictRelevanceFindings } from './gate-run.js';
 import { buildReview, renderReviewMarkdown } from './review.js';
 import { reviewerDetails } from './comment.js';
 import { publishToGitHub, type GitHubEnv } from './github.js';
@@ -90,6 +90,10 @@ export async function runIngest(list: string[], opts: IngestOptions = {}): Promi
     const prepared = await prepareOutcomes(loaded.outcomes, { dir, tagScope: opts.tagScope, lint: opts.lint, allowQuarantined: opts.allowQuarantined, report: (l) => console.log(l) });
     firstOutcomes ??= prepared.outcomes;
     lintFailed ||= !prepared.lintOk;
+    if (!prepared.lintOk && prepared.lint) {
+      const problems = strictRelevanceFindings(prepared.lint).map(f => f.message);
+      gateProblems.push(...(a.dirs.length > 1 ? problems.map(p => `[${dir}] ${p}`) : problems));
+    }
     const { ledgers, lines } = await finalize(prepared.outcomes, {
       dir,
       github: false,
@@ -117,7 +121,7 @@ export async function runIngest(list: string[], opts: IngestOptions = {}): Promi
 
   const all: Ledger[] = groups.flatMap((g) => g.ledgers);
   if (all.length > 0) {
-    const gate = { ok: gateOk, problems: gateProblems };
+    const gate = { ok: gateOk && !lintFailed, problems: gateProblems };
     const body = renderReport(groups, gate, { runUrl: runUrl(env as RunEnv) });
     let commentExtra: string | undefined;
     if (opts.reviewerTable && opts.noComment !== true) {
@@ -132,5 +136,6 @@ export async function runIngest(list: string[], opts: IngestOptions = {}): Promi
     if (published.comment !== 'skipped') console.log(`okproof: pull request comment ${published.comment}`);
     else if (published.reason !== 'not running in GitHub Actions' && published.reason !== 'comment is off') console.log(`okproof: no PR comment (${published.reason})`);
   }
+  if (lintFailed) console.log('okproof: strict relevance policy failed; saved ledger entries alone do not establish a successful gate.');
   return lintFailed ? 1 : 0;
 }

@@ -1,6 +1,6 @@
 # JSON output
 
-With `--json`, completed evaluations print one JSON document on stdout, even with exit 1 findings. On exit 2, `check`, `gate` and `explain` also emit `{schemaVersion, command, ok: false, error: {code, message}}`. Other commands may emit only stderr. Every document has `"schemaVersion": 1` and `"command"`. Fields are additive within a version.
+With command-first syntax (for example, `okproof check --json`), completed evaluations print one JSON document on stdout, even with exit 1 findings. On exit 2, `check`, `gate` and `explain` also emit `{schemaVersion, command, ok: false, error: {code, message}}`. Other commands may emit only stderr. Every document has `"schemaVersion": 1` and `"command"`. Fields are additive within a version.
 
 Check the CLI exit code separately and read stdout through EOF before parsing JSON.
 
@@ -87,3 +87,13 @@ directory separator or `/.` unverified. It does not run the configured program.
 proof file, and the claiming test (known with `--lint`) as a related location. The fingerprint
 `okproof/criterionId` is the criterion id (for example `7.2`). The Action's opt-in `sarif-file` input passes the flag; upload the
 file with `github/codeql-action/upload-sarif` in your own step (it needs `security-events: write`).
+
+With `--lint --strict-relevance`, unrelated and over-claiming tagged tests are gate failures (exit 1), not
+result-read errors. JSON includes blocking problems and optional per-directory `relevanceFindings` (`id`,
+`rule`, `file`, `line`) without changing actual evidence verdicts. SARIF adds
+`okproof/strict-relevance-unrelated` and `okproof/strict-relevance-overclaim` results at the tagged test,
+and check runs include failure annotations.
+
+The composite Action still fails on strict relevance. With its gate enabled, it continues past that specific
+ingest failure to produce fresh gate diagnostics; infrastructure errors stop immediately. The `proven` output
+is computed after the configured gate, so a guard failure cannot be overridden by a met ledger.

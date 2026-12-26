@@ -3,6 +3,7 @@
 // are the real control (docs/trust.md). doctor looks at the working tree and, with
 // a repository name, reads branch protection through the GitHub API (GET only; a
 // token is optional and is never printed or written anywhere).
+import { alternateCiClaim } from './ci.js';
 import { errorMessage } from './errors.js';
 import { constants } from 'node:fs';
 import { access, lstat, readFile, readdir } from 'node:fs/promises';
@@ -14,7 +15,7 @@ export type Level = 'pass' | 'warn' | 'fail';
 type DoctorStatus = 'passed' | 'failed' | 'skipped' | 'unavailable';
 type DoctorCategory = 'configuration' | 'permissions' | 'network';
 type DoctorCheckId = 'codeowners' | 'gitignore' | 'workflow' | 'workflow-checks' | 'workflow-labeled'
-  | 'base' | 'shallow-guards' | 'fetch-depth' | 'github' | 'required-check' | 'codeowner-review' | 'browser-path';
+  | 'base' | 'shallow-guards' | 'fetch-depth' | 'github' | 'required-check' | 'codeowner-review' | 'browser-path' | 'ci-identity';
 
 const SEVERITY = { pass: 'info', warn: 'warning', fail: 'error' } as const;
 
@@ -525,6 +526,10 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorResu
   const cwd = options.cwd ?? '.';
   const dir = (options.dir ?? '.okproof').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
   const checks: DoctorCheck[] = [];
+  const ci = alternateCiClaim();
+  if (ci) checks.push(check('ci-identity', ci.state === 'ready' ? 'pass' : 'warn',
+    `CI identity (${ci.provider}): ${ci.state}; an environment claim only, not authenticated test evidence.`,
+    ci.state === 'ready' ? null : 'Select the documented provider with OKPROOF_CI_PROVIDER and supply its complete native job identity; report the tested commit in results.'));
   await checkCodeowners(cwd, dir, checks);
   await checkGitignore(cwd, dir, checks);
   await checkWorkflows(cwd, checks);

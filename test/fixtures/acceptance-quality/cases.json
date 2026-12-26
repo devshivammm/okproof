@@ -3,7 +3,7 @@
   "criterion": "Trim labels, lowercase them and deduplicate them. Output order is unconstrained.",
   "cases": [
     {"id":"clean","build":"reference","assertion":"members","expectedRunner":0,"expectedGate":0,"expectedVerdict":"met"},
-    {"id":"missing","build":"reference","assertion":"members","filter":"unrelated","expectedRunner":0,"expectedGate":1,"expectedVerdict":"untested"},
+    {"id":"missing","build":"reference","assertion":"members","omitCriterion":true,"expectedRunner":0,"expectedGate":1,"expectedVerdict":"untested"},
     {"id":"weak-evidence","build":"reference","assertion":"count","mode":"strict","expectedRunner":0,"expectedGate":1,"expectedVerdict":"unproven"},
     {"id":"wrong-members-rejected","build":"counterexample","assertion":"members","expectedRunner":1,"expectedGate":1,"expectedVerdict":"failed"},
     {"id":"alternate-order-allowed","build":"alternative","assertion":"members","expectedRunner":0,"expectedGate":0,"expectedVerdict":"met"},

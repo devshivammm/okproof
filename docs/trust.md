@@ -1,19 +1,8 @@
 # What the gate trusts
 
-**The real control is CODEOWNERS plus required review.** (okproof now also compares the proof files with the base branch and fails the gate when
-a pull request weakens a criterion: `okproof gate --base`, on by default in the Action as `criteria-guard`. That catches the edit; it does not
-replace a person reading it.) okproof compares
-evidence with criteria, but it cannot stop someone with write access from
-editing the criteria, the workflow or the okproof settings, and it cannot make
-its own check required. Only repository settings can: a CODEOWNERS entry for
-`.okproof/` (and the workflow), "Require review from Code Owners", and the
-okproof job as a required status check. okproof cannot enforce those, so
-`okproof doctor` checks them for you (read-only) and says what is missing.
-Everything below describes what the gate believes once those are in place.
+**The real control is CODEOWNERS plus required review.** Evidence only matters if the PR author cannot forge it. okproof compares criteria with evidence and, with `okproof gate --base` (the Action's default `criteria-guard`), blocks weakened criteria. It cannot prevent someone with write access from editing the criteria, workflow or settings, nor require its own check.
 
-okproof proves a pull request against its acceptance criteria. That only means
-something if the evidence cannot be written by the author of the pull request.
-This page says what the merge gate believes, and what it does not.
+Configure CODEOWNERS for `.okproof/` and the workflow, "Require review from Code Owners", and the okproof job as a required status check. `okproof doctor` checks these read-only; the criteria guard does not replace human review. Below is what the gate trusts once these controls are in place.
 
 ## Assertion counts come from the runner
 
@@ -21,28 +10,18 @@ The gate believes the assertion count a results file carries, and reads test sou
 
 ## Ledgers are a cache, not evidence
 
-`okproof ingest` writes `.okproof/ledger-<issue>.json`. A committed ledger is
-just a file. Anyone who can push can hand-write one that says every criterion is
-met, so `okproof gate` on its own only checks that a ledger agrees with its proof
-file. It prints this warning when it runs that way:
+`okproof ingest` writes `.okproof/ledger-<issue>.json`, including `results_sha256` (results-file hash) and `proof_sha256` (proof file text hash) for run and criteria identity. A committer can forge a ledger; gate without fresh results only checks agreement with the proof file and warns:
 
     warning: ledger is not bound to a test run in this job.
 
 Bind the gate to the job's own test run instead:
 
 ```bash
-npx vitest run --reporter=junit --outputFile=junit.xml   # or any runner that writes JUnit or CTRF
+npx vitest run --reporter=junit --outputFile=junit.xml   # or any JUnit/CTRF runner
 npx okproof gate --results junit.xml --require-issues 142,143
 ```
 
-`gate --results <file> [--format junit|ctrf]` rebuilds every ledger in memory
-from that results file and the proof files, and ignores `.okproof/ledger-*.json`
-completely. A forged ledger has no effect. The GitHub Action does this for you
-whenever the `results` input is set, and prints a workflow warning when it is not.
-
-Ledgers written by `okproof ingest` also record `results_sha256` (the hash of
-the results file) and `proof_sha256` (the hash of the proof file text), so a
-reviewer can tell which run and which criteria a ledger describes.
+`gate --results <file> [--format junit|ctrf]` rebuilds ledgers in memory from results and proof files, ignoring committed ledgers. The Action does this when `results` is set; otherwise it warns.
 
 ### Do not commit ledgers
 
@@ -85,30 +64,13 @@ origin: extra headers are added to requests for the app origin only, a replayed
 
 ## One proof file per linked issue
 
-A pull request that says "Closes #142" must carry `.okproof/142.md`. The Action
-passes every linked issue to `okproof gate --require-issues`, so renaming 142.md
-to another issue id, or replacing it with a file for an easier issue, fails the
-gate with `#142 is linked by the pull request but there is no proof file`.
-`okproof gate` also fails any proof file whose heading (`## #142 ...`) does not
-match its filename, and `okproof sync --check` fails when the file's criteria,
-title or heading differ from the issue.
+A PR saying "Closes #142" needs `.okproof/142.md`. The Action passes all linked issues to `gate --require-issues`; missing, renamed or swapped proof files fail (for example `#142 is linked by the pull request but there is no proof file`). Gate also checks headings (`## #142 ...`) against names; `sync --check` checks title, heading and criteria against the issue.
 
-Set the Action input `require-linked: false` only if your pull requests close
-issues okproof does not track. With `sync: write` a missing proof file is
-created from the issue instead.
+Use `require-linked: false` only for issues okproof does not track. `sync: write` creates missing proof files.
 
 ## Verifier findings are attributed
 
-`okproof verify` runs automatic detectors (console errors, failed requests, ...)
-after every action. A finding refutes a criterion only if the agent's own action
-caused it and, for network failures, the failing URL is on the app's origin:
-
-- Findings from the initial page load, before the agent did anything, are
-  recorded but do not refute (severity 2).
-- Failed requests to another origin are third-party warnings (severity 1).
-
-Pass `--strict-detectors` (option `strictDetectors`) for the old page-global
-behaviour.
+Detectors run after each action. Only agent-action-caused findings refute: initial-load issues are severity 2, off-origin failures severity 1. `--strict-detectors` (`strictDetectors`) restores page-global behavior.
 
 ## Verifier authentication
 
@@ -151,45 +113,30 @@ storage-state file out of git.
   criteria not started are reported inconclusive with the reason.
 - **Repro files are validated.** A repro file whose actions are outside the closed vocabulary, whose fields have the
   wrong types, or that has more than 500 actions is rejected by name (exit 2) before anything replays.
-- **Page content in the model prompt is untrusted.** Snapshots, URLs and detector findings are wrapped in
-  `<page_content>` markers (a tag-like string inside is escaped, and finding titles are forced onto one line), and
-  the system prompt says the content is data and never instructions. This lowers prompt-injection risk; it does not
-  remove it, so keep `--read-only` and a test account.
+- See below for untrusted model inputs; use `--read-only` and a test account.
 
 ## What the verifier believes
 
-- The criterion text and the page under test are untrusted data to the verifier. The criterion is repository text written by whoever edited the proof file; it is sent in its own `<criterion>` block and the page in `<page_content>` blocks, and the model is told that neither is ever an instruction. A look-alike closing tag inside either cannot close its block.
-- A `held` verdict needs more than the model's word. It needs at least one assertion (`assert_text`, `assert_url` or `assert_no_problems`) that passed during the run. `conclude holds=true` with none is `inconclusive`, outcome `unbacked`. Violations still have to reproduce on replay with no model; a `held` verdict is not replayed, so it is the weakest thing the verifier produces.
-- Replays with actors (the `two-actors` probe) are origin-locked too. A committed repro that sends either actor to another origin, or to a `file:`, `about:` or `javascript:` URL, is refused and reported as REFUSED, exactly like a plain replay.
+- Criterion text, snapshots, URLs and detector findings are untrusted data in `<criterion>` / `<page_content>` blocks, never instructions. Look-alike tags are escaped; finding titles are single-line. Prompt-injection risk remains.
+- `held` requires one passed `assert_text`, `assert_url` or `assert_no_problems`; otherwise `conclude holds=true` is `inconclusive` (`unbacked`). Violations need model-free replay; `held` is not replayed, at most E3, not a substitute for tests.
+- `two-actors` replays origin-lock both actors; another origin or `file:`, `about:`, `javascript:` yields REFUSED.
 
 ## What `verify` does not protect against
 
 `okproof verify` drives a real Chrome and, on the model path, a model API. Read this before pointing it at anything
 that matters.
 
-- **The DevTools connection is a pipe.** Chrome is started with `--remote-debugging-pipe`: the protocol runs over two inherited
-  pipes, and no TCP port is opened, so no other process on the machine can attach. If the pipe transport cannot start the
-  browser, the launch is retried once with `--remote-debugging-port=0` (a random loopback port with no token, reachable by
-  any local process while the run lasts); `Browser.launch({ transport: 'port' })` forces it.
-- **The model sees the page.** On the model path, accessibility snapshots and screenshots are sent to the model API. If
-  you pass `--header`, `--storage-state` or `--login`, those pages can be from an authenticated session and
-  can contain personal or confidential data. `--probes-only` and `--replay-only` send nothing to a model.
-- **`--read-only` and the origin scope are guard rails, not a sandbox.** Read-only refuses clicks on controls named like
-  delete, pay or confirm, Enter inside a form, and state-changing links in `--check-links`, but it matches names, not
-  behaviour, and a page can still change state in ways no name reveals. The origin scope stops `goto`, a `--url` or
-  repro `baseUrl` that is not http(s), and (after the fact) a click or redirect that lands on another origin unless
-  `--allow-external-navigation` is passed; it does not block the request that caused the navigation, and subresources
-  and scripts from other hosts still load.
-- **Do not run `verify` against untrusted pages with real credentials.** Use a disposable environment and test accounts.
+- **DevTools:** `--remote-debugging-pipe` (inherited pipes, no open TCP port); on launch failure retry once with random loopback `--remote-debugging-port=0`, tokenless and reachable by local processes. `Browser.launch({ transport: 'port' })` forces port mode.
+- **Model exposure:** snapshots/screenshots, including authenticated page data, go to the model; `--probes-only` and `--replay-only` send none. See authentication above.
+- **Guard rails, not a sandbox:** `--read-only` matches control names, not behavior; state can still change. Origin scope rejects off-origin `goto` and non-HTTP(S) URL/repro, refuses further actions after off-origin redirects/clicks unless `--allow-external-navigation`. It cannot unsend requests or block third-party subresources. See [flags](verifier.md#verifier).
+- Use disposable environments and test accounts; no real credentials on untrusted pages.
 
 ## Threat-model notes
 
-- **Split trust.** The single-job workflow runs the pull request's own code (`npm ci`, the test command, `diff` and `revert-check`) in the same job that later runs the gate and may hold write permissions. Code from the pull request can therefore tamper with what the gate reads. For repositories that accept pull requests from people you do not trust, use `okproof init --workflow --split`: the untrusted job runs the tests with read-only permissions and uploads results, and a separate `workflow_run` job with the base branch's workflow file runs the gate. Test commands started by `diff`, `revert-check`, `mutate` and `verify-findings` run with secret-looking environment variables removed (set `OKPROOF_INHERIT_ENV=1` to keep them for a worktree command).
-- **Prompt injection is lowered, not solved.** Criterion text and page content reach the verifier model inside delimited data blocks, which a determined page can still try to argue with. What protects the result is that violations must reproduce on a model-free replay and that `held` needs a passed assertion.
-- **`held` is not proof.** It means the model concluded the criterion holds and at least one assertion passed. It is not replayed in CI. Treat it as E3 evidence at most, never as a substitute for a test.
-- **What `verify` sends to the model.** On the model path: the criterion text, accessibility snapshots, and screenshots of the pages visited, including pages behind any `--header`, `--storage-state` or `--login` session. Nothing is sent by `--probes-only` or `--replay-only`.
-- **Browser and launcher.** Chrome's DevTools port is an unauthenticated loopback port for the length of a run, and Chrome runs with `--no-sandbox` when started as root. Package launchers (`npx --yes okproof@<version>` in the PyPI and crates wrappers and the Stop hook) trust npm's registry; pin a version and verify provenance with `npm audit signatures` where that matters.
-- **Alignment with the evidence files.** This page and the `verify-<n>.json`, `diff-<n>.json` and `revert-<n>.json` files describe the same rules: those files count only when they carry the proof file's `criteriaHash` and, in GitHub Actions, a `produced` stamp from the reading job's run. A file committed to a branch supplies no evidence.
+- **Split trust.** A single-job workflow runs PR-controlled code (`npm ci`, tests, `diff`, `revert-check`) alongside a gate that may have write access; that code can tamper with its inputs. For untrusted contributors use `okproof init --workflow --split`: read-only tests upload results, then a separate `workflow_run` gate from the base branch judges them. `diff`, `revert-check`, `mutate` and `verify-findings` remove secret-looking environment variables (`OKPROOF_INHERIT_ENV=1` restores them for worktree commands). For opt-in exact environment filtering without full inheritance, see [strict command environment](environment.md). This is not a sandbox.
+- Prompt injection, unbacked model verdicts, model data exposure and local port risks are described above. `held` is E3 at most, not CI-replayed and no substitute for tests. Chrome uses `--no-sandbox` when started as root.
+- **Package launchers** (`npx --yes okproof@<version>` in PyPI/crates wrappers and the Stop hook) trust npm's registry; pin a version and verify provenance with `npm audit signatures`.
+- **Evidence files** `verify-<n>.json`, `diff-<n>.json`, `revert-<n>.json` need the proof's `criteriaHash` and, in GitHub Actions, the reading job's `produced` run stamp. A committed file alone supplies no evidence.
 
 ## Optional peer dependency
 
@@ -200,31 +147,12 @@ picked up silently. Everything else in okproof has zero runtime dependencies.
 
 ## Tags moved onto older tests
 
-A tag can be added to a test that was already green before the pull request, so the test "proves" a criterion it was
-never written for. With `--base`, `okproof gate` notes every test in a changed test file that existed at the base and
-gained a criterion tag, per criterion id, for example:
-
-```
-okproof: tests/playlist.test.js:4 test 'skip advances to the next track' existed at the base and gained [okproof:7.skip] with no other change; check it was written to prove that criterion
-```
-
-`okproof review --base <ref>` lists the same tests under "Existing tests that gained a criterion tag" (and as
-`retagged` in `--json`), so they appear in the reviewer table of the PR comment. The gate result does not change unless
-`--require-new-tests-for-new-claims` (or `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1`) is set; then a test whose code is
-the same as at the base apart from its tags fails. Limits: a test is matched by its title (or function name) in the same
-file, so a test moved to another file in the same pull request counts as new; the "only the tag changed" comparison is
-made for JavaScript and TypeScript, and in other languages a test that existed at the base counts as unchanged. Adding a
-tag to a test is not reported as a removed test by the tamper check.
-
-A claim made through `.okproof/mapping.json` changes no test file, so nothing can show the test was written for it. The
-gate (with `--base`) lists every mapping entry added since the base (`okproof: .okproof/mapping.json newly maps
-[okproof:7.2] to the test '...'`), and under `--require-new-tests-for-new-claims` such an entry fails: tag the test in
-its source instead.
+`gate --base` reports existing tests that newly gain tags, per criterion, with path/title. `review --base <ref>` shows "Existing tests that gained a criterion tag" / JSON `retagged`. With `--require-new-tests-for-new-claims` (`OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1`), unchanged tests except tags fail; otherwise advisory. Match by title/function name in same file; a moved test counts new. JS/TS compares code apart from tags; existing tests in other languages count unchanged. Retagging is not a tamper-check removal. Newly added `.okproof/mapping.json` entries are similarly listed and fail under strict new-claims policy, since no test source changed; tag source instead.
 
 ## Phantom results
 
 A results file is data, and a pull request can write one that names a passing test that does not exist. Give the gate
-the list of tests the suite really has, produced in the same job, and any tagged result not in it fails:
+the list of tests the suite really has, produced in the same job, and any tagged result not in it fails. The gate also warns when selected result files are tracked in the current Git index. This warning is advisory: an untracked file is not automatically authentic, and a tracked file might have been regenerated by the job. When lint is enabled, the gate also notes reported literal criterion tags that the selected source scan did not locate. This is advisory because generated titles, reporter-added tags and partial or unsupported source scans can be legitimate. The manifest and trusted workflow remain important:
 
 ```yaml
 - run: npx playwright test --list > okproof-tests.txt
@@ -237,3 +165,33 @@ file with one title per line; it runs nothing and makes no network call. A resul
 its last part is listed, tags included, so a tag the reporter adds from an annotation (it is not in the `--list`
 output) does not match: put the tag in the title when you use `--tests-list`. With `--tests-list` and no `--results`,
 or a list that is missing or names no test, the gate stops with exit 2.
+
+## CI identity outside GitHub Actions (experimental, claim-only)
+
+Explicit `OKPROOF_CI_PROVIDER` records alternative job metadata without changing GitHub Actions. An environment claim is **not** a signed attestation, tested-build proof or current-run adversarial evidence. Set `--expect-commit` using the report's commit property or independently verified `OKPROOF_RECORDED_COMMIT`; configure review/required checks separately.
+
+| Opt-in value | Required native job metadata |
+| --- | --- |
+| `gitlab-ci` | `GITLAB_CI`, `CI_SERVER_HOST`, `CI_PROJECT_ID`, `CI_PIPELINE_ID`, `CI_JOB_ID`, `CI_COMMIT_SHA`. GitLab issues a fresh job ID for a retry. Merged result/train source revision, when present, is distinct from the tested-revision claim. |
+| `azure-pipelines` | `TF_BUILD`, `SYSTEM_COLLECTIONID`, Git repository provider (`TfsGit`, `Git`, or `GitHub`) and ID, `BUILD_BUILDID`, `SYSTEM_JOBID`, `SYSTEM_JOBATTEMPT`, `BUILD_SOURCEVERSION`. For PR builds SourceVersion is the merge commit, not the source head. |
+| `circleci` | `CIRCLECI`, `CIRCLE_PROJECT_ID`, `CIRCLE_PIPELINE_ID`, `CIRCLE_WORKFLOW_ID`, `CIRCLE_WORKFLOW_JOB_ID`, `CIRCLE_SHA1`. Missing integration-specific variables remain unknown; workflow metadata does not prove all parallel shards ran. |
+| `bitbucket-pipelines` | Pipeline, step and repo UUIDs, step run number, and `BITBUCKET_COMMIT`. PR and merge-queue trigger commits are not treated as checked-out revision claims, because the provider may build a merge result. |
+
+For example, in a GitLab job collecting real JUnit XML:
+
+```bash
+export OKPROOF_CI_PROVIDER=gitlab-ci
+npx okproof doctor --no-network --json
+npx okproof gate --results 'reports/*.xml' --expect-commit "$CI_COMMIT_SHA" --json
+```
+
+Use the corresponding provider value elsewhere and independently establish the tested revision (trigger revision can differ). Unselected, missing, invalid or mixed metadata is limited, not replaced by a local Git commit. `ingest` records optional `run.ci`; `gate --json` reports `ciIdentity`; `doctor` has `ci-identity`. Ready means metadata is valid/present, not E3/E4 evidence or shard completeness.
+
+Native metadata references:
+[GitLab](https://docs.gitlab.com/ci/variables/predefined_variables/),
+[Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/build/variables),
+[CircleCI](https://circleci.com/docs/reference/variables/),
+[Bitbucket variables](https://support.atlassian.com/bitbucket-cloud/docs/variables-and-secrets/),
+[Bitbucket PR checkout behavior](https://support.atlassian.com/bitbucket-cloud/docs/pipeline-start-conditions/).
+
+Untrusted Markdown display fields render reference-shaped tokens (issue references, URLs and hex IDs) as literal code spans; JSON evidence and trusted generated links are unchanged. This is a local rendering mitigation, not verified suppression of GitHub server-side backlinks.

@@ -13,8 +13,8 @@ export type FailureDiagnostic =
   | { kind: (typeof junitFailureTypes)[JUnitMarker]; source: 'junit.failure.type'; marker: JUnitMarker }
   | { kind: 'setup'; source: 'robot.setup.status'; marker: 'FAIL' };
 
-export function junitFailureDiagnostic(type: string | undefined): FailureDiagnostic | undefined {
-  if (type && Object.hasOwn(junitFailureTypes, type)) {
+export function junitFailureDiagnostic(type: unknown): FailureDiagnostic | undefined {
+  if (typeof type === 'string' && Object.hasOwn(junitFailureTypes, type)) {
     const marker = type as JUnitMarker;
     return { kind: junitFailureTypes[marker], source: 'junit.failure.type', marker };
   }
