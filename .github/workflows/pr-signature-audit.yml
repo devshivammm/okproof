@@ -1,0 +1,37 @@
+name: PR signature audit (advisory)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Existing pull request number
+        type: string
+        required: true
+      expected_head:
+        description: Exact pull request head commit SHA
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Observe GitHub signature records
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/pr-signature-audit.mjs
