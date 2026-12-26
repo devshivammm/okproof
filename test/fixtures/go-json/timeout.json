@@ -1,0 +1,38 @@
+{"Time":"2026-12-26T13:44:16.597453729+05:30","Action":"start","Package":"example.test/neutral/alpha"}
+{"Time":"2026-12-26T13:44:16.599234512+05:30","Action":"run","Package":"example.test/neutral/alpha","Test":"TestInterrupted"}
+{"Time":"2026-12-26T13:44:16.59925936+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"=== RUN   TestInterrupted\n"}
+{"Time":"2026-12-26T13:44:16.700654283+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"panic: test timed out after 100ms\n"}
+{"Time":"2026-12-26T13:44:16.700699802+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\trunning tests:\n"}
+{"Time":"2026-12-26T13:44:16.700703208+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t\tTestInterrupted (0s)\n"}
+{"Time":"2026-12-26T13:44:16.700705251+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\n"}
+{"Time":"2026-12-26T13:44:16.700707624+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"goroutine 20 [running]:\n"}
+{"Time":"2026-12-26T13:44:16.700709367+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"testing.(*M).startAlarm.func1()\n"}
+{"Time":"2026-12-26T13:44:16.70071112+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/tools/go/src/testing/testing.go:2682 +0x345\n"}
+{"Time":"2026-12-26T13:44:16.700712872+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"created by time.goFunc\n"}
+{"Time":"2026-12-26T13:44:16.700714455+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/tools/go/src/time/sleep.go:215 +0x2d\n"}
+{"Time":"2026-12-26T13:44:16.700716167+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\n"}
+{"Time":"2026-12-26T13:44:16.700717579+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"goroutine 1 [chan receive]:\n"}
+{"Time":"2026-12-26T13:44:16.700719172+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"testing.(*T).Run(0xc000102380, {0x581786?, 0xc00015db30?}, 0x58cf68)\n"}
+{"Time":"2026-12-26T13:44:16.700726152+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/tools/go/src/testing/testing.go:2005 +0x485\n"}
+{"Time":"2026-12-26T13:44:16.700727645+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"testing.runTests.func1(0xc000102380)\n"}
+{"Time":"2026-12-26T13:44:16.700729568+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/tools/go/src/testing/testing.go:2477 +0x37\n"}
+{"Time":"2026-12-26T13:44:16.70073104+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"testing.tRunner(0xc000102380, 0xc00015dc70)\n"}
+{"Time":"2026-12-26T13:44:16.700732482+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/tools/go/src/testing/testing.go:1934 +0xea\n"}
+{"Time":"2026-12-26T13:44:16.700734124+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"testing.runTests(0xc000122048, {0x6beb00, 0x3, 0x3}, {0x7?, 0xc0001048c0?, 0x6c4340?})\n"}
+{"Time":"2026-12-26T13:44:16.700736498+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/tools/go/src/testing/testing.go:2475 +0x4b4\n"}
+{"Time":"2026-12-26T13:44:16.700748847+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"testing.(*M).Run(0xc000114140)\n"}
+{"Time":"2026-12-26T13:44:16.70075075+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/tools/go/src/testing/testing.go:2337 +0x63a\n"}
+{"Time":"2026-12-26T13:44:16.700752252+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"main.main()\n"}
+{"Time":"2026-12-26T13:44:16.700753904+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t_testmain.go:49 +0x9b\n"}
+{"Time":"2026-12-26T13:44:16.700755457+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\n"}
+{"Time":"2026-12-26T13:44:16.700756869+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"goroutine 19 [sleep]:\n"}
+{"Time":"2026-12-26T13:44:16.700761115+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"time.Sleep(0xb2d05e00)\n"}
+{"Time":"2026-12-26T13:44:16.700768707+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/tools/go/src/runtime/time.go:363 +0x165\n"}
+{"Time":"2026-12-26T13:44:16.70077091+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"example.test/neutral/alpha.TestInterrupted(0xc000102540?)\n"}
+{"Time":"2026-12-26T13:44:16.700773404+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/native/alpha/alpha_test.go:8 +0x3d\n"}
+{"Time":"2026-12-26T13:44:16.700776108+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"testing.tRunner(0xc000102540, 0x58cf68)\n"}
+{"Time":"2026-12-26T13:44:16.700777751+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/tools/go/src/testing/testing.go:1934 +0xea\n"}
+{"Time":"2026-12-26T13:44:16.700779423+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"created by testing.(*T).Run in goroutine 1\n"}
+{"Time":"2026-12-26T13:44:16.700780985+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestInterrupted","Output":"\t/neutral-fixture/tools/go/src/testing/testing.go:1997 +0x465\n"}
+{"Time":"2026-12-26T13:44:16.701380088+05:30","Action":"output","Package":"example.test/neutral/alpha","Output":"FAIL\texample.test/neutral/alpha\t0.104s\n"}
+{"Time":"2026-12-26T13:44:16.701392677+05:30","Action":"fail","Package":"example.test/neutral/alpha","Elapsed":0.104}

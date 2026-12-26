@@ -1,0 +1,16 @@
+{"Time":"2026-12-26T13:51:27.987892651+05:30","Action":"start","Package":"example.test/neutral/benchmark"}
+{"Time":"2026-12-26T13:51:27.992107457+05:30","Action":"run","Package":"example.test/neutral/benchmark","Test":"TestShared"}
+{"Time":"2026-12-26T13:51:27.992152015+05:30","Action":"output","Package":"example.test/neutral/benchmark","Test":"TestShared","Output":"=== RUN   TestShared\n"}
+{"Time":"2026-12-26T13:51:27.992169391+05:30","Action":"output","Package":"example.test/neutral/benchmark","Test":"TestShared","Output":"--- PASS: TestShared (0.00s)\n"}
+{"Time":"2026-12-26T13:51:27.992173347+05:30","Action":"pass","Package":"example.test/neutral/benchmark","Test":"TestShared","Elapsed":0}
+{"Time":"2026-12-26T13:51:27.993457002+05:30","Action":"output","Package":"example.test/neutral/benchmark","Output":"goos: linux\n"}
+{"Time":"2026-12-26T13:51:27.993491704+05:30","Action":"output","Package":"example.test/neutral/benchmark","Output":"goarch: amd64\n"}
+{"Time":"2026-12-26T13:51:27.993503753+05:30","Action":"output","Package":"example.test/neutral/benchmark","Output":"pkg: example.test/neutral/benchmark\n"}
+{"Time":"2026-12-26T13:51:27.993543563+05:30","Action":"output","Package":"example.test/neutral/benchmark","Output":"cpu: AMD EPYC 9V74 80-Core Processor                \n"}
+{"Time":"2026-12-26T13:51:27.993557674+05:30","Action":"run","Package":"example.test/neutral/benchmark","Test":"BenchmarkWork"}
+{"Time":"2026-12-26T13:51:27.99356143+05:30","Action":"output","Package":"example.test/neutral/benchmark","Test":"BenchmarkWork","Output":"=== RUN   BenchmarkWork\n"}
+{"Time":"2026-12-26T13:51:27.993572827+05:30","Action":"output","Package":"example.test/neutral/benchmark","Test":"BenchmarkWork","Output":"BenchmarkWork\n"}
+{"Time":"2026-12-26T13:51:27.996777182+05:30","Action":"output","Package":"example.test/neutral/benchmark","Test":"BenchmarkWork","Output":"BenchmarkWork-9   \t       1\t       300.0 ns/op\n"}
+{"Time":"2026-12-26T13:51:27.996812576+05:30","Action":"output","Package":"example.test/neutral/benchmark","Output":"PASS\n"}
+{"Time":"2026-12-26T13:51:27.998138534+05:30","Action":"output","Package":"example.test/neutral/benchmark","Output":"ok  \texample.test/neutral/benchmark\t0.008s\n"}
+{"Time":"2026-12-26T13:51:27.998172516+05:30","Action":"pass","Package":"example.test/neutral/benchmark","Elapsed":0.01}

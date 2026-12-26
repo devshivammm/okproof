@@ -1,0 +1,20 @@
+{"Time":"2026-12-26T13:50:59.589580974+05:30","Action":"start","Package":"example.test/neutral/attribute"}
+{"Time":"2026-12-26T13:50:59.593765419+05:30","Action":"run","Package":"example.test/neutral/attribute","Test":"TestTagged"}
+{"Time":"2026-12-26T13:50:59.593804889+05:30","Action":"output","Package":"example.test/neutral/attribute","Test":"TestTagged","Output":"=== RUN   TestTagged\n"}
+{"Time":"2026-12-26T13:50:59.593882637+05:30","Action":"attr","Package":"example.test/neutral/attribute","Test":"TestTagged","Key":"category","Value":"neutral"}
+{"Time":"2026-12-26T13:50:59.593889628+05:30","Action":"output","Package":"example.test/neutral/attribute","Test":"TestTagged","Output":"=== ATTR  TestTagged category neutral\n"}
+{"Time":"2026-12-26T13:50:59.593894515+05:30","Action":"attr","Package":"example.test/neutral/attribute","Test":"TestTagged","Key":"okproof","Value":"501.shared"}
+{"Time":"2026-12-26T13:50:59.593897029+05:30","Action":"output","Package":"example.test/neutral/attribute","Test":"TestTagged","Output":"=== ATTR  TestTagged okproof 501.shared\n"}
+{"Time":"2026-12-26T13:50:59.593901836+05:30","Action":"attr","Package":"example.test/neutral/attribute","Test":"TestTagged","Key":"empty"}
+{"Time":"2026-12-26T13:50:59.593904761+05:30","Action":"output","Package":"example.test/neutral/attribute","Test":"TestTagged","Output":"=== ATTR  TestTagged empty \n"}
+{"Time":"2026-12-26T13:50:59.593907264+05:30","Action":"run","Package":"example.test/neutral/attribute","Test":"TestTagged/child"}
+{"Time":"2026-12-26T13:50:59.593909768+05:30","Action":"output","Package":"example.test/neutral/attribute","Test":"TestTagged/child","Output":"=== RUN   TestTagged/child\n"}
+{"Time":"2026-12-26T13:50:59.593932382+05:30","Action":"attr","Package":"example.test/neutral/attribute","Test":"TestTagged/child","Key":"category","Value":"nested"}
+{"Time":"2026-12-26T13:50:59.593935217+05:30","Action":"output","Package":"example.test/neutral/attribute","Test":"TestTagged/child","Output":"=== ATTR  TestTagged/child category nested\n"}
+{"Time":"2026-12-26T13:50:59.593944972+05:30","Action":"output","Package":"example.test/neutral/attribute","Test":"TestTagged/child","Output":"--- PASS: TestTagged/child (0.00s)\n"}
+{"Time":"2026-12-26T13:50:59.593948176+05:30","Action":"pass","Package":"example.test/neutral/attribute","Test":"TestTagged/child","Elapsed":0}
+{"Time":"2026-12-26T13:50:59.593954145+05:30","Action":"output","Package":"example.test/neutral/attribute","Test":"TestTagged","Output":"--- PASS: TestTagged (0.00s)\n"}
+{"Time":"2026-12-26T13:50:59.59395699+05:30","Action":"pass","Package":"example.test/neutral/attribute","Test":"TestTagged","Elapsed":0}
+{"Time":"2026-12-26T13:50:59.593959323+05:30","Action":"output","Package":"example.test/neutral/attribute","Output":"PASS\n"}
+{"Time":"2026-12-26T13:50:59.594101084+05:30","Action":"output","Package":"example.test/neutral/attribute","Output":"ok  \texample.test/neutral/attribute\t0.004s\n"}
+{"Time":"2026-12-26T13:50:59.594114885+05:30","Action":"pass","Package":"example.test/neutral/attribute","Elapsed":0.005}

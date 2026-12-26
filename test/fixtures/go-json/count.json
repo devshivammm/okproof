@@ -1,0 +1,20 @@
+{"Time":"2026-12-26T13:44:16.871164402+05:30","Action":"start","Package":"example.test/neutral/alpha"}
+{"Time":"2026-12-26T13:44:16.873558871+05:30","Action":"run","Package":"example.test/neutral/alpha","Test":"TestShared"}
+{"Time":"2026-12-26T13:44:16.873587024+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestShared","Output":"=== RUN   TestShared\n"}
+{"Time":"2026-12-26T13:44:16.873615597+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestShared","Output":"=== PAUSE TestShared\n"}
+{"Time":"2026-12-26T13:44:16.87361781+05:30","Action":"pause","Package":"example.test/neutral/alpha","Test":"TestShared"}
+{"Time":"2026-12-26T13:44:16.873621546+05:30","Action":"cont","Package":"example.test/neutral/alpha","Test":"TestShared"}
+{"Time":"2026-12-26T13:44:16.873623078+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestShared","Output":"=== CONT  TestShared\n"}
+{"Time":"2026-12-26T13:44:16.904610849+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestShared","Output":"--- PASS: TestShared (0.03s)\n"}
+{"Time":"2026-12-26T13:44:16.904669728+05:30","Action":"pass","Package":"example.test/neutral/alpha","Test":"TestShared","Elapsed":0.03}
+{"Time":"2026-12-26T13:44:16.904687145+05:30","Action":"run","Package":"example.test/neutral/alpha","Test":"TestShared"}
+{"Time":"2026-12-26T13:44:16.904689718+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestShared","Output":"=== RUN   TestShared\n"}
+{"Time":"2026-12-26T13:44:16.904693294+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestShared","Output":"=== PAUSE TestShared\n"}
+{"Time":"2026-12-26T13:44:16.904695167+05:30","Action":"pause","Package":"example.test/neutral/alpha","Test":"TestShared"}
+{"Time":"2026-12-26T13:44:16.90469725+05:30","Action":"cont","Package":"example.test/neutral/alpha","Test":"TestShared"}
+{"Time":"2026-12-26T13:44:16.904699023+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestShared","Output":"=== CONT  TestShared\n"}
+{"Time":"2026-12-26T13:44:16.935248544+05:30","Action":"output","Package":"example.test/neutral/alpha","Test":"TestShared","Output":"--- PASS: TestShared (0.03s)\n"}
+{"Time":"2026-12-26T13:44:16.935291179+05:30","Action":"pass","Package":"example.test/neutral/alpha","Test":"TestShared","Elapsed":0.03}
+{"Time":"2026-12-26T13:44:16.935296176+05:30","Action":"output","Package":"example.test/neutral/alpha","Output":"PASS\n"}
+{"Time":"2026-12-26T13:44:16.935597398+05:30","Action":"output","Package":"example.test/neutral/alpha","Output":"ok  \texample.test/neutral/alpha\t0.064s\n"}
+{"Time":"2026-12-26T13:44:16.93561221+05:30","Action":"pass","Package":"example.test/neutral/alpha","Elapsed":0.064}
