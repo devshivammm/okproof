@@ -8,6 +8,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const cla = await import(pathToFileURL(join(root, 'scripts', 'cla-check.mjs')).href);
 const PHRASE: string = cla.CLA_PHRASE;
+const appUrl = 'https://cla-assistant.io/okproof/okproof';
+const agreementUrl = 'https://gist.github.com/okproof/19649d497bd8c7e3eb610c9bda748c9f/70edb6373f99f2133d44d95e180c61c8cc4b27e5';
+// Extract the complete destination from each inline Markdown link; compare exact
+// strings, not URL substrings that might appear inside a different destination.
+const hasExactMarkdownLink = (markdown: string, expected: string) =>
+  Array.from(markdown.matchAll(/\[[^\]\r\n]+\]\(([^)\s]+)\)/g), (match) => match[1]).some((destination) => destination === expected);
 
 test('the CLA sentence is identical in CLA.md, CONTRIBUTING.md and the check', async () => {
   for (const f of ['CLA.md', 'CONTRIBUTING.md']) {
@@ -17,7 +23,46 @@ test('the CLA sentence is identical in CLA.md, CONTRIBUTING.md and the check', a
   }
   assert.equal(PHRASE, 'I have read the okproof CLA and I agree to it.');
   const clamd = await readFile(join(root, 'CLA.md'), 'utf8');
-  assert.match(clamd, /Draft only\. Have a lawyer review it/, 'the lawyer-review note stays until it has happened');
+  const approvedTerms = [
+    '# Contributor License Agreement',
+    '',
+    'By submitting a contribution to okproof you agree that:',
+    '',
+    '1. You wrote the contribution, or have the right to submit it.',
+    '2. You grant the okproof project (the okproof maintainers) a perpetual, worldwide, royalty-free, irrevocable license to use, modify, sublicense and relicense the contribution, including under commercial terms.',
+    '3. You keep the copyright in your contribution.',
+    '',
+  ].join('\n');
+  assert.ok(clamd.startsWith(approvedTerms), 'the repository reproduces the exact approved agreement text');
+  assert.match(clamd, /no claim of independent legal review/i);
+  const guide = await readFile(join(root, 'CONTRIBUTING.md'), 'utf8');
+  const template = await readFile(join(root, '.github', 'pull_request_template.md'), 'utf8');
+  for (const doc of [clamd, guide]) {
+    assert.ok(hasExactMarkdownLink(doc, appUrl));
+    assert.ok(doc.includes('license/cla'));
+  }
+  assert.ok(hasExactMarkdownLink(clamd, agreementUrl));
+  assert.ok(template.includes('license/cla'));
+  assert.ok(template.includes(PHRASE));
+  assert.match(guide, /advisory/);
+  assert.match(guide, /DCO/);
+});
+
+test('CLA signing navigation requires exact Markdown link destinations', () => {
+  for (const expected of [appUrl, agreementUrl]) {
+    assert.equal(hasExactMarkdownLink(`Read [agreement](${expected}).`, expected), true);
+    const wrongDestinations = [
+      `https://other.invalid/${expected}`,
+      `${expected}-extra`,
+      expected.replace('://', '://wrong.'),
+      expected.replace('/okproof/', '/other/'),
+      `https://other.invalid/?next=${expected}`,
+    ];
+    for (const wrong of wrongDestinations) {
+      assert.equal(hasExactMarkdownLink(`Read [agreement](${wrong}).`, expected), false, wrong);
+    }
+    assert.equal(hasExactMarkdownLink(`Plain text ${expected}`, expected), false);
+  }
 });
 
 test('isSignature is exact (trimmed) equality, nothing looser', () => {
