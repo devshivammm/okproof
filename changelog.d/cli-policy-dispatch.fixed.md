@@ -1,0 +1,1 @@
+Warn on explicit evidence flags that have no effect on the chosen command, preserving JSON and exit behavior. Honor migrate-ids --tests scope and preflight complete, confined proof and test write plans before mutation.

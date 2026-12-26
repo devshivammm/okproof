@@ -14,7 +14,7 @@ import { parseCTRF } from './ctrf.js';
 import { parseJUnit } from './junit.js';
 import { assessCompleteness, inspectResults } from './results-meta.js';
 import type { TestOutcome } from './ledger.js';
-import { scrubEnv } from './scrub-env.js';
+import { commandEnv } from './scrub-env.js';
 import { assertSafeRef, gitText, gitTimeoutMs, gitTry } from './git-util.js';
 import { onInterrupt } from './shutdown.js';
 
@@ -283,9 +283,9 @@ export function runShell(command: string, cwd: string, side: string, timeoutMs: 
     const child = spawn(command, {
       shell: true,
       cwd,
-      // The test command runs code from the pull request: variables that look like secrets are not passed to it, unless
-      // the operator opted out (--inherit-env sets OKPROOF_INHERIT_ENV=1 for the project's tests that need them).
-      env: { ...(process.env.OKPROOF_INHERIT_ENV === '1' ? process.env : scrubEnv(process.env)), OKPROOF_SIDE: side },
+      // The test command runs PR code. The default best-effort scrub and explicit inherit escape remain;
+      // strict mode is an operator-selected allowlist and refuses conflicting inheritance.
+      env: { ...commandEnv(process.env, { allowInherit: true }), OKPROOF_SIDE: side },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
       windowsHide: true,

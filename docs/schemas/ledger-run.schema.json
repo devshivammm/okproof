@@ -91,6 +91,13 @@
             "items": {
               "type": "object",
               "properties": {
+                "nativeCaseDigest": {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64,
+                  "pattern": "^[0-9a-f]{64}$",
+                  "description": "Optional domain-separated digest of a producer-reported case within one native report; display only, not proof authority or cross-run identity."
+                },
                 "allureHistoryDigest": {
                   "type": "string",
                   "minLength": 64,
@@ -140,6 +147,24 @@
       "type": "object",
       "description": "Which run wrote the ledger. Both name sets are written and either is accepted when reading: commit/run_id/at and sha/id/timestamp carry the same facts.",
       "properties": {
+        "ci": {
+          "type": "object",
+          "description": "An optional alternate-provider environment claim, not tested-build or attestation authority.",
+          "required": ["provider", "state", "source"],
+          "properties": {
+            "provider": { "enum": ["gitlab-ci", "azure-pipelines", "circleci", "bitbucket-pipelines", "unknown"] },
+            "state": { "enum": ["ready", "incomplete", "opt-in-required", "ambiguous"] },
+            "source": { "const": "environment" },
+            "runId": { "type": "string" },
+            "runAttempt": { "type": "string" },
+            "repository": { "type": "string" },
+            "jobId": { "type": "string" },
+            "workflowId": { "type": "string" },
+            "commit": { "type": "string" },
+            "triggerCommit": { "type": "string" },
+            "kind": { "type": "string" }
+          }
+        },
         "commit": {
           "type": "string"
         },

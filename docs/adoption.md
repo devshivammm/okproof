@@ -1,20 +1,15 @@
 # Pilot guide: the first 3 to 5 projects
 
-The goal of a pilot is to learn where okproof is wrong or annoying on a real repository, not to collect
-logos. This page is for the maintainer when choosing and supporting pilots, and for a pilot project that wants
-to know what it is signing up for. Use placeholders in anything you publish until a project agrees to be named.
+Pilot real repositories to learn false verdicts/friction, not collect logos. Use placeholders until participants approve naming.
 
 ## What to look for in a good pilot repo
 
-- Pull requests are opened by AI coding agents, or by humans using them, at least a few a week.
-- Issues already have acceptance criteria, or the team is willing to write them (3 to 8 checkbox lines each).
-- A test runner that writes JUnit XML or CTRF (Playwright, Jest, Vitest, pytest, Cypress, Go, ...) and CI that already runs on pull requests.
-- A maintainer who can merge a workflow change and who will tell us when the output is wrong.
-- Not a security-critical or regulated project, and no secrets in test output. okproof is pre-1.0: it should be able to break.
-- Varied picks across the 3 to 5: different runners, one monorepo, one Python project, one with a flaky suite.
+- Several PRs/week by coding agents or humans assisted by them; issues with acceptance criteria (or willingness to write 3–8 checkboxes each).
+- JUnit XML or CTRF runner (Playwright, Jest, Vitest, pytest, Cypress, Go...) and existing PR CI.
+- Maintainer who can merge a workflow and report faulty output; no security-critical/regulated work or secrets in results. Pre-1.0, assume breaks possible.
+- Across 3–5 projects, vary runners, include a monorepo, Python project and flaky suite.
 
-Poor fits: repos with no tests, no issues, or acceptance criteria nobody will write; projects that want a
-guarantee rather than an experiment.
+Poor fit: no tests/issues/willingness to write criteria, or expecting a guarantee rather than an experiment.
 
 ## 15-minute setup
 
@@ -73,8 +68,7 @@ Ask after one week and again after one month. A short call or a pasted template 
 - May we name the project (yes / no)?
 ```
 
-Record the answers in the tracker below and file one issue per concrete problem. Report numbers honestly,
-including "it caught nothing".
+Record answers below; file one issue per concrete problem. Be honest, including "it caught nothing".
 
 ## Tracker
 
@@ -90,15 +84,7 @@ Keep real names out of the repository until the project agrees. Use a stable pla
 
 ## What the maintainer promises a pilot
 
-- Triage setup problems and confirmed bugs; share the planned fix or workaround.
-- The core gate does not call a model API. Review whether your CI workflow posts
-  ledgers in comments or job summaries or uploads artifacts before running it on
-  real data. If you enable the optional model-driven verifier, read the
-  [privacy and data retention guide](privacy.md).
-- Weak-test lint reports heuristics. A plain ledger is not signed; the optional
-  [CI attestation](attestation-policy.md) binds the ledger and commit to the
-  signing workflow. See the [trust model](trust.md) for what that does and does
-  not establish.
-- To remove the pilot, review the setup diff. Remove the dedicated proof files
-  and workflow you added, and remove only okproof's entries from any shared
-  agent configuration.
+- Triage setup/confirmed bugs; share fixes or workarounds.
+- Core gate calls no model API. Review CI comment/summary/artifact exposure before real data; optional model-driven verifier needs [privacy/data retention review](privacy.md).
+- Lint is heuristic; plain ledgers unsigned. [CI attestation](attestation-policy.md) binds ledger/commit to signing workflow, subject to [trust limits](trust.md).
+- To remove: review setup diff, remove dedicated proof files/workflow and only okproof's shared agent-config entries.

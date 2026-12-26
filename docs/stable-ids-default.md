@@ -14,9 +14,13 @@ position. Use `okproof check` to print the tag in either case.
 - The `okproof_add_criterion` MCP tool writes a `{#slug}` id and returns the tag to use.
 - `okproof migrate-ids [dir] [--tests <path|glob>] [--dry-run]` gives every positional criterion in the
   proof folder a slug and rewrites the matching `[okproof:<issue>.<n>]` tags (with or without a text
-  hash) in the test files lint scans. Preview the changes with `--dry-run`, then
-  review the proof file and test tag changes together and have a code owner
-  approve them.
+  hash) in the test files lint scans. An explicit `--tests` path or glob must select
+  existing regular test files within the project root; incomplete scans or
+  unsafe paths are refused before rewriting files. An explicitly selected
+  proof directory can be separate from the project root. Preview the changes
+  with `--dry-run`, then review the proof file and test tag changes together
+  and have a code owner approve them. Preflight is not an atomic filesystem
+  transaction; avoid concurrent edits during migration.
 - With `--base`, the gate warns about a proof file the pull request changed that still has positional
   ids. `okproof gate --strict-ids` (or `OKPROOF_STRICT_IDS=1`) makes that a failure.
 

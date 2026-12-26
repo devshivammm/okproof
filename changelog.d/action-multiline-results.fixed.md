@@ -1,0 +1,1 @@
+Accept newline-separated Action results paths and globs while keeping policy environment values single-line. Validate differential proof’s single result path before worktree execution and expose the existing optional tests-list gate manifest through an Action input.

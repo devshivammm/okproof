@@ -34,6 +34,12 @@ try {
   proven = false;
   lines.push(`okproof not proven: ${e.message}`);
 }
+// The gate includes policies and guards that a saved ledger cannot establish.
+// A disabled gate retains the historical ledger-only output.
+if (process.env.GATE === 'true' && process.env.GATE_OUTCOME !== 'success') {
+  proven = false;
+  lines.unshift('okproof not proven: the configured gate did not succeed; see gate diagnostics. Ledger status cannot override the gate.');
+}
 const out = process.env.GITHUB_OUTPUT;
 const text = `proven=${proven}\n`;
 if (out) {

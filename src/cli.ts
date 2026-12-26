@@ -39,7 +39,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Writable } from 'node:stream';
-import { parseProof, compareToIssueBody, splitStableId } from './proof.js';
+import { parseProof, compareToIssueBody, splitStableId, readProofFileSafe } from './proof.js';
 import { FILE_SOURCES, githubSource } from './issue-sources.js';
 import { syncProofFile, describeSync, issueCriteria } from './sync.js';
 import type { LintRequest } from './trust.js';
@@ -116,6 +116,28 @@ if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
   await exitAfterOutput(0);
 }
 const JSON_COMMANDS = new Set(['check', 'gate', 'explain', 'suggest', 'matrix']);
+// Keep compatibility with earlier versions that accepted global evidence flags on
+// every command, but tell callers when an explicit flag cannot affect that command.
+// Environment defaults are deliberately not recorded as explicit CLI requests.
+const evidenceCommands = ['ingest', 'gate', 'explain', 'review', 'matrix'];
+const lintCommands = ['ingest', 'gate', 'explain', 'lint'];
+const POLICY_COMMANDS: Readonly<Record<string, readonly string[]>> = {
+  '--strict-assertions': evidenceCommands,
+  '--strict-relevance': lintCommands,
+  '--max-claims': lintCommands,
+  '--lint': ['ingest', 'gate', 'explain'],
+  '--min-level': [...evidenceCommands, 'criteria-diff'],
+  '--proof-matches-base': ['ingest', 'gate', 'review', 'matrix'],
+  '--allow-quarantined': evidenceCommands,
+  '--checks': ['gate'],
+  '--tag-scope': evidenceCommands,
+  '--expect-commit': [...evidenceCommands, 'mcp'],
+  '--expect-url': [...evidenceCommands, 'mcp'],
+  '--baseline': [...evidenceCommands, 'mcp'],
+  '--tests': [...lintCommands, 'suggest', 'migrate-ids'],
+  '--format': [...evidenceCommands, 'suggest', 'diff', 'revert-check', 'red-first', 'export'],
+};
+const explicitPolicyFlags = new Set<string>();
 const lintRequest = (): LintRequest | undefined => (lintFlag === undefined ? undefined : { ...(typeof lintFlag === 'string' ? { tests: lintFlag } : tests !== undefined ? { tests } : {}), strictRelevance, ...(maxClaims !== undefined ? { maxClaims } : {}) });
 let format: string | undefined;
 let tests: string | undefined;
@@ -131,23 +153,27 @@ let allowQuarantined = process.env.OKPROOF_ALLOW_QUARANTINED === '1';
 let checksFlag = process.env.OKPROOF_CHECKS === '1';
 let tagScopeFlag: string | undefined = process.env.OKPROOF_TAG_SCOPE || undefined;
 // Standalone export, lint and doctor validate their own arguments before doing any I/O.
-const commandOwnsArgs = argv[0] === 'export' || argv[0] === 'lint' || argv[0] === 'doctor';
+const commandOwnsArgs = argv[0] === 'export' || argv[0] === 'lint' || argv[0] === 'doctor' || argv[0] === 'results-receipt';
 const args: string[] = commandOwnsArgs ? [...argv] : [];
 let commandArg = 0;
 let requireIssuesFlag: string | undefined = process.env.OKPROOF_REQUIRE_ISSUES || undefined;
 try {
   for (let i = 0; !commandOwnsArgs && i < argv.length; i++) {
     const a = argv[i]!;
-    const scalar = (flag: string): string => requireScalarValue(flag, a === flag ? argv[++i] : a.slice(flag.length + 1), a === flag);
+    const scalar = (flag: string): string => {
+      if (Object.hasOwn(POLICY_COMMANDS, flag)) explicitPolicyFlags.add(flag);
+      return requireScalarValue(flag, a === flag ? argv[++i] : a.slice(flag.length + 1), a === flag);
+    };
     // For ingest only: gate parses its own --require-issues.
     if (argv[0] === 'ingest' && (a === '--require-issues' || a.startsWith('--require-issues='))) {
       const value = scalar('--require-issues');
       parseRequiredIssueList(value);
       requireIssuesFlag = value;
     }
-    else if (argv[i] === '--strict-assertions') strictAssertions = true;
-    else if (argv[i] === '--strict-relevance') strictRelevance = true;
+    else if (argv[i] === '--strict-assertions') { explicitPolicyFlags.add('--strict-assertions'); strictAssertions = true; }
+    else if (argv[i] === '--strict-relevance') { explicitPolicyFlags.add('--strict-relevance'); strictRelevance = true; }
     else if (argv[i] === '--max-claims' || argv[i].startsWith('--max-claims=')) {
+      explicitPolicyFlags.add('--max-claims');
       const raw = argv[i] === '--max-claims' ? argv[++i] : argv[i].slice('--max-claims='.length);
       if (raw === undefined || !/^[1-9]\d{0,5}$/.test(raw)) {
         console.error(`--max-claims needs a positive whole number. ${USAGE}`);
@@ -156,16 +182,17 @@ try {
       maxClaims = Number(raw);
     }
     else if (argv[i] === '--lint') {
+      explicitPolicyFlags.add('--lint');
       // A following word that is not a flag is the test path or glob. Put the proof folder before --lint, or write --lint=<path>.
       const nxt = argv[i + 1];
       lintFlag = nxt !== undefined && !nxt.startsWith('-') ? argv[++i] : true;
-    } else if (argv[i].startsWith('--lint=')) lintFlag = argv[i].slice('--lint='.length) || true;
+    } else if (argv[i].startsWith('--lint=')) { explicitPolicyFlags.add('--lint'); lintFlag = argv[i].slice('--lint='.length) || true; }
     else if (a === '--min-level' || a.startsWith('--min-level=')) minLevelFlag = scalar('--min-level');
-    else if (argv[i] === '--proof-matches-base') proofMatchesBase = true;
+    else if (argv[i] === '--proof-matches-base') { explicitPolicyFlags.add('--proof-matches-base'); proofMatchesBase = true; }
     // verify, verify-findings and brief-check parse their own --json.
     else if (argv[i] === '--json' && JSON_COMMANDS.has(argv[0] ?? 'check')) jsonFlag = true;
-    else if (argv[i] === '--allow-quarantined') allowQuarantined = true;
-    else if (argv[i] === '--checks') checksFlag = true;
+    else if (argv[i] === '--allow-quarantined') { explicitPolicyFlags.add('--allow-quarantined'); allowQuarantined = true; }
+    else if (argv[i] === '--checks') { explicitPolicyFlags.add('--checks'); checksFlag = true; }
     else if (a === '--tag-scope' || a.startsWith('--tag-scope=')) tagScopeFlag = scalar('--tag-scope');
     // Build identity and completeness (see build-identity.ts): flags set the env the library reads.
     else if (a === '--expect-commit' || a.startsWith('--expect-commit=')) {
@@ -660,6 +687,11 @@ async function runDoctorCmd(): Promise<number> {
   return result.ok ? 0 : 1;
 }
 const cmd = args[0] ?? 'check';
+for (const flag of explicitPolicyFlags) {
+  // Manual check validates recorded build commits, unlike manual add.
+  if (flag === '--expect-commit' && cmd === 'manual' && args[1] === 'check') continue;
+  if (!POLICY_COMMANDS[flag]?.includes(cmd)) console.error(`okproof: ${flag} has no effect on okproof ${cmd}. Run okproof ${cmd} --help for applicable options.`);
+}
 
 /** The --min-level flag (or OKPROOF_MIN_LEVEL) as a level; throws a message for a bad value. */
 function minLevel(): EvidenceLevel {
@@ -713,7 +745,12 @@ async function main(): Promise<number> {
     for (const dir of dirs) {
       const inDir = [];
       for (const name of (await readdir(dir)).filter((n) => n.endsWith('.md') && !n.startsWith('ledger-')).sort()) {
-        const proof = parseProof(await readFile(join(dir, name), 'utf8'));
+        const read = await readProofFileSafe(join(dir, name));
+        if ('skipped' in read) {
+          console.error(`${JSON.stringify(join(dir, name))}: not read, it ${read.skipped}.`);
+          return 2;
+        }
+        const proof = parseProof(read.text);
         proofs.push(proof);
         inDir.push({ issue: proof.issue, title: proof.title, criteria: proof.criteria.map((c) => ({ id: c.id, text: c.text, ...(c.level !== undefined ? { level: c.level } : {}) })) });
         say(`#${proof.issue} ${proof.title}`);
@@ -751,10 +788,10 @@ async function main(): Promise<number> {
   }
   if (cmd === 'sync') return runSync();
   if (cmd === 'tag-hash') return runTagHash(args.slice(1));
-  if (cmd === 'migrate-ids') return runMigrateIds(args.slice(1));
+  if (cmd === 'migrate-ids') return runMigrateIds([...args.slice(1), ...(tests === undefined ? [] : [`--tests=${tests}`])]);
   if (cmd === 'ingest') {
     if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) {
-      console.error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr and go-json are also supported. ${USAGE}`);
+      console.error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr or junit-otr, nunit, cucumber-messages or go-json are also supported. ${USAGE}`);
       return 2;
     }
     return runIngest(args.slice(1), {
@@ -817,6 +854,7 @@ async function main(): Promise<number> {
   if (cmd === 'export') return (await import('./export.js')).runExportCommand(args.slice(1));
   if (cmd === 'page') return (await import('./proof-page.js')).runPageCommand(args.slice(1));
   if (cmd === 'harden') return (await import('./harden.js')).runHardenCommand(args.slice(1));
+  if (cmd === 'results-receipt') return (await import('./results-receipt.js')).runResultsReceiptCommand(args.slice(1));
   if (cmd === 'attestation') return (await import('./attestation.js')).runAttestationCommand(args.slice(1));
   console.error(`Unknown command "${cmd}". ${USAGE}`);
   return 2;

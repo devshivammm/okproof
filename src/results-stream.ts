@@ -13,13 +13,12 @@
 // One pass also hashes the raw bytes (the ledger records that digest) and counts testcases. A file above
 // MAX_STREAM_BYTES is still refused.
 import { createHash } from 'node:crypto';
-import { open } from 'node:fs/promises';
 import { StringDecoder } from 'node:string_decoder';
 import { MAX_RESULTS_BYTES, TESTNG_PROLOGUE_CHARS, parseJUnit, readTag, skipDeclaration, isOpenTestReportingRootTag, testngReportKind, type TestNGReportKind } from './junit.js';
 import { parseCTRF } from './ctrf.js';
 import { sniffExtraFormat } from './formats.js';
 import type { TestOutcome } from './ledger.js';
-import type { CheckResultBytes } from './results-file.js';
+import { openResultsFile, type CheckResultBytes } from './results-file.js';
 import { inspectCtrf, inspectJUnit, type ResultsMeta } from './results-meta.js';
 
 /** Largest file read as a stream. */
@@ -192,7 +191,8 @@ export class JUnitReducer {
       const { tag } = r;
       if (!tag.closing && !this.firstElementSeen) {
         this.firstElementSeen = true;
-        if (isOpenTestReportingRootTag(s.slice(lt,r.next),tag)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported.');
+        if (/^<test-run(?=[\s/>])/.test(s.slice(lt,r.next))) throw new Error('NUnit native XML requires explicit --format nunit.');
+        if (isOpenTestReportingRootTag(s.slice(lt,r.next),tag)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported. JUnit Platform reports use --format junit-otr.');
       }
       if (tag.closing) {
         if (CLOSE_KEEP.has(tag.name)) this.emit(`</${tag.name}>`);
@@ -439,7 +439,7 @@ export function streamKind(file: string, head: string, format?: string): 'junit'
 
 /** Reads `path` in chunks with the reader for `kind`. */
 export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', chunkBytes: number = DEFAULT_CHUNK, checkBytes?: CheckResultBytes, detectBufferedOnly = false): Promise<StreamedResults> {
-  const fh = await open(path, 'r');
+  const fh = await openResultsFile(path);
   try {
     const st = await fh.stat();
     if (!st.isFile()) throw new Error(`${path} is not a regular file.`);
@@ -497,7 +497,7 @@ export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', ch
  * keeps its "larger than the limit" error).
  */
 export async function streamResultsIfLarge(path: string, format?: string, cap: number = MAX_RESULTS_BYTES, checkBytes?: CheckResultBytes): Promise<StreamedResults | undefined> {
-  const fh = await open(path, 'r');
+  const fh = await openResultsFile(path);
   let head: string;
   try {
     const st = await fh.stat();

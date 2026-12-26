@@ -102,14 +102,14 @@ export function renderReport(groups: ReportGroup[], gate?: { ok: boolean; proble
   const status = ['','**Reported ledger entries:** ' + [`${met} / ${entries.length} met`, ...rest].join(' · ')];
   const advisories = [...new Set(options.advisories ?? [])];
   const advisoryNote = advisories.length ? ['', '**Run advisories (non-blocking):**', ...advisories.slice(0, 8).map((w) => `- ${safeCell(w.length > 1024 ? w.slice(0, 1021) + '...' : w)}`), ...(advisories.length > 8 ? [`- ${advisories.length - 8} more advisories; see the gate log.`] : [])] : [];
-  const why = gate && !gate.ok && gate.problems.length ? ['', '**Gate findings:**', ...gate.problems.map((p) => `- ${p}`)] : [];
+  const why = gate && !gate.ok && gate.problems.length ? ['', '**Gate findings:**', ...gate.problems.map((p) => `- ${safeCell(p)}`)] : [];
   const unproven = all.flatMap((l) => l.entries.filter((e) => e.verdict === 'unproven').map((e) => `#${l.issue} ${e.id}`));
   const note = unproven.length ? ['', `Silence is not proof: ${unproven.join(', ')} did not establish qualifying assertion evidence. Review the recorded counts and configured policy, then rerun.`] : [];
   const short = all.flatMap((l) => l.entries.filter((e) => e.verdict === 'insufficient').map((e) => `#${l.issue} ${e.id} (E${e.level ?? 0} of E${e.required ?? 0})`));
   const levelNote = short.length ? ['', `Below the evidence level the criterion requires: ${short.join(', ')}. The Evidence column says what is missing.`] : [];
   const flaky = all.flatMap((l) => l.entries.filter((e) => e.verdict === 'flaky').map((e) => `#${l.issue} ${e.id}`));
   const flakyNote = flaky.length ? ['', `Flaky, not failed: ${flaky.join(', ')} passed only on a retry. A flaky pass is not proof; fix the test, or quarantine it with an owner and an expiry (docs: flaky tests).`] : [];
-  const quarantined = all.flatMap((l) => l.entries.flatMap((e) => (e.quarantined ?? []).map((q) => `#${l.issue} ${e.id}: ${q.title} (owner ${q.owner}, expires ${q.expires})`)));
+  const quarantined = all.flatMap((l) => l.entries.flatMap((e) => (e.quarantined ?? []).map((q) => `#${l.issue} ${e.id}: ${safeCell(q.title)} (owner ${safeCell(q.owner)}, expires ${safeCell(q.expires)})`)));
   const quarantineNote = quarantined.length ? ['', 'Quarantined flaky tests, set aside and not counted as evidence:', ...quarantined.map((q) => `- ${q.replace(/[\r\n]+/g, ' ')}`)] : [];
   // Always shown, limit or not: one test standing in for many criteria is worth a reviewer's look.
   const wide = wideClaims(all);

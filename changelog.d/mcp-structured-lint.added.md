@@ -1,0 +1,1 @@
+MCP protocol 2025-06-18 now advertises and returns validated structured criteria, status and explanation data, preserves text and older protocols, and supports explicit repository-confined source lint on fresh status/explain results using matching strict policy and assertion provenance.

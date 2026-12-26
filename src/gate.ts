@@ -6,7 +6,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MAX_PROOF_BYTES, parseProof, readJsonFileSafe, readProofFileSafe, type ProofFile } from './proof.js';
-import { assertNever, parseLedgerText, type Ledger } from './ledger.js';
+import { assertNever, parseLedgerText, type Ledger, type Verdict } from './ledger.js';
 import { criteriaHash, readVerifyFile } from './verify/ledger.js';
 import { techniqueFindings } from './techniques.js';
 import { redFirstFindings } from './red-first-gate.js';
@@ -43,6 +43,8 @@ export interface GateOptions {
   minLevel?: EvidenceLevel;
   /** Issues the pull request links: each needs its own proof file, or the gate fails. */
   requireIssues?: string[];
+  /** Internal optional observer for ledger-row problems, distinct from independent gate checks. */
+  observeRowProblem?: (problem: string, id: string, verdict: Verdict, level?: EvidenceLevel, required?: EvidenceLevel, detail?: string) => void;
   /** Fail when a proof file is not named for the issue its heading names (the CLI gate, the PR comment and MCP status all set it). */
   checkNames?: boolean;
   /** Results of `verify --replay-only` run in this job: every repro file needs a passing one (see replayProblems). */
@@ -374,8 +376,12 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
     if (unmet.length > 0) {
       for (const c of unmet) {
         const e = entries.get(c.id);
+        const rowProblem = (message: string, verdict: Verdict, level?: EvidenceLevel, required?: EvidenceLevel, detail?: string) => {
+          problems.push(message);
+          options.observeRowProblem?.(message, c.id, verdict, level, required, detail);
+        };
         if (e === undefined) {
-          problems.push(`#${proof.issue} criterion ${c.id} is untested: ${c.text}`);
+          rowProblem(`#${proof.issue} criterion ${c.id} is untested: ${c.text}`, 'untested');
           continue;
         }
         switch (e.verdict) {
@@ -383,35 +389,35 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
           case 'insufficient': {
             const level = levelOf(e);
             const required = requiredLevel(c, minLevel);
-            problems.push(`#${proof.issue} criterion ${c.id} has E${level} evidence but requires E${required}: ${shortfall(c.id, e, level, required)}. ${c.text}`);
+            rowProblem(`#${proof.issue} criterion ${c.id} has E${level} evidence but requires E${required}: ${shortfall(c.id, e, level, required)}. ${c.text}`, 'insufficient', level, required);
             break;
           }
           case 'unproven': {
             const advice = weakAssertionGuidance(e.tests, e.weak);
             const label = advice.recordedZeroOnly ? 'UNPROVEN (no assertions)' : 'UNPROVEN (insufficient assertion evidence)';
-            problems.push(`#${proof.issue} criterion ${c.id} is ${label}: ${advice.text}. ${c.text}`);
+            rowProblem(`#${proof.issue} criterion ${c.id} is ${label}: ${advice.text}. ${c.text}`, e.verdict);
             break;
           }
           case 'wrong-build':
-            if (!wrongBuild) problems.push(`#${proof.issue} criterion ${c.id} is wrong-build: tested a different build. ${e.reason ?? ''} ${c.text}`.replace(/ +/g, ' '));
+            if (!wrongBuild) rowProblem(`#${proof.issue} criterion ${c.id} is wrong-build: tested a different build. ${e.reason ?? ''} ${c.text}`.replace(/ +/g, ' '), e.verdict, undefined, undefined, e.reason);
             break;
           case 'partial':
-            problems.push(`#${proof.issue} criterion ${c.id} is partial: the test run looks incomplete, so nothing covers it. ${e.reason ?? ''} ${c.text}`.replace(/ +/g, ' '));
+            rowProblem(`#${proof.issue} criterion ${c.id} is partial: the test run looks incomplete, so nothing covers it. ${e.reason ?? ''} ${c.text}`.replace(/ +/g, ' '), e.verdict, undefined, undefined, e.reason);
             break;
           case 'failed': {
             const blockers = e.tests.filter((t) => t.status !== 'passed');
             if (blockers.length > 0 && blockers.every((t) => t.status === 'skipped')) {
               const count = blockers.length;
               const skipped = count === 1 ? 'a tagged test was skipped' : `${count} tagged tests were skipped`;
-              problems.push(`#${proof.issue} criterion ${c.id} is blocked: ${skipped}. Run the skipped ${count === 1 ? 'test' : 'tests'} to collect evidence. ${c.text}`);
+              rowProblem(`#${proof.issue} criterion ${c.id} is blocked: ${skipped}. Run the skipped ${count === 1 ? 'test' : 'tests'} to collect evidence. ${c.text}`, e.verdict);
             } else {
-              problems.push(`#${proof.issue} criterion ${c.id} is failed: ${c.text}`);
+              rowProblem(`#${proof.issue} criterion ${c.id} is failed: ${c.text}`, e.verdict);
             }
             break;
           }
           case 'flaky':
           case 'untested':
-            problems.push(`#${proof.issue} criterion ${c.id} is ${e.verdict}: ${c.text}`);
+            rowProblem(`#${proof.issue} criterion ${c.id} is ${e.verdict}: ${c.text}`, e.verdict);
             break;
           default:
             assertNever(e.verdict);

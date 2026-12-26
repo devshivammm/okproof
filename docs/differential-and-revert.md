@@ -1,6 +1,8 @@
 # Differential proof and revert check
 
-Part of the okproof reference; the [README](../README.md) has the short version and the full list of pages.
+Compare tagged tests on base and head, or revert changes to check whether tests detect the work being removed.
+
+[Reference index](README.md).
 
 ## Differential proof (zero tokens)
 
@@ -67,7 +69,9 @@ repository's `node_modules` is linked into each worktree, so install
 dependencies first. Only committed code at HEAD is tested.
 
 In the GitHub Action, set `differential: on` and `test-command` (and check out
-with `fetch-depth: 0`, so the base branch and merge base exist):
+with `fetch-depth: 0`, so the base branch and merge base exist). Both worktrees must
+write to the same single literal file path; a results list or glob is not supported
+with differential proof and is rejected before the worktree runs:
 
 ```yaml
       - uses: actions/checkout@v4
