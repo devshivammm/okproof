@@ -2928,6 +2928,8 @@ In an incomplete run, criteria with no evidence get the verdict **`partial`** (n
 
 Limits: the summary check is `!=`, so a report that repeats testcases (reruns) may be called incomplete; this only affects criteria that had no evidence anyway. Without a baseline, a run that is complete but small is not detected.
 
+Opt in with `gate --results 'reports/*.json' --expected-shards 2` (one group, N=1..1000). Only native Playwright JSON `config.shard` identifies shards. Missing, duplicate, incompatible or unidentified reports warn without changing verdicts/exits. An empty shard can satisfy presence, not proof. Filenames/counts do not identify shards. Supply reports from one run: matching indices cannot verify run/build/attempt or expected tests. Without the flag, behavior is unchanged.
+
 ## Wrong build
 
 A green run proves nothing about a pull request if it came from another commit. Give okproof the commit it should have seen:

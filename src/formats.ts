@@ -4,6 +4,7 @@
 // sees one shape. Sizes are capped by the caller (readResultsFile); every scan here is a single linear pass.
 import { readTag, skipDeclaration, MAX_RESULTS_BYTES } from './junit.js';
 import { createHash } from 'node:crypto';
+import type { ShardObservation } from './result-shards.js';
 
 export const EXTRA_FORMATS = ['trx', 'tap', 'cucumber', 'jest', 'allure', 'playwright-json'] as const;
 export type ExtraFormat = (typeof EXTRA_FORMATS)[number];
@@ -11,6 +12,7 @@ export type ExtraFormat = (typeof EXTRA_FORMATS)[number];
 export const RESULT_FORMATS = ['junit','ctrf',...EXTRA_FORMATS,'testng-otr'] as const;
 
 export interface CtrfLike {
+  playwrightShard?: ShardObservation;
   results: { tests: Array<{ name: string; status: string; duration?: number; filePath?: string; suite?: string; flaky?: boolean; allureHistoryDigest?: string }>; summary?: { tests: number }; extra?: Record<string, unknown> };
 }
 
@@ -317,9 +319,10 @@ export const RESULTS_ADAPTERS: Readonly<Record<ExtraFormat, (text: string) => Ct
 };
 
 /** Converts `text` to a CTRF-shaped object when it is one of the extra formats (named, or recognised); undefined otherwise. */
-export function convertExtraFormat(text: string, file: string, format?: string): CtrfLike | undefined {
+export function convertExtraFormat(text: string, file: string, format?: string, inspectShard = false): CtrfLike | undefined {
   const kind = (format !== undefined && (EXTRA_FORMATS as readonly string[]).includes(format) ? (format as ExtraFormat) : undefined) ?? (format === undefined ? sniffExtraFormat(text, file) : undefined);
-  return kind === undefined ? undefined : RESULTS_ADAPTERS[kind](text);
+  return kind === 'playwright-json' && inspectShard ? playwrightJsonToCtrf(text, true) :
+    kind === undefined ? undefined : RESULTS_ADAPTERS[kind](text);
 }
 
 // ----------------------------------------------------------------------------- Playwright JSON (`--reporter=json`)
@@ -333,7 +336,7 @@ const MAX_PW_DEPTH = 64;
  * passed: a test.fail() that failed is "expected" to Playwright but proves nothing, so it is never credited. A pass
  * after a failed attempt (status "flaky", or a passing result with retry > 0) is flaky.
  */
-export function playwrightJsonToCtrf(text: string): CtrfLike {
+export function playwrightJsonToCtrf(text: string, inspectShard = false): CtrfLike {
   guard(text, 'Playwright JSON');
   const doc: unknown = JSON.parse(text);
   if (!isObj(doc) || !Array.isArray(doc.suites)) throw new Error('Not a Playwright JSON report: expected a top-level suites array.');
@@ -377,5 +380,10 @@ export function playwrightJsonToCtrf(text: string): CtrfLike {
     for (const child of Array.isArray(suite.suites) ? suite.suites : []) walk(child, here, depth + 1, file);
   };
   for (const s of doc.suites) walk(s, [], 0);
-  return { results: { tests, summary: { tests: tests.length } } };
+  const shard = inspectShard && isObj(doc.config) ? doc.config.shard : undefined;
+  const playwrightShard: ShardObservation = shard == null ? undefined :
+    isObj(shard) && typeof shard.current === 'number' && Number.isSafeInteger(shard.current) && shard.current > 0 &&
+    typeof shard.total === 'number' && Number.isSafeInteger(shard.total) && shard.total >= shard.current
+      ? { current: shard.current, total: shard.total } : 'invalid';
+  return { results: { tests, summary: { tests: tests.length } }, ...(playwrightShard === undefined ? {} : { playwrightShard }) };
 }

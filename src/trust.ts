@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 import { parseIssueList, parseRequiredIssueList, proofNameProblems, requiredIssueProblems } from './gate.js';
 import { buildLedger, parseLedgerText, type Ledger, type TestOutcome } from './ledger.js';
 import { proofDirs, requireScalarValue } from './args.js';
-import { loadResults, parseResults, runIdentity, sha256Hex, splitResultsSpec, type LoadedResults, type RunIdentity } from './results-merge.js';
+import { MAX_RESULT_FILES, loadResults, parseResults, runIdentity, sha256Hex, splitResultsSpec, type LoadedResults, type RunIdentity } from './results-merge.js';
 import type { LintResult } from './lint.js';
 import { prepareOutcomes } from './prepare.js';
 import type { TagScope } from './tag-scope.js';
@@ -158,6 +158,8 @@ export interface GateArgs {
   dirs: string[];
   /** Results files or globs: every --results value. */
   results: string[];
+  /** Advisory expected count for one group with explicit native shard identities. */
+  expectedShards?: number;
   requireIssues: string[];
   allowEmpty: boolean;
   allowPreexisting: boolean;
@@ -243,6 +245,14 @@ export function parseGateArgs(list: string[]): GateArgs {
     else if (a.startsWith('--base=')) out.base = a.slice('--base='.length);
     else if (a === '--replays') out.replays = need(a, list[++i]);
     else if (a.startsWith('--replays=')) out.replays = a.slice('--replays='.length);
+    else if (a === '--expected-shards' || a.startsWith('--expected-shards=')) {
+      if (out.expectedShards !== undefined) throw new Error('--expected-shards may be specified only once.');
+      const value = a === '--expected-shards' ? requireScalarValue(a, list[++i], true) : a.slice('--expected-shards='.length);
+      if (!/^[1-9]\d{0,3}$/.test(value) || Number(value) > MAX_RESULT_FILES) {
+        throw new Error(`--expected-shards needs a whole number from 1 to ${MAX_RESULT_FILES}.`);
+      }
+      out.expectedShards = Number(value);
+    }
     else if (a === '--results') out.results.push(requireScalarValue(a, list[++i], true));
     else if (a.startsWith('--results=')) out.results.push(requireScalarValue('--results', a.slice('--results='.length), false));
     else if (a === '--dir') dirFlags.push(requireScalarValue(a, list[++i], true));
@@ -255,5 +265,6 @@ export function parseGateArgs(list: string[]): GateArgs {
   }
   out.dirs = proofDirs(dirFlags, positional);
   out.results = splitResultsSpec(out.results);
+  if (out.expectedShards !== undefined && !out.results.length) throw new Error('--expected-shards needs --results.');
   return out;
 }

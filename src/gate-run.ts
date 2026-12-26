@@ -141,12 +141,14 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   let loaded: LoadedResults | undefined;
   if (a.results.length > 0) {
     try {
-      loaded = await loadResults(a.results, { format: opts.format });
+      loaded = await loadResults(a.results, { format: opts.format, expectedShards: a.expectedShards });
     } catch (e) {
       console.error(`Could not read test results from ${a.results.join(', ')}: ${errorMessage(e)}`);
       return 2;
     }
   }
+
+  for (const warning of loaded?.shardWarnings ?? []) reportIncomplete(warning);
 
   const testsListFile = a.testsList ?? (process.env.OKPROOF_TESTS_LIST || undefined);
   let testsList: TestsList | undefined;
