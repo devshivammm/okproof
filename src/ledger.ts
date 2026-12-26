@@ -1,3 +1,5 @@
+import type { CiIdentityClaim } from './ci.js';
+import { literalMarkdownReferences } from './markdown-references.js';
 import { errorMessage } from './errors.js';
 import { retryHistoryForStatus, type RetryAttempt } from './retry-history.js';
 import { claimedCriteria, type ProofFile } from './proof.js';
@@ -45,6 +47,8 @@ export interface TestOutcome {
   allureHistoryDigest?: string;
   /** Digest of producer-reported run + logical invocation IDs; only when attempt history is complete. */
   otrInvocationDigest?: string;
+  /** Domain-separated digest of a producer-reported case within one native report; display only, never grades or merges proof. */
+  nativeCaseDigest?: string;
   /** Set to `lint` when the runner gave no count and `assertions` was filled in because lint found a real assertion in the source (static evidence, recorded in the ledger as `lint-upgraded`). */
   assertionsFrom?: 'lint';
   /** Set by lint: criterion ids this test claims but shares no key word with. Such a test cannot lift those criteria to E2. */
@@ -102,7 +106,7 @@ export interface Ledger {
    * Which run wrote the ledger. `commit`, `run_id` and `at` are written by every build; `id` (run id with attempt), `sha` and
    * `timestamp` carry the same facts under the names the multi-file ingest used. Readers accept either set.
    */
-  run?: { commit?: string; run_id?: string; at?: string; id?: string; sha?: string; timestamp?: string };
+  run?: { ci?: CiIdentityClaim; commit?: string; run_id?: string; at?: string; id?: string; sha?: string; timestamp?: string };
   /** Build identity check, present only when an expectation was given. */
   build?: BuildCheck;
   /** Why the run looks incomplete, present only when it does. */
@@ -211,31 +215,37 @@ export function verdictLabel(verdict: Verdict): string {
 /**
  * Makes untrusted text (criterion text, test titles, evidence) safe inside one markdown table cell of a
  * comment the bot authors: line breaks and tabs become spaces, other control characters are dropped,
- * and anything that could start HTML, a mention, code, a link or an image, or a new column is escaped.
+ * and untrusted HTML, mentions, code, links, images or new columns are escaped. Autolink-shaped references
+ * are displayed in deliberate literal spans.
  * Backslashes go first so the escape added for a pipe is not undone by a backslash already there
  * (CodeQL js/incomplete-sanitization).
  */
 export function safeCell(s: string): string {
-  let out = '';
-  const chars = [...String(s)];
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i] as string;
-    const c = ch.codePointAt(0) as number;
-    if (c === 10 || c === 13 || c === 9 || c === 0x2028 || c === 0x2029 || c === 0x85) out += ' ';
-    else if (c < 32 || (c >= 127 && c <= 159)) continue;
-    else if (ch === '\\') out += '\\\\';
-    else if (ch === '|') out += '\\|';
-    else if (ch === '&') out += '&amp;';
-    else if (ch === '<') out += '&lt;';
-    else if (ch === '>') out += '&gt;';
-    else if (ch === '@') out += '&#64;';
-    else if (ch === '`') out += '&#96;';
-    // A link needs "](" and an image needs "![": break only those, so a plain tag such as [okproof:7.1] stays readable.
-    else if (ch === '[' && chars[i - 1] === '!') out += '&#91;';
-    else if (ch === ']' && chars[i + 1] === '(') out += '&#93;';
-    else out += ch;
+  let normalized = '';
+  for (const ch of String(s)) {
+    const c = ch.codePointAt(0)!;
+    if (c === 10 || c === 13 || c === 9 || c === 0x2028 || c === 0x2029 || c === 0x85) normalized += ' ';
+    else if (!(c < 32 || (c >= 127 && c <= 159))) normalized += ch;
   }
-  return out;
+  return literalMarkdownReferences(normalized, (text) => {
+    let out = '';
+    const chars = [...text];
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i]!;
+      if (ch === '\\') out += '\\\\';
+      else if (ch === '|') out += '\\|';
+      else if (ch === '&') out += '&amp;';
+      else if (ch === '<') out += '&lt;';
+      else if (ch === '>') out += '&gt;';
+      else if (ch === '@') out += '&#64;';
+      else if (ch === '`') out += '&#96;';
+      // A link needs "](" and an image needs "![": break only those, so plain tags stay readable.
+      else if (ch === '[' && chars[i - 1] === '!') out += '&#91;';
+      else if (ch === ']' && chars[i + 1] === '(') out += '&#93;';
+      else out += ch;
+    }
+    return out;
+  });
 }
 
 export interface RenderLedgerOptions {
@@ -390,7 +400,19 @@ function check(value: unknown, problems: string[]): void {
   }
   if (value.run !== undefined) {
     if (!isRec(value.run)) problems.push('run must be an object');
-    else for (const k of ['commit', 'run_id', 'at', 'id', 'sha', 'timestamp']) optStr(value.run[k], `run.${k}`);
+    else {
+      for (const k of ['commit', 'run_id', 'at', 'id', 'sha', 'timestamp']) optStr(value.run[k], `run.${k}`);
+      const ci = value.run.ci;
+      if (ci !== undefined) {
+        if (!isRec(ci)) problems.push('run.ci must be an object');
+        else {
+          if (typeof ci.provider !== 'string' || !['gitlab-ci','azure-pipelines','circleci','bitbucket-pipelines','unknown'].includes(ci.provider)) problems.push('run.ci.provider is invalid');
+          if (typeof ci.state !== 'string' || !['ready','incomplete','opt-in-required','ambiguous'].includes(ci.state)) problems.push('run.ci.state is invalid');
+          if (ci.source !== 'environment') problems.push('run.ci.source must be environment');
+          for (const k of ['runId','runAttempt','repository','jobId','workflowId','commit','triggerCommit','kind']) optStr(ci[k], `run.ci.${k}`);
+        }
+      }
+    }
   }
   if (value.build !== undefined && !isRec(value.build)) problems.push('build must be an object');
   strList(value.incomplete, 'incomplete');
@@ -449,6 +471,7 @@ function check(value: unknown, problems: string[]): void {
         // Runner statuses are open-ended (passed, failed, flaky, skipped, timed-out, interrupted, ...): require a non-empty string.
         if (str(t.status, `${where}.tests[${j}].status`) && t.status === '') problems.push(`${where}.tests[${j}].status must not be empty`);
         optStr(t.evidence, `${where}.tests[${j}].evidence`);
+        if (t.nativeCaseDigest !== undefined && !(typeof t.nativeCaseDigest === "string" && /^[0-9a-f]{64}$/.test(t.nativeCaseDigest))) problems.push(`${where}.tests[${j}].nativeCaseDigest must be a lowercase SHA-256 digest`);
         if (t.otrInvocationDigest !== undefined && !(typeof t.otrInvocationDigest === 'string' && /^[0-9a-f]{64}$/.test(t.otrInvocationDigest))) problems.push(`${where}.tests[${j}].otrInvocationDigest must be a lowercase SHA-256 digest`);
         if (t.allureHistoryDigest !== undefined && !(typeof t.allureHistoryDigest === 'string' && /^[0-9a-f]{64}$/.test(t.allureHistoryDigest))) problems.push(`${where}.tests[${j}].allureHistoryDigest must be a lowercase SHA-256 digest`);
         if (t.assertions !== undefined && !(typeof t.assertions === 'number' && Number.isInteger(t.assertions) && t.assertions >= 0)) problems.push(`${where}.tests[${j}].assertions must be a whole number`);

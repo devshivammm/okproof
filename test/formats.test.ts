@@ -36,7 +36,7 @@ ok 4 - nested
     ok 1 - inner
 `;
 
-test('TAP: ok, not ok, skip, subtests ignored, plan counted', () => {
+test('TAP: ok, not ok, skip, unclosed indentation is not evidence, plan counted', () => {
   const r = parseResults(TAP, 'out.tap');
   assert.deepEqual(r.map((t) => t.status), ['passed', 'failed', 'skipped', 'passed']);
   assert.equal(r[0]!.title, 'signs in [okproof:7.1]');
@@ -48,9 +48,9 @@ test('TAP: ok, not ok, skip, subtests ignored, plan counted', () => {
   assert.equal(inspectResults('TAP version 13\nok 1 - a\nBail out! db down\n', 'x.tap').truncated.length, 1);
 });
 
-test('TAP format reference states that nested subtest tags are not read', () => {
+test('TAP format reference states that parent group tags require suite scope', () => {
   const reference = readFileSync('docs/results-formats.md', 'utf8');
-  assert.match(reference, /TAP reads only top-level tests; tags on indented subtests are ignored\./);
+  assert.match(reference, /TAP reads leaf tests in indented subtest blocks.*Tags on parent groups count only with `--tag-scope suite`/);
 });
 
 test('TAP: a SKIP or TODO directive with no description, or without a space before it, is never a pass', () => {

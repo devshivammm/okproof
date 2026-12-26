@@ -13,7 +13,7 @@
 // recorded in the ledger next to the level the proof file requires, and a criterion is
 // met only when achieved >= required AND the existing rules hold.
 
-import { detectCi, githubActions } from './ci.js';
+import { alternateCiClaim, detectCi, githubActions } from './ci.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TestOutcome } from './ledger.js';
@@ -119,6 +119,7 @@ export interface ProducedStamp {
 
 /** The `produced` object every okproof job that writes verify-/diff-/revert-/mutate-<n>.json puts in the file. */
 export function producedStamp(env: NodeJS.ProcessEnv = process.env): ProducedStamp {
+  if (alternateCiClaim(env)) return { runId: '', runAttempt: '', repository: '', sha: '' };
   const { runId, runAttempt, repository, sha } = githubActions.run(env);
   return { runId, runAttempt, repository, sha };
 }
@@ -133,19 +134,22 @@ export interface AdversarialOptions {
   acceptManual?: boolean;
 }
 
-export function currentCi(options: AdversarialOptions): { runId: string; runAttempt: string } | undefined {
+type EvidenceCi = { runId: string; runAttempt: string; unsupportedProvider?: true };
+export function currentCi(options: AdversarialOptions): EvidenceCi | undefined {
   if (options.ci === false) return undefined;
   if (options.ci) return options.ci;
+  if (alternateCiClaim()) return { runId: '', runAttempt: '', unsupportedProvider: true };
   const run = detectCi();
   return run ? { runId: run.runId, runAttempt: run.runAttempt } : undefined;
 }
 
 /** Why a file supplies no evidence, or undefined when it is bound to this proof file (and, in CI, to this job). */
-export function bindingProblem(name: string, parsed: unknown, hash: string, ci: { runId: string; runAttempt: string } | undefined): string | undefined {
+export function bindingProblem(name: string, parsed: unknown, hash: string, ci: EvidenceCi | undefined): string | undefined {
   const o = parsed !== null && typeof parsed === 'object' ? (parsed as { criteriaHash?: unknown; produced?: unknown }) : {};
   if (typeof o.criteriaHash !== 'string') return `${name} ignored: it has no criteriaHash, so it is not tied to this proof file. Produce it with okproof, do not write it by hand.`;
   if (o.criteriaHash !== hash) return `${name} ignored: its criteriaHash does not match the proof file (stale or forged). Re-run the command that writes it.`;
   if (!ci) return undefined;
+  if (ci.unsupportedProvider) return `${name} ignored: this CI provider identity is an unauthenticated environment claim, not supported current-run evidence.`;
   const p = o.produced !== null && typeof o.produced === 'object' ? (o.produced as { runId?: unknown; runAttempt?: unknown }) : undefined;
   const runId = typeof p?.runId === 'string' ? p.runId : '';
   const runAttempt = typeof p?.runAttempt === 'string' ? p.runAttempt : '';

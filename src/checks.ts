@@ -28,6 +28,13 @@ export interface CheckLocation {
   line: number;
 }
 
+/** Strict relevance is a gate policy, not a new evidence verdict. */
+export interface RelevancePolicyFinding extends CheckLocation {
+  id: string;
+  rule: 'strict-relevance-unrelated' | 'strict-relevance-overclaim';
+  message: string;
+}
+
 export interface CheckGroup {
   dir: string;
   ledgers: Ledger[];
@@ -37,6 +44,8 @@ export interface CheckGroup {
   dangling?: { id: string; file: string; line: number }[];
   /** Line of each criterion in its proof file, by criterion id: where an annotation lands when no test is known. */
   proofLines?: Map<string, CheckLocation>;
+  /** Blocking relevance/overclaim diagnostics located at the tagged test. */
+  relevanceProblems?: RelevancePolicyFinding[];
 }
 
 export interface Annotation {
@@ -137,6 +146,11 @@ export function buildCheckOutput(groups: CheckGroup[], gate: { ok: boolean; prob
           message: clip(entryMessage(e), 60_000),
         });
       }
+    }
+    for (const f of g.relevanceProblems ?? []) {
+      const path = repoPath(f.file);
+      if (!path) continue;
+      add({ path, start_line: Math.max(1, f.line), end_line: Math.max(1, f.line), annotation_level: 'failure', title: clip(`${f.id}: strict relevance`, 255), message: clip(oneLine(f.message), 60_000) });
     }
     for (const d of g.dangling ?? []) {
       const path = repoPath(d.file);

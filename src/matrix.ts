@@ -64,6 +64,7 @@ export interface MatrixOptions {
   tagScope?: TagScope;
   allowQuarantined?: boolean;
   strictAssertions?: boolean;
+  reportIncomplete?: (line: string) => void;
 }
 
 const norm = (p: string): string => p.split('\\').join('/');
@@ -149,7 +150,7 @@ export async function buildMatrix(opts: MatrixOptions): Promise<Matrix> {
   const problems: string[] = [];
   for (const dir of opts.dirs) {
     problems.push(...(await unreadableProofFiles(dir)));
-    const ledgers = await ledgersFromResults(dir, opts.results, { format: opts.format, lint: {}, loaded, minLevel: opts.minLevel, proofMatchesBase: opts.proofMatchesBase, tagScope: opts.tagScope, allowQuarantined: opts.allowQuarantined, strictAssertions: opts.strictAssertions });
+    const ledgers = await ledgersFromResults(dir, opts.results, { format: opts.format, lint: {}, loaded, minLevel: opts.minLevel, proofMatchesBase: opts.proofMatchesBase, tagScope: opts.tagScope, allowQuarantined: opts.allowQuarantined, strictAssertions: opts.strictAssertions, reportIncomplete: opts.reportIncomplete });
     if (ledgers.length === 0) notes.push(`${dir}: no proof files found.`);
     for (const ledger of ledgers) found.push({ dir, ledger });
   }

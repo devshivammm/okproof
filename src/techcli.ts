@@ -4,6 +4,7 @@ import { runDifferential } from './differential.js';
 import { runRevertCheck } from './revert.js';
 import { runMutate } from './mutate-run.js';
 import { runRedFirst } from './red-first.js';
+import { commandEnv } from './scrub-env.js';
 
 interface Parsed {
   values: Map<string, string>;
@@ -47,11 +48,18 @@ function common(p: Parsed, command: string, format: string | undefined) {
   return { test, results, format: f, base: p.values.get('base'), issue: p.values.get('issue'), dir: p.positional[0], timeoutSec: positiveInt(p, 'timeout', 600, 86400) };
 }
 
+// Validate before creating temporary worktrees, including an explicit --inherit-env conflict.
+function configureCommandEnv(p: Parsed): void {
+  const inherit = p.switches.has('inherit-env');
+  commandEnv(inherit ? { ...process.env, OKPROOF_INHERIT_ENV: '1' } : process.env, { allowInherit: true });
+  if (inherit) process.env.OKPROOF_INHERIT_ENV = '1';
+}
+
 /** okproof diff: returns the exit code (0 proven, 1 problems, 2 could not run). */
 export async function runDiffCommand(list: string[], format: string | undefined): Promise<number> {
   try {
     const p = parse(list, ['base', 'test', 'results', 'format', 'issue', 'timeout'], ['allow-preexisting', 'inherit-env'], 'diff');
-    if (p.switches.has('inherit-env')) process.env.OKPROOF_INHERIT_ENV = '1';
+    configureCommandEnv(p);
     const r = await runDifferential({ ...common(p, 'diff', format), allowPreexisting: p.switches.has('allow-preexisting'), log: (l) => console.log(l) });
     if (!r.ok) console.error('okproof diff: some criteria are not proven by this change (not-differential, regressed or failing).');
     return r.ok ? 0 : 1;
@@ -65,7 +73,7 @@ export async function runDiffCommand(list: string[], format: string | undefined)
 export async function runRevertCommand(list: string[], format: string | undefined): Promise<number> {
   try {
     const p = parse(list, ['base', 'test', 'results', 'format', 'issue', 'timeout', 'max-runs', 'max-mutants'], ['allow-uncovered', 'mutate', 'allow-survivors', 'inherit-env'], 'revert-check');
-    if (p.switches.has('inherit-env')) process.env.OKPROOF_INHERIT_ENV = '1';
+    configureCommandEnv(p);
     if (p.switches.has('mutate')) {
       const m = await runMutate({ ...common(p, 'revert-check --mutate', format), allowSurvivors: p.switches.has('allow-survivors'), maxMutants: positiveInt(p, 'max-mutants', 20, 1000), log: (l) => console.log(l) });
       if (!m.ok) console.error('okproof revert-check --mutate: some criteria are weakly covered: mutants of their code survived.');
@@ -89,7 +97,7 @@ export async function runRevertCommand(list: string[], format: string | undefine
 export async function runRedFirstCommand(list: string[], format: string | undefined): Promise<number> {
   try {
     const p = parse(list, ['base', 'test', 'results', 'format', 'issue', 'timeout'], ['inherit-env'], 'red-first');
-    if (p.switches.has('inherit-env')) process.env.OKPROOF_INHERIT_ENV = '1';
+    configureCommandEnv(p);
     const r = await runRedFirst({ ...common(p, 'red-first', format), log: (l) => console.log(l) });
     if (!r.ok) console.error('okproof red-first: some criteria were not seen failing on the base commit and passing on HEAD.');
     return r.ok ? 0 : 1;

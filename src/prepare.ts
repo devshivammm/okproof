@@ -42,7 +42,7 @@ export async function prepareOutcomes(raw: TestOutcome[], o: PrepareOptions): Pr
   let lint: LintResult | undefined;
   let lintOk = true;
   if (o.lint) {
-    const l = await lintOutcomes(outcomes, { dir: o.cwd ?? '.', tests: o.lint.tests, proofDir, strictRelevance: o.lint.strictRelevance, maxClaims: o.lint.maxClaims, tagScope: o.tagScope });
+    const l = await lintOutcomes(outcomes, { dir: o.cwd ?? '.', tests: o.lint.tests, proofDir, strictRelevance: o.lint.strictRelevance, maxClaims: o.lint.maxClaims, confinedScan: o.lint.confinedScan, tagScope: o.tagScope });
     outcomes = l.outcomes;
     lint = l.lint;
     lintOk = l.ok;

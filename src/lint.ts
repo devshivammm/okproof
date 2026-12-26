@@ -6,8 +6,8 @@
 // indentation block reader (Python). Every pass over the text is linear.
 import { errorMessage } from './errors.js';
 import { constants } from 'node:fs';
-import { access, open, readdir, stat } from 'node:fs/promises';
-import { join, resolve, relative, sep } from 'node:path';
+import { access, open, readdir, stat, lstat, realpath } from 'node:fs/promises';
+import { join, resolve, relative, sep, isAbsolute } from 'node:path';
 import { claimedCriteria, parseProof, readProofFileSafe, readRegularFileCapped } from './proof.js';
 import { staleSourceTags, staleTagMessage, type StaleTag } from './taghash.js';
 import { EXPECTED_FAILURE, type TestOutcome } from './ledger.js';
@@ -27,6 +27,8 @@ export interface LintOptions {
   strictRelevance?: boolean;
   /** A test claiming more criteria than this is flagged (an error with strictRelevance). Default 3. */
   maxClaims?: number;
+  /** Restrict source discovery to this root with no symlink/special-file probe. */
+  confinedScan?: boolean;
   /** 'suite': the runner's suite or class names count as tag sites (--tag-scope suite), so suite-level tags are not warned about. */
   tagScope?: 'test' | 'suite';
 }
@@ -743,6 +745,23 @@ export async function readCapped(path: string): Promise<string | undefined> {
   return 'text' in r ? r.text : undefined;
 }
 
+const insideRoot = (root: string, path: string): boolean => {
+  const rel = relative(root, path);
+  return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
+};
+
+/** Recheck the physical directory/file before discovery and capped reads.
+ * This is a path-confinement check (not a claim of an atomic OS sandbox).
+ * No file is opened just to discover whether it is a FIFO or symlink. */
+async function confinedStat(root: string, physicalRoot: string, path: string) {
+  if (!insideRoot(root, path)) throw new Error('Confined lint scan path is outside its repository.');
+  const entry = await lstat(path);
+  if (entry.isSymbolicLink() || !insideRoot(physicalRoot, await realpath(path))) {
+    throw new Error('Confined lint scan refuses symlinks or paths outside its repository.');
+  }
+  return entry;
+}
+
 interface Walk {
   files: string[];
   truncated: boolean;
@@ -754,6 +773,7 @@ async function walk(
   filter: ((rel: string) => boolean) | undefined,
   validate: 'base' | 'all' | undefined,
   descendantsCanMatch?: (rel: string) => boolean,
+  inspectDirectory?: (path: string) => Promise<void>,
 ): Promise<Walk> {
   const files: string[] = [];
   const stack = [base];
@@ -761,6 +781,7 @@ async function walk(
   let truncated = false;
   while (stack.length > 0 && !truncated) {
     const d = stack.pop()!;
+    if (inspectDirectory) await inspectDirectory(d);
     let entries;
     try {
       entries = await readdir(d, { withFileTypes: true });
@@ -822,9 +843,10 @@ async function loadCriteria(proofDir: string): Promise<{ id: string; text: strin
 
 /** Test files under `root`: every test file, or the ones a directory, file or glob names. Notes say when the scan stopped early. */
 export async function discoverTestFiles(
-  root: string, tests?: string, validateInputs = false,
+  root: string, tests?: string, validateInputs = false, confinedScan = false,
 ): Promise<{ files: string[]; notes: string[] }> {
   const notes: string[] = [];
+  const physicalRoot = confinedScan ? await realpath(root) : undefined;
   let base = root;
   let filter: ((rel: string) => boolean) | undefined;
   let descendantsCanMatch: ((rel: string) => boolean) | undefined;
@@ -840,7 +862,11 @@ export async function discoverTestFiles(
       if (validateInputs) descendantsCanMatch = (rel) => matchGlobSegments(segs, rel.split('/'), true);
     } else {
       base = resolve(root, spec);
-      if (validateInputs) {
+      if (physicalRoot !== undefined) {
+        const target = await confinedStat(root, physicalRoot, base);
+        if (target.isFile()) single = base;
+        else if (!target.isDirectory()) throw new Error('Confined lint scan requires a regular file or directory.');
+      } else if (validateInputs) {
         const target = await stat(base).catch((err: NodeJS.ErrnoException) => {
           if (err.code === 'ENOENT' || err.code === 'ENOTDIR') throw new Error(`No such test path: ${tests}`);
           throw new Error(`Cannot inspect test path "${tests}": ${errorMessage(err)}`);
@@ -862,7 +888,10 @@ export async function discoverTestFiles(
   let files: string[];
   if (single) files = [single];
   else {
-    const w = await walk(base, root, filter, validateInputs ? (tests ? 'all' : 'base') : undefined, descendantsCanMatch);
+    const inspect = physicalRoot !== undefined ? async (dir: string) => {
+      if (!(await confinedStat(root, physicalRoot, dir)).isDirectory()) throw new Error('Confined lint scan requires a regular directory.');
+    } : undefined;
+    const w = await walk(base, root, filter, validateInputs ? (tests ? 'all' : 'base') : undefined, descendantsCanMatch, inspect);
     files = w.files;
     if (w.truncated) notes.push(`scan stopped early: more than ${MAX_FILES} test files or ${MAX_ENTRIES} entries`);
     else if (validateInputs && tests && files.length === 0) notes.push(`no test files matched --tests "${tests}"`);
@@ -895,7 +924,8 @@ export async function lintCommandTests(options: LintOptions): Promise<LintResult
 
 async function scanLintTests(options: LintOptions, validateInputs: boolean): Promise<LintResult> {
   const root = resolve(options.dir ?? '.');
-  const { files, notes } = await discoverTestFiles(root, options.tests, validateInputs);
+  const { files, notes } = await discoverTestFiles(root, options.tests, validateInputs, options.confinedScan);
+  const physicalRoot = options.confinedScan ? await realpath(root) : undefined;
 
   const criteria = await loadCriteria(options.proofDir ? resolve(root, options.proofDir) : join(root, '.okproof'));
   const textOf = new Map<string, string>();
@@ -912,6 +942,7 @@ async function scanLintTests(options: LintOptions, validateInputs: boolean): Pro
   const pending: { file: string; tags: FileFindings['tags'] }[] = [];
   let scanned = 0;
   for (const f of files) {
+    if (physicalRoot !== undefined && !(await confinedStat(root, physicalRoot, f)).isFile()) throw new Error('Confined lint scan requires a regular source file.');
     const rel = relative(root, f).split(sep).join('/');
     let src: string | undefined;
     try {
@@ -1082,6 +1113,7 @@ export interface LintOutcomesOptions {
   proofDir?: string;
   strictRelevance?: boolean;
   maxClaims?: number;
+  confinedScan?: boolean;
   tagScope?: 'test' | 'suite';
 }
 
@@ -1100,7 +1132,7 @@ export interface LintOutcomesResult {
 
 /** Run lint and apply its weak findings to `outcomes`. Relevance stays advisory unless strictRelevance. */
 export async function lintOutcomes(outcomes: TestOutcome[], options: LintOutcomesOptions = {}): Promise<LintOutcomesResult> {
-  const lint = await lintTests({ dir: options.dir, tests: options.tests, proofDir: options.proofDir, strictRelevance: options.strictRelevance, maxClaims: options.maxClaims, tagScope: options.tagScope });
+  const lint = await lintTests({ dir: options.dir, tests: options.tests, proofDir: options.proofDir, strictRelevance: options.strictRelevance, maxClaims: options.maxClaims, confinedScan: options.confinedScan, tagScope: options.tagScope });
   const applied = applyLintToOutcomes(outcomes, lint.weak, lint.asserting);
   // Remember which criteria lint thinks a test is unrelated to: such a test cannot reach evidence level E2 for them.
   const marked = applied.outcomes.map((o) => {

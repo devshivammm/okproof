@@ -147,7 +147,8 @@ export function isOpenTestReportingRootTag(raw: string, tag: Tag): boolean {
   const m=/^<(?:(\w[\w.-]*):)?(events|execution)(?=[\s/>])/.exec(raw);
   if(!m) return false;
   const ns=tag.attrs[m[1]===undefined?'xmlns':'xmlns:'+m[1]];
-  return ns===(m[2]==='events'?'https://schemas.opentest4j.org/reporting/events/0.2.0':'https://schemas.opentest4j.org/reporting/hierarchy/0.2.0');
+  const family=m[2]==='events'?'events':'hierarchy';
+  return typeof ns==='string' && new RegExp('^https://schemas\\.opentest4j\\.org/reporting/'+family+'/\\d+\\.\\d+\\.\\d+$').test(ns);
 }
 
 export function hasOpenTestReportingRoot(text: string): boolean {
@@ -294,8 +295,11 @@ export function parseJUnit(xml: string): TestOutcome[] {
       finish();
       const suite = suites.map((s) => s.name).filter((s) => s !== '').join(' > ');
       const suiteFile = [...suites].reverse().find((s) => s.file !== '')?.file;
-      // CTest writes disabled testcases with status="disabled" but no <skipped/> child.
-      const t: Open = { attrs: tag.attrs, ...(suite ? { suite } : {}), ...(suiteFile ? { suiteFile } : {}), skipped: tag.attrs.status === 'disabled', failed: false, flaky: false };
+      // CTest writes disabled testcases with status="disabled" and GoogleTest writes
+      // suppressed testcases with status="notrun", both without a <skipped/> child.
+      // An explicit skipped state is also nonexecution, even if the producer omits the child.
+      const status = tag.attrs.status?.trim().toLowerCase();
+      const t: Open = { attrs: tag.attrs, ...(suite ? { suite } : {}), ...(suiteFile ? { suiteFile } : {}), skipped: status === 'disabled' || status === 'notrun' || status === 'skipped', failed: false, flaky: false };
       if (tag.selfClosing) outcomes.push(outcomeOf(t));
       else open = t;
       continue;

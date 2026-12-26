@@ -1,0 +1,1 @@
+Preserve existing incomplete-run advisories in matrix and MCP status structured JSON without altering verdicts, stderr or human/HTML matrix output; keep fresh result-file diagnostic warnings available in MCP status and explanation.

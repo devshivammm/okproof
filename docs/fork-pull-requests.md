@@ -2,120 +2,55 @@
 
 ## What happens to a fork pull request in the default workflow
 
-`okproof init --workflow` writes one workflow on the `pull_request` trigger. On a pull
-request from a fork GitHub gives that job a read-only token and no secrets. The gate
-still runs and still fails the check, but okproof cannot publish the check run or the
-comment (it writes the job summary instead), so a fork contributor gets no feedback on
-the pull request itself.
+`okproof init --workflow` writes one `pull_request` workflow. Forks receive a read-only token and no secrets: gate still runs/fails, but cannot publish a check run or comment (job summary only).
 
 ## The risk: the pull request's code runs in the privileged job
 
-In that single workflow the same job runs the pull request's own `npm ci` and test
-command, and then the okproof action, with `pull-requests: write` and `checks: write`
-on a same-repository branch. The pull request's code runs before the gate, so it can
-write any results file it likes, change files the later steps use, or poison cached
-files, and so make the job post or publish under the workflow's identity. That
-contradicts the premise in [trust.md](trust.md): the evidence has to be something the
-author of the pull request cannot write.
+On same-repository branches, that job runs PR-controlled `npm ci` and tests before okproof with `pull-requests: write` and `checks: write`. PR code can fabricate reports, alter later inputs or poison caches, publishing under the workflow identity. See [trust.md](trust.md): the author must not control evidence authority.
 
 ## When to use the split workflow
 
-Use it when outside contributors (forks) open pull requests, or when you do not want
-branch authors' code to share a job with a write token. For a private repository with
-only trusted committers the single workflow is simpler.
+Use split trust for forks or to isolate branch code from write tokens. Trusted private committers may prefer the simpler single workflow.
 
 ```
 npx okproof init --workflow --split
 ```
 
-This writes two files instead of one, and does not write `okproof.yml`:
+Writes two files (not `okproof.yml`):
 
-1. `.github/workflows/okproof-tests.yml`, workflow name `okproof tests`, on
-   `pull_request`. Permissions are `contents: read` only, no secrets. It runs your
-   install and test steps (the same ones the single workflow uses for your `--runner`),
-   then uploads the artifact `okproof-results`: the results file and `okproof-pr.json`
-   (pull request number, head commit, merge commit, base branch).
-2. `.github/workflows/okproof-gate.yml`, name `okproof gate`, on `workflow_run` of
-   `okproof tests` (completed), only when the triggering run was a pull request run
-   that finished or failed (not cancelled). Permissions: `contents: read`,
-   `pull-requests: read`, `checks: write`, `actions: read`.
+1. `.github/workflows/okproof-tests.yml` (`okproof tests`), `pull_request`, `contents: read`, no secrets. Uses `--runner` install/test steps; uploads `okproof-results` (results and `okproof-pr.json` with PR number, head/merge commits, base branch).
+2. `.github/workflows/okproof-gate.yml` (`okproof gate`), `workflow_run` of completed `okproof tests`, only PR runs finished/failed, not cancelled. Permissions: `contents: read`, `pull-requests: read`, `checks: write`, `actions: read`.
 
 ## How the gate works
 
-The gate job never runs the pull request's code:
+The privileged gate never executes PR code:
 
-- It downloads `okproof-results` from the triggering run (`run-id` and `github-token`
-  in the `with:` of the pinned `actions/download-artifact`) into `$RUNNER_TEMP`.
-- A small node step reads `okproof-pr.json` and validates every field: the pull
-  request number is a positive integer, the head and merge commits are 40 lowercase
-  hex characters, the base ref is a plain branch name (checked with string code), and
-  the head commit equals `workflow_run.head_sha`, which only GitHub sets. The values
-  leave the step through `GITHUB_OUTPUT` with a random heredoc delimiter.
-- A second step asks the GitHub API for that pull request and refuses to go on unless
-  its head commit and base branch are the ones the artifact claims. A fork cannot make
-  the gate judge or label another pull request's commit.
-- `actions/checkout` fetches the validated head commit with `persist-credentials: false`.
-  It is data for okproof (proof files, test sources for lint and the tamper guard).
-  No `npm`, `npx` or script from it is run.
-- Use the external okproof Action at the full commit SHA of a release you trust.
-  Its bootstrap scripts run from that Action ref before `runtime: published` installs
-  and checks the npm package. Published mode does not turn an untrusted Action ref
-  into a trusted one. Never use `uses: ./` from the pull request checkout, even with
-  `runtime: published`. Keep that checkout free of persisted credentials and use it
-  only as data.
-- A last step publishes the check run named `okproof` on the pull request head commit
-  with the gate outcome. The ledger itself is in the job summary of the gate run.
+- Pinned `actions/download-artifact` reads `okproof-results` from triggering `run-id` / `github-token` in `with:` into `$RUNNER_TEMP`.
+- A Node step validates `okproof-pr.json`: positive integer PR, full 40 lowercase hex head/merge SHA, plain base branch validated by string code, head exactly GitHub's `workflow_run.head_sha`. Exports via `GITHUB_OUTPUT` with random heredoc delimiter.
+- GitHub API must confirm the PR head/base; a fork cannot redirect the gate to another PR's commit.
+- `actions/checkout` fetches the validated head with `persist-credentials: false`. Proofs and test sources are data for lint/tamper checks; never run its `npm`, `npx` or scripts.
+- Use a trusted external okproof Action pinned to a full release SHA. Bootstrap code runs from that Action ref even with `runtime: published`; never use PR checkout `uses: ./`. No persisted credentials in the untrusted checkout.
+- Publish `okproof` check on PR head; ledger in gate job summary.
 
-Every third-party action is pinned to a full commit SHA, expressions appear only in
-`env:` and `with:`, never inside `run:`.
+Every third-party Action pinned to full SHA; expressions only in `env:`/`with:`, never `run:`.
 
 ## What it does NOT protect
 
-- A fork's tests can still write any results file. The gate judges those results. The
-  split removes the pull request's ability to tamper with the okproof runtime, the
-  check run and (if you add it) the attestation. It does not stop a dishonest results
-  file. Required review of the tests, CODEOWNERS on the proof folder, and the tamper
-  guard (which fails on deleted tests, `.skip`, `.only`, rewritten snapshots) address
-  that.
-- Attestation is left out of the split template: signing needs `id-token: write` and
-  `attestations: write`, and the subject would be results the pull request produced.
-  Add it only after you have decided that is acceptable.
-- Not carried over, because okproof reads them from the `pull_request` event payload,
-  which a `workflow_run` event does not have: the pull request comment, the
-  `okproof-criteria-change` and `okproof-test-change` label overrides (a guard
-  failure cannot be overridden by label in the gate run), and linked-issue detection
-  from the pull request body (`Closes #N`). Set the `issue` input in the gate if you
-  need a fixed issue. The check run has no annotations.
-- The tamper and criteria guards compare with the base branch and need the gate's
-  checkout to fetch it. In a private repository the credential-less checkout cannot
-  fetch it; then the gate fails (fail closed). Set `criteria-guard: 'false'` and
-  `tamper-guard: 'false'` only if you accept that.
+- PR tests can still fabricate results. Split trust protects okproof runtime, check and optional attestation, not report honesty. Require test review, proof-folder CODEOWNERS and tamper guard (deleted tests, `.skip`, `.only`, rewritten snapshots).
+- Template omits attestation: `id-token: write` and `attestations: write` sign PR-produced data; add only if acceptable.
+- `workflow_run` lacks `pull_request` payload: no PR comment, `okproof-criteria-change` / `okproof-test-change` label overrides, or linked-issue detection (`Closes #N`). A guard failure cannot be label-overridden here. Set gate `issue` input for fixed issue. Check has no annotations.
+- Guards compare against base; if private repo credential-less checkout cannot fetch it, gate fails closed. Set `criteria-guard: 'false'` and `tamper-guard: 'false'` only if you accept that.
 
 ## GitHub settings and approvals
 
-- A `workflow_run` workflow runs from the default branch's copy of the file. Merge
-  both workflow files to the default branch first; changes to them in a pull request
-  do not take effect until merged, and the name in `workflows: [...]` must match the
-  `name:` of the tests workflow exactly.
-- Workflows of first-time contributors need a maintainer's approval before the tests
-  run (Settings, Actions, General, "Approve and run workflows from fork pull
-  requests"). The gate follows when the tests run completes.
-- Keep the repository setting "Send write tokens to workflows from pull requests"
-  **off**, and keep "Send secrets and variables to workflows from pull requests" off.
-  Never switch to `pull_request_target` to get comments on fork PRs.
-- Make the check `okproof` (published by the gate) required in branch protection, not
-  the tests job.
+- `workflow_run` uses default-branch workflow: merge both files first; PR workflow changes don't take effect yet. `workflows: [...]` must exactly match tests workflow `name:`.
+- Approve first-time fork tests under Settings → Actions → General → "Approve and run workflows from fork pull requests"; gate runs after tests complete.
+- Keep "Send write tokens to workflows from pull requests" and "Send secrets and variables to workflows from pull requests" **off**. Never switch to `pull_request_target` for comments.
+- Require gate-published check `okproof`, not tests job, in branch protection.
 
 ## Manual setup without init
 
-Create the two files above by hand, or copy the output of `okproof init --workflow
---split` into a scratch directory and adapt it. The rules to keep: the test workflow
-has `contents: read` and no secrets; the gate workflow is triggered by `workflow_run`,
-downloads the artifact as data, validates the identity against the API, checks out the
-head commit with `persist-credentials: false` without running anything from it, and
-uses `okproof/okproof@<full commit sha>` with `runtime: published`. If generated
-output uses a movable tag, replace it with a verified release commit before enabling
-the gate.
+Write both files or run `okproof init --workflow --split` in a scratch directory and adapt. Preserve all rules above: read-only tests without secrets; gate `workflow_run` validates artifact/API identity, credential-less head checkout as data only, trusted `okproof/okproof@<full commit sha>` with `runtime: published`. Replace movable tags with verified release SHA before enabling.
 
 ## Which commit the results belong to
 

@@ -42,7 +42,7 @@ Use Node.js 22+ for this example. No browser or API key needed.
 mkdir okproof-first-proof
 cd okproof-first-proof
 npm init -y
-npm i -D okproof@0.6.1
+npm i -D okproof@0.6.2
 npx okproof init --issue 142 --title "Toy palette" --runner junit
 ```
 
@@ -126,7 +126,7 @@ Run `okproof mcp` through a compatible client's stdio configuration:
   "mcpServers": {
     "okproof": {
       "command": "npx",
-      "args": ["-y", "okproof@0.6.1", "mcp"]
+      "args": ["-y", "okproof@0.6.2", "mcp"]
     }
   }
 }
@@ -148,12 +148,12 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 1. Read `.okproof/<issue>.md` before you start. Each criterion has an id such as `142.1`.
 2. Tag every test that covers a criterion with `[okproof:<id>]` in its title, for example
    `test('member changes the theme [okproof:142.1]', ...)`.
-3. Run the tests to a fresh JUnit XML or CTRF JSON report, then `npx okproof@0.6.1 gate --results <results>`.
+3. Run the tests to a fresh JUnit XML or CTRF JSON report, then `npx okproof@0.6.2 gate --results <results>`.
    For read-only MCP status, call `okproof_status` with `{"results": "results.xml"}` (replace the path with one current report).
    Add `"json": true` if the installed tool schema offers `json`; otherwise read the text response.
    Re-run the tests and evaluate the new report after each fix; keep working until the current gate reports proven.
    Keep the project's strict assertion and other evidence settings; local status is not CI approval.
-   Use `npx okproof@0.6.1 ingest <results>` only when you need a persisted ledger for a local HTML report, the Claude Code Stop hook, or another ledger-dependent workflow.
+   Use `npx okproof@0.6.2 ingest <results>` only when you need a persisted ledger for a local HTML report, the Claude Code Stop hook, or another ledger-dependent workflow.
 4. Never edit or remove existing criteria without telling the user exactly what you changed and why.
 5. Add a real assertion to every tagged test. Untested, flaky and assertion-less tests never count.
 ```
@@ -175,6 +175,6 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 
 ---
 
-Examples use npm **0.6.1**. CLI/MCP: Node 20+; browser verifier: Node 22+. No runtime dependencies. `main` may contain unreleased features; minor versions may break APIs before 1.0. See [releases](https://github.com/okproof/okproof/releases).
+Examples use npm **0.6.2**. CLI/MCP: Node 20+; browser verifier: Node 22+. No runtime dependencies. `main` may contain unreleased features; minor versions may break APIs before 1.0. See [releases](https://github.com/okproof/okproof/releases).
 
-[Contribute](CONTRIBUTING.md) · [Credits](CONTRIBUTING.md#contributors) · [Security](SECURITY.md) · [Apache-2.0](LICENSE) · [Changelog](CHANGELOG.md)
+[Contribute](CONTRIBUTING.md) · [Credits](CONTRIBUTING.md#contributors) · [Security](SECURITY.md) · [Apache-2.0](LICENSE) · [Changelog](CHANGELOG.md) · [Project activity](docs/README.md#project-activity)

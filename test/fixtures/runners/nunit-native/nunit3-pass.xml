@@ -1,0 +1,26 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" name="Neutral.dll" fullname="/fixture/nunit-native/project3/bin/Debug/net8.0/Neutral.dll" testcasecount="1" result="Passed" start-time="2026-12-26T13:48:30.0368837Z" end-time="2026-12-26T13:48:30.1128137Z" duration="0.075431" total="1" passed="1" failed="0" inconclusive="0" skipped="0" warnings="0" asserts="1" random-seed="1097563503">
+  <command-line><![CDATA[/fixture/nunit-native/project3/bin/Debug/net8.0/Neutral.dll --test=Arithmetic.Pass --result=pass.xml --workers=1]]></command-line>
+  <filter>
+    <test>Arithmetic.Pass</test>
+  </filter>
+  <test-suite type="Assembly" id="1002" name="Neutral.dll" fullname="/fixture/nunit-native/project3/bin/Debug/net8.0/Neutral.dll" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-26T13:48:30.0368837Z" end-time="2026-12-26T13:48:30.1128137Z" duration="0.075431" total="1" passed="1" failed="0" warnings="0" inconclusive="0" skipped="0" asserts="1">
+    <environment framework-version="3.14.0.0" clr-version="8.0.11" os-version="Debian GNU/Linux 13 (trixie)" platform="Unix" cwd="/fixture/nunit-native/project3" machine-name="fixture" user="fixture" user-domain="fixture" culture="" uiculture="" os-architecture="x64" />
+    <settings>
+      <setting name="LOAD" value="System.Collections.Generic.List`1[System.String]" />
+      <setting name="NumberOfTestWorkers" value="1" />
+      <setting name="WorkDirectory" value="/fixture/nunit-native/project3" />
+    </settings>
+    <properties>
+      <property name="_PID" value="128" />
+      <property name="_APPDOMAIN" value="Neutral" />
+    </properties>
+    <test-suite type="TestFixture" id="1000" name="Arithmetic" fullname="Arithmetic" classname="Arithmetic" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-26T13:48:30.0534568Z" end-time="2026-12-26T13:48:30.1114692Z" duration="0.058013" total="1" passed="1" failed="0" warnings="0" inconclusive="0" skipped="0" asserts="1">
+      <test-case id="1001" name="Pass" fullname="Arithmetic.Pass" methodname="Pass" classname="Arithmetic" runstate="Runnable" seed="1640344527" result="Passed" start-time="2026-12-26T13:48:30.0597062Z" end-time="2026-12-26T13:48:30.1052819Z" duration="0.045708" asserts="1">
+        <properties>
+          <property name="okproof" value="158.pass" />
+        </properties>
+      </test-case>
+    </test-suite>
+  </test-suite>
+</test-run>

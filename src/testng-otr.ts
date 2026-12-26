@@ -3,10 +3,11 @@
 // establish its reported history. No external entities, schemas or attachments
 // are loaded. The input is buffered and bounded by the existing results limits.
 import { createHash } from 'node:crypto';
-import { decodeEntities, MAX_RESULTS_BYTES, oneLine } from './junit.js';
+import { oneLine } from './junit.js';
 import type { TestOutcome } from './ledger.js';
 import { MAX_TESTS_PER_ENTRY } from './ledger.js';
 import { MAX_RETRY_HISTORY, retryHistoryForStatus, type RetryAttempt } from './retry-history.js';
+import { readOtrXml, type OtrElement as Element } from './otr-xml.js';
 import type { ResultsMeta } from './results-meta.js';
 
 export const TESTNG_OTR_FORMAT = 'testng-otr' as const;
@@ -15,13 +16,9 @@ const EVENTS = 'https://schemas.opentest4j.org/reporting/events/0.2.0';
 const HIERARCHY = 'https://schemas.opentest4j.org/reporting/hierarchy/0.2.0';
 const EXT = 'https://testng.org/otr/experimental/0.1.0';
 const JAVA = 'https://schemas.opentest4j.org/reporting/java/0.2.0';
-const MAX_ELEMENTS = 50_000;
-const MAX_DEPTH = 64;
-const MAX_ATTRIBUTE = 4096;
 const MAX_ID = 256;
 
 function fail(reason: string): never { throw new Error('TestNG OTR: ' + reason); }
-interface Element { ns: string; name: string; qname: string; attrs: Map<string, string>; children: Element[]; namespaces: Map<string,string> }
 const children = (e: Element, ns: string, name: string) => e.children.filter(c => c.ns === ns && c.name === name);
 function child(e: Element, ns: string, name: string, required = false): Element | undefined {
   const found = children(e, ns, name);
@@ -56,93 +53,8 @@ function ordinal(value: string | undefined): number {
   return n;
 }
 
-const QNAME = /[A-Za-z_][A-Za-z0-9_.-]*(?::[A-Za-z_][A-Za-z0-9_.-]*)?/y;
-const SPACE = /[\t\r\n ]/;
-function decode(value: string): string {
-  if (value.length > MAX_ATTRIBUTE || /[<\u0000]/.test(value) ||
-      /&(?!amp;|lt;|gt;|apos;|quot;|#\d{1,7};|#x[0-9a-fA-F]{1,6};)/.test(value)) fail('malformed or oversized XML attribute.');
-  return decodeEntities(value);
-}
-
-// Bounded structural XML subset: namespace-aware, no DTD, only a single closed
-// document; comments, CDATA and arbitrary text cannot create element metadata.
 function xmlTree(text: string): Element {
-  if (text.length > MAX_RESULTS_BYTES) fail('report exceeds the buffered size limit.');
-  text = text.replace(/^\uFEFF/, '');
-  let index = 0, count = 0;
-  const stack: Element[] = [];
-  let root: Element | undefined;
-  const ws = () => { while (index < text.length && SPACE.test(text[index]!)) index++; };
-  const qname = () => {
-    QNAME.lastIndex = index;
-    const m = QNAME.exec(text);
-    if (!m) fail('malformed XML qualified name.');
-    index = QNAME.lastIndex;
-    if (m[0].length > MAX_ID) fail('XML qualified name exceeds the bound.');
-    return m[0];
-  };
-  while (index < text.length) {
-    if (text[index] !== '<') {
-      const end = text.indexOf('<', index);
-      const next = end < 0 ? text.length : end;
-      if (stack.length === 0 && text.slice(index, next).trim() !== '') fail('text outside the XML root.');
-      index = next; continue;
-    }
-    if (text.startsWith('<!--', index) || text.startsWith('<![CDATA[', index) || text.startsWith('<?', index)) {
-      const comment = text.startsWith('<!--', index), cdata = text.startsWith('<![CDATA[', index);
-      if (cdata && stack.length === 0) fail('CDATA outside the XML root.');
-      if (!comment && !cdata && (root !== undefined || !/^<\?xml(?:[\t\r\n ]|\?>)/.test(text.slice(index, index+16)))) fail('unsupported processing instruction.');
-      const endText = comment ? '-->' : cdata ? ']]>' : '?>';
-      const end = text.indexOf(endText, index + (comment ? 4 : cdata ? 9 : 2));
-      if (end < 0) fail('unfinished XML markup.');
-      index = end + endText.length; continue;
-    }
-    if (text.startsWith('<!', index)) fail('DTD and XML declarations other than the XML prologue are unsupported.');
-    index++;
-    if (text[index] === '/') {
-      index++;
-      const q = qname(); ws();
-      if (text[index++] !== '>' || stack.pop()?.qname !== q) fail('unmatched closing element.');
-      continue;
-    }
-    const q = qname();
-    if (++count > MAX_ELEMENTS || stack.length >= MAX_DEPTH) fail('XML structure exceeds safety bounds.');
-    const ns = new Map(stack.at(-1)?.namespaces ?? []);
-    const attrs = new Map<string,string>();
-    let self = false;
-    for (;;) {
-      const beforeSpace=index; ws();
-      if (text[index] === '>') { index++; break; }
-      if (text.startsWith('/>', index)) { index += 2; self = true; break; }
-      if (index===beforeSpace) fail('XML attributes must be separated by whitespace.');
-      if (attrs.size >= 64) fail('too many XML attributes.');
-      const key = qname(); ws();
-      if (attrs.has(key) || text[index++] !== '=') fail('malformed or duplicate XML attribute.');
-      ws();
-      const quote = text[index++];
-      if (quote !== '"' && quote !== "'") fail('unquoted XML attribute.');
-      const end = text.indexOf(quote, index);
-      if (end < 0 || end - index > MAX_ATTRIBUTE) fail('unfinished or oversized XML attribute.');
-      const value = decode(text.slice(index, end));
-      index = end + 1; attrs.set(key, value);
-      if (key === 'xmlns') ns.set('', value);
-      else if (key.startsWith('xmlns:')) ns.set(key.slice(6), value);
-    }
-    if (ns.size>32) fail('too many XML namespace bindings.');
-    const colon = q.indexOf(':');
-    const pref = colon < 0 ? '' : q.slice(0, colon);
-    const name = colon < 0 ? q : q.slice(colon+1);
-    if (pref && !ns.has(pref)) fail('unbound XML namespace.');
-    const node: Element = { qname:q, ns:ns.get(pref) ?? '', name, attrs, children:[], namespaces:ns };
-    const parent=stack.at(-1);
-    if (parent) parent.children.push(node);
-    else {
-      if (root) fail('multiple XML roots.');
-      root=node;
-    }
-    if (!self) stack.push(node);
-  }
-  if (!root || stack.length) fail('incomplete XML document.');
+  const root=readOtrXml(text,fail);
   // Recognized evidence fields must occur only in their documented structural
   // position. A second hidden attempt/outcome cannot be silently discarded.
   const visit=(e:Element,parent?:Element)=>{

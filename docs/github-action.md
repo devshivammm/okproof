@@ -1,6 +1,8 @@
 # GitHub Action
 
-Part of the okproof reference; the [README](../README.md) has the short version and the full list of pages.
+Configure the composite GitHub Action to gate pull requests on fresh results and protected criteria.
+
+[Reference index](README.md).
 
 ## GitHub Action
 
@@ -31,13 +33,14 @@ jobs:
       - run: echo "proven=${{ steps.okproof.outputs.proven }}"
 ```
 
-Inputs: `results` (JUnit XML or CTRF path; **required** unless `allow-committed-ledgers: true`,
+Inputs: `results` (JUnit XML or CTRF path, or newline-separated paths or globs; **required** unless `allow-committed-ledgers: true`,
 because without it the gate would trust ledger files anyone can commit), `dir` (default `.okproof`),
 `gate` (default `true`, fail unless proven), `comment` (default `true`),
 `issue` (issue number to sync from; default: detected from the PR body),
 `sync` (`check` default, `write` or `off`),
 `min-level` (default `E2`, see [Evidence levels](evidence-levels.md#evidence-levels)), `base-ref` (branch the proof folder is compared with to allow E4; default the PR base),
-`differential` (`off` default, or `on`, with `test-command`; see Differential proof),
+`differential` (`off` default, or `on`, with `test-command` and one literal results file path; see Differential proof),
+`tests-list` (optional manifest path from the current job; with fresh results the gate fails any tagged result title absent from the manifest),
 `lint` (`auto` default scans your test files, marks assertion-less tests weak and counts a real assertion lint finds; a path or glob limits the scan; `off` disables it),
 `strict-assertions` (default `true`: an unknown assertion count is weak unless lint found a real assertion),
 `strict-relevance` (default `true`: a test that never mentions its criterion, or claims more than `max-claims`, fails),
@@ -45,8 +48,9 @@ because without it the gate would trust ledger files anyone can commit), `dir` (
 `require-linked` (default `true`), `require-linked-proof` (default: same as `require-linked`; fails when the PR adds or changes a proof file whose issue it does not link, and always warns),
 `require-verify` (default `false`), `allow-empty` (default `false`), `node-version` (default `22`), `github-token` (default `${{ github.token }}`).
 
-The gate policy switches that have no input (for example `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1` and
-`OKPROOF_TESTS_LIST`) are read from the environment, so set them with `env:` on the Action step. For `OKPROOF_TESTS_LIST`,
+The gate policy switches that have no input (for example `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1`) are read from
+the environment, so set them with `env:` on the Action step. With `tests-list` (or the existing `OKPROOF_TESTS_LIST` env;
+a nonempty input takes precedence),
 save the suite's real test list in an earlier step of the same job (`npx playwright test --list > okproof-tests.txt`)
 and point the variable at that file; see [Trust](trust.md#phantom-results).
 
@@ -67,7 +71,7 @@ re-pointed by anyone who can push tags. A full commit SHA cannot. Pin the Action
 the way you pin your other third-party actions:
 
 ```yaml
-      - uses: okproof/okproof@<full 40-character commit sha> # v0.6.1
+      - uses: okproof/okproof@<full 40-character commit sha> # v0.6.2
 ```
 
 `okproof init --workflow` does this for you in a published release (the release
@@ -99,7 +103,7 @@ Set `attest: true` and give the job `id-token: write` and `attestations: write`:
       id-token: write
       attestations: write
     steps:
-      - uses: okproof/okproof@<full commit sha> # v0.6.1
+      - uses: okproof/okproof@<full commit sha> # v0.6.2
         with:
           results: junit.xml
           attest: true

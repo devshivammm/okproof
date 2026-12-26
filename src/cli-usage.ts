@@ -33,8 +33,8 @@ export function completeHelp(usage: string): string {
     if (line.startsWith('  okproof explain ')) return line + ' (use --lint to enable source lint; exit 0 means diagnosis completed, not proof passed)';
     return line;
   }).join('\n');
-  const evidenceNote = 'When evaluating fresh results (ingest, review, matrix; gate and explain with --results), --strict-assertions makes passing tests with unknown assertion counts weak unless qualifying evidence is available. Known-zero counts are weak either way. Saved ledgers are not re-evaluated; use --results for fresh strict evaluation. The standalone CLI uses compatibility mode unless strict assertions are enabled.';
-  const extra = [PAGE_USAGE, HARDEN_USAGE, 'okproof help [command]', 'okproof version'];
+  const evidenceNote = 'When evaluating fresh results (ingest, review, matrix; gate and explain with --results), --strict-assertions makes passing tests with unknown assertion counts weak unless qualifying evidence is available. Known-zero counts are weak either way. Saved ledgers are not re-evaluated; use --results for fresh strict evaluation. The standalone CLI uses compatibility mode unless strict assertions are enabled. Explicit evidence flags that do not apply to a command produce a warning on stderr; check lists criteria, not a proof verdict.';
+  const extra = [PAGE_USAGE, HARDEN_USAGE, 'okproof results-receipt sign <results> --key <private.pem> --commit <sha> --nonce <base64url> --out <receipt>', 'okproof results-receipt verify <results> --key <public.pem> --commit <sha> --nonce <base64url> --receipt <receipt>', 'okproof help [command]', 'okproof version'];
   const withFindingsHelp = withEvidencePolicy.replace(/^  okproof verify-findings .*$/m,
     '  okproof verify-findings <findings.json|findings.md> [--base <ref>] [--allow-commands] [--url <appUrl>] [--blocking-severity low|medium|high|critical] [--cwd <dir>] [--fuzz n] [--json] [--json-out <file>] [--md-out <file>]');
   return [[withFindingsHelp, ...extra.map((line) => `  ${line}`)].join('\n'), ...notes, evidenceNote].join('\n\n');

@@ -214,7 +214,7 @@ test('L-6: closing-keyword and checkbox parsing stay linear on 100k-space bodies
 test('L-7: commands run for a pull request do not inherit tokens or the verifier API key', () => {
   const env = scrubEnv({ PATH: '/bin', GITHUB_TOKEN: 'g', GH_TOKEN: 'h', NPM_TOKEN: 'n', OKPROOF_ANTHROPIC_API_KEY: 'k', ANTHROPIC_API_KEY: 'a', AWS_SECRET_ACCESS_KEY: 's', HOME: '/h' });
   assert.deepEqual(Object.keys(env).sort(), ['HOME', 'PATH']);
-  for (const f of ['src/worktree.ts', 'src/verify-findings.ts']) assert.match(readFileSync(join(ROOT, f), 'utf8'), /scrubEnv\(process\.env\)/, f);
+  for (const f of ['src/worktree.ts', 'src/verify-findings.ts']) assert.match(readFileSync(join(ROOT, f), 'utf8'), /commandEnv\(process\.env/, f);
 });
 
 // ---------------------------------------------------------------- L-8

@@ -55,7 +55,101 @@ test('bad inputs are rejected, and values cannot smuggle a newline into the envi
   assert.match(resolve({ RESULTS: 'j.xml', MAX_CLAIMS: '0' }).errors.join('\n'), /max-claims/);
   assert.match(resolve({ RESULTS: 'j.xml', LINT: 'a\nGITHUB_PATH=/x' }).errors.join('\n'), /single line/);
   assert.match(resolve({ RESULTS: 'j.xml', LINT: '--evil' }).errors.join('\n'), /lint must be/);
-  assert.match(resolve({ RESULTS: 'j\nx.xml' }).errors.join('\n'), /single line/);
+  assert.match(resolve({ RESULTS: 'j.xml', MAX_CLAIMS: '5\nOKPROOF_LINT=off' }).errors.join('\n'), /single line/);
+  for (const results of ['j.xml\0x.xml', 'j.xml\rx.xml', 'j.xml\r']) {
+    const invalid = resolve({ RESULTS: results });
+    assert.equal(invalid.errors.length, 1);
+    assert.match(invalid.errors[0]!, /results.*(?:carriage return|NUL)/i);
+    assert.doesNotMatch(invalid.errors.join('\n'), /no `results` input/);
+  }
+  assert.equal(resolve({ RESULTS: ' \r\n \n ' }).errors.length, 1);
+});
+
+test('results accepts LF and CRLF file and glob lists without writing input into GitHub environment files', async () => {
+  assert.deepEqual(resolve({ RESULTS: 'j.xml\nx.xml' }).errors, []);
+  assert.deepEqual(resolve({ RESULTS: 'j.xml\r\nx.xml' }).errors, []);
+  const dir = await mkdtemp(join(tmpdir(), 'okp-actresults-'));
+  try {
+    const envFile = join(dir, 'env'), outputFile = join(dir, 'output');
+    await mkdir(join(dir, '.okproof'));
+    await mkdir(join(dir, 'shard 2'));
+    await writeFile(join(dir, '.okproof', '1.md'), '## #1 Demo\n- [ ] The user can export a report\n- [ ] The user can delete a report\n');
+    await writeFile(join(dir, 'shard 1.xml'), '<testsuite><testcase name="user can export a report [okproof:1.1]" assertions="1"/></testsuite>');
+    await writeFile(join(dir, 'shard 2', 'result.xml'), '<testsuite><testcase name="user can delete a report [okproof:1.2]" assertions="1"/></testsuite>');
+    const options = (results: string) => {
+      const e = cleanEnv({ RESULTS: results, DIR: '.okproof', GITHUB_ENV: envFile, GITHUB_OUTPUT: outputFile, LINT: 'off' });
+      return spawnSync(process.execPath, [join(root, 'scripts', 'action-options.mjs')], { cwd: dir, env: e, encoding: 'utf8' });
+    };
+    const gate = (results: string, policy: Record<string, string>) => {
+      const e = cleanEnv(policy);
+      return spawnSync(process.execPath, [cli, 'gate', '--results', results, '.okproof'], { cwd: dir, env: e, encoding: 'utf8' });
+    };
+    for (const newline of ['\n', '\r\n']) {
+      await writeFile(envFile, '');
+      await writeFile(outputFile, '');
+      const results = ['shard 1.xml', '', 'shard 2/*.xml'].join(newline);
+      const optionsRun = options(results);
+      assert.equal(optionsRun.status, 0, optionsRun.stdout + optionsRun.stderr);
+      const envText = await readFile(envFile, 'utf8');
+      assert.doesNotMatch(envText, /RESULTS|shard/);
+      const policy = Object.fromEntries(envText.trimEnd().split('\n').map((line) => {
+        const i = line.indexOf('=');
+        return [line.slice(0, i), line.slice(i + 1)];
+      }));
+      assert.equal(policy.OKPROOF_STRICT_ASSERTIONS, '1');
+      const positive = gate(results, policy);
+      assert.equal(positive.status, 0, positive.stdout + positive.stderr);
+      const omitted = gate('shard 1.xml', policy);
+      assert.equal(omitted.status, 1, omitted.stdout + omitted.stderr);
+      const missing = gate(results + newline + 'missing.xml', policy);
+      assert.equal(missing.status, 2, missing.stdout + missing.stderr);
+    }
+    await writeFile(envFile, '');
+    await writeFile(outputFile, '');
+    const literal = 'shard 1.xml\nOKPROOF_STRICT_ASSERTIONS=0';
+    const injection = options(literal);
+    assert.equal(injection.status, 0, injection.stdout + injection.stderr);
+    const envText = await readFile(envFile, 'utf8');
+    assert.match(envText, /^OKPROOF_STRICT_ASSERTIONS=1$/m);
+    assert.doesNotMatch(envText, /OKPROOF_STRICT_ASSERTIONS=0|RESULTS/);
+    assert.doesNotMatch(await readFile(outputFile, 'utf8'), /OKPROOF_STRICT_ASSERTIONS|RESULTS/);
+    // Invalid single-line inputs remain rejected before writing either file.
+    await writeFile(envFile, '');
+    await writeFile(outputFile, '');
+    const malformed = options('shard 1.xml\rshard 2/*.xml');
+    assert.equal(malformed.status, 1);
+    assert.match(malformed.stderr, /results.*carriage return/i);
+    assert.equal(await readFile(envFile, 'utf8'), '');
+    assert.equal(await readFile(outputFile, 'utf8'), '');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('differential mode requires a single literal results path and a command before any worktree tests run', () => {
+  const differential = { DIFFERENTIAL: 'on', TEST_COMMAND: 'npm test' };
+  assert.deepEqual(resolve({ ...differential, RESULTS: 'reports/shard one.xml' }).errors, []);
+  assert.deepEqual(resolve({ ...differential, RESULTS: 'reports/case[1].xml' }).errors, []);
+  for (const results of ['a.xml\nb.xml', 'a.xml\r\nb.xml', 'a.xml\n', 'a.xml\r\n', 'results/*.xml', 'results/?.xml', ' a.xml', 'a.xml ', '--bad.xml']) {
+    const invalid = resolve({ ...differential, RESULTS: results });
+    assert.match(invalid.errors.join('\n'), /differential.*single literal results file/i, results);
+  }
+  assert.match(resolve({ ...differential, RESULTS: '', ALLOW_COMMITTED: 'true' }).errors.join('\n'), /differential.*single literal results file/i);
+  assert.match(resolve({ ...differential, RESULTS: 'a.xml', TEST_COMMAND: ' ' }).errors.join('\n'), /differential.*test-command/i);
+  assert.match(resolve({ DIFFERENTIAL: 'bad', RESULTS: 'a.xml' }).errors.join('\n'), /differential must be/i);
+  for (const mode of ['off', '']) assert.deepEqual(resolve({ DIFFERENTIAL: mode, RESULTS: 'a.xml\nb.xml' }).errors, []);
+});
+
+test('an explicit tests-list Action input requires fresh results and a single manifest path without changing inherited policy', () => {
+  const positive = resolve({ RESULTS: 'a.xml\nb.xml', TESTS_LIST: 'manifest with spaces.txt' });
+  assert.deepEqual(positive.errors, []);
+  assert.equal(positive.env.OKPROOF_TESTS_LIST, undefined);
+  for (const testsList of ['a.txt\nb.txt', 'a.txt\rb.txt', '\0x', ' ']) {
+    assert.match(resolve({ RESULTS: 'a.xml', TESTS_LIST: testsList }).errors.join('\n'), /tests-list/);
+  }
+  assert.match(resolve({ RESULTS: '', TESTS_LIST: 'manifest.txt', ALLOW_COMMITTED: 'true' }).errors.join('\n'), /tests-list.*results/);
+  assert.match(resolve({ RESULTS: 'a.xml', TESTS_LIST: 'manifest.txt', GATE: 'false' }).errors.join('\n'), /tests-list.*gate/);
+  assert.deepEqual(resolve({ RESULTS: 'a.xml', TESTS_LIST: '' }).errors, []);
 });
 
 test('allow-empty: a PR with no proof files passes; without it nothing changes', () => {
@@ -125,6 +219,15 @@ test('action.yml exposes the new inputs and calls the scripts', async () => {
   for (const name of ['allow-committed-ledgers', 'strict-assertions', 'strict-relevance', 'max-claims', 'allow-empty', 'require-linked-proof', 'require-verify']) {
     assert.match(yml, new RegExp(`\\n {2}${name}:\\n`), name);
   }
+  const resolveStep = yml.split('name: Resolve options')[1]!.split('name: Install okproof')[0]!;
+  const gateStep = yml.split('name: Gate\n')[1]!.split('name: Build the ledger report')[0]!;
+  assert.match(resolveStep, /DIFFERENTIAL: \$\{\{ inputs\.differential \}\}/);
+  assert.match(resolveStep, /TEST_COMMAND: \$\{\{ inputs\.test-command \}\}/);
+  assert.match(resolveStep, /TESTS_LIST: \$\{\{ inputs\.tests-list \}\}/);
+  assert.match(yml, /\n {2}tests-list:\n/);
+  assert.match(gateStep, /TESTS_LIST: \$\{\{ inputs\.tests-list \}\}/);
+  assert.match(gateStep, /extra\+=\("--tests-list=\$TESTS_LIST"\)/);
+  assert.doesNotMatch(gateStep, /OKPROOF_TESTS_LIST:/);
   assert.match(yml, /action-options\.mjs/);
   assert.match(yml, /action-proof-links\.mjs/);
   assert.match(yml, /--allow-empty/);
