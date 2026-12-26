@@ -14,8 +14,8 @@ and how to apply it on the platforms that run agents unattended.
 
 For read-only local evaluation from a current report, call the MCP tool `okproof_status` with `{"results": "results.xml"}`
 (`okproof mcp`). Replace the path with one current JUnit XML or CTRF JSON report inside the working directory; for
-multiple reports use `okproof gate --results`. okproof 0.5.0 returns text from the status tool. Published 0.6.1 advertises the JSON option.
-On a version whose installed tool schema advertises `json` (including published 0.6.1), pass
+multiple reports use `okproof gate --results`. okproof 0.5.0 returns text from the status tool. Published 0.6.2 advertises the JSON option.
+On a version whose installed tool schema advertises `json` (including published 0.6.2), pass
 `{"results": "results.xml", "json": true}` to get `{ done, met, total, todo: [{ issue, id, verdict, action, tag }], warnings }`,
 one todo item per unmet criterion. Re-run the tests and call with the new report after fixing a finding. The server uses
 its configured evidence policy; maintain the project's strict assertion and other requirements. A local status is not CI approval.

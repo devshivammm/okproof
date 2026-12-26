@@ -67,7 +67,7 @@ re-pointed by anyone who can push tags. A full commit SHA cannot. Pin the Action
 the way you pin your other third-party actions:
 
 ```yaml
-      - uses: okproof/okproof@<full 40-character commit sha> # v0.6.1
+      - uses: okproof/okproof@<full 40-character commit sha> # v0.6.2
 ```
 
 `okproof init --workflow` does this for you in a published release (the release
@@ -99,7 +99,7 @@ Set `attest: true` and give the job `id-token: write` and `attestations: write`:
       id-token: write
       attestations: write
     steps:
-      - uses: okproof/okproof@<full commit sha> # v0.6.1
+      - uses: okproof/okproof@<full commit sha> # v0.6.2
         with:
           results: junit.xml
           attest: true

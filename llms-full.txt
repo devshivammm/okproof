@@ -50,7 +50,7 @@ Use Node.js 22+ for this example. No browser or API key needed.
 mkdir okproof-first-proof
 cd okproof-first-proof
 npm init -y
-npm i -D okproof@0.6.1
+npm i -D okproof@0.6.2
 npx okproof init --issue 142 --title "Toy palette" --runner junit
 ```
 
@@ -134,7 +134,7 @@ Run `okproof mcp` through a compatible client's stdio configuration:
   "mcpServers": {
     "okproof": {
       "command": "npx",
-      "args": ["-y", "okproof@0.6.1", "mcp"]
+      "args": ["-y", "okproof@0.6.2", "mcp"]
     }
   }
 }
@@ -156,12 +156,12 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 1. Read `.okproof/<issue>.md` before you start. Each criterion has an id such as `142.1`.
 2. Tag every test that covers a criterion with `[okproof:<id>]` in its title, for example
    `test('member changes the theme [okproof:142.1]', ...)`.
-3. Run the tests to a fresh JUnit XML or CTRF JSON report, then `npx okproof@0.6.1 gate --results <results>`.
+3. Run the tests to a fresh JUnit XML or CTRF JSON report, then `npx okproof@0.6.2 gate --results <results>`.
    For read-only MCP status, call `okproof_status` with `{"results": "results.xml"}` (replace the path with one current report).
    Add `"json": true` if the installed tool schema offers `json`; otherwise read the text response.
    Re-run the tests and evaluate the new report after each fix; keep working until the current gate reports proven.
    Keep the project's strict assertion and other evidence settings; local status is not CI approval.
-   Use `npx okproof@0.6.1 ingest <results>` only when you need a persisted ledger for a local HTML report, the Claude Code Stop hook, or another ledger-dependent workflow.
+   Use `npx okproof@0.6.2 ingest <results>` only when you need a persisted ledger for a local HTML report, the Claude Code Stop hook, or another ledger-dependent workflow.
 4. Never edit or remove existing criteria without telling the user exactly what you changed and why.
 5. Add a real assertion to every tagged test. Untested, flaky and assertion-less tests never count.
 ```
@@ -183,9 +183,9 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 
 ---
 
-Examples use npm **0.6.1**. CLI/MCP: Node 20+; browser verifier: Node 22+. No runtime dependencies. `main` may contain unreleased features; minor versions may break APIs before 1.0. See [releases](https://github.com/okproof/okproof/releases).
+Examples use npm **0.6.2**. CLI/MCP: Node 20+; browser verifier: Node 22+. No runtime dependencies. `main` may contain unreleased features; minor versions may break APIs before 1.0. See [releases](https://github.com/okproof/okproof/releases).
 
-[Contribute](CONTRIBUTING.md) · [Credits](CONTRIBUTING.md#contributors) · [Security](SECURITY.md) · [Apache-2.0](LICENSE) · [Changelog](CHANGELOG.md)
+[Contribute](CONTRIBUTING.md) · [Credits](CONTRIBUTING.md#contributors) · [Security](SECURITY.md) · [Apache-2.0](LICENSE) · [Changelog](CHANGELOG.md) · [Project activity](docs/README.md#project-activity)
 
 ---
 
@@ -711,8 +711,8 @@ and how to apply it on the platforms that run agents unattended.
 
 For read-only local evaluation from a current report, call the MCP tool `okproof_status` with `{"results": "results.xml"}`
 (`okproof mcp`). Replace the path with one current JUnit XML or CTRF JSON report inside the working directory; for
-multiple reports use `okproof gate --results`. okproof 0.5.0 returns text from the status tool. Published 0.6.1 advertises the JSON option.
-On a version whose installed tool schema advertises `json` (including published 0.6.1), pass
+multiple reports use `okproof gate --results`. okproof 0.5.0 returns text from the status tool. Published 0.6.2 advertises the JSON option.
+On a version whose installed tool schema advertises `json` (including published 0.6.2), pass
 `{"results": "results.xml", "json": true}` to get `{ done, met, total, todo: [{ issue, id, verdict, action, tag }], warnings }`,
 one todo item per unmet criterion. Re-run the tests and call with the new report after fixing a finding. The server uses
 its configured evidence policy; maintain the project's strict assertion and other requirements. A local status is not CI approval.
@@ -1978,7 +1978,7 @@ re-pointed by anyone who can push tags. A full commit SHA cannot. Pin the Action
 the way you pin your other third-party actions:
 
 ```yaml
-      - uses: okproof/okproof@<full 40-character commit sha> # v0.6.1
+      - uses: okproof/okproof@<full 40-character commit sha> # v0.6.2
 ```
 
 `okproof init --workflow` does this for you in a published release (the release
@@ -2010,7 +2010,7 @@ Set `attest: true` and give the job `id-token: write` and `attestations: write`:
       id-token: write
       attestations: write
     steps:
-      - uses: okproof/okproof@<full commit sha> # v0.6.1
+      - uses: okproof/okproof@<full commit sha> # v0.6.2
         with:
           results: junit.xml
           attest: true
