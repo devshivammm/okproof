@@ -208,6 +208,8 @@ add a criterion to `.okproof/` in your PR, tag your test `[okproof:<id>]`, and
 run `npx okproof lint --tests test/` to check that your tests really assert
 something related to the criterion.
 
+See the [evidence and agent contract checks](docs/maintainers/evidence-and-agent-contracts.md) for the offline acceptance corpus and packaged discovery regression.
+
 ## Maintainers
 
 okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account.

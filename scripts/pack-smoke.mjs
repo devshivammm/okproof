@@ -10,6 +10,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { runAgentDiscovery } from './agent-discovery-smoke.mjs';
 
 const failures = [];
 const fail = (msg) => {
@@ -117,6 +118,23 @@ try {
   expect('okproof check', cliRun('check'), 0, '[okproof:1.1]');
   expect('okproof gate with no ledger', cliRun('gate'), 1);
   expect('okproof (unknown command)', cliRun('nonsense'), 2);
+  const installedCapabilities = cliRun('capabilities', '--json');
+  assert.equal(installedCapabilities.status, 0, installedCapabilities.stderr);
+  assert.equal(installedCapabilities.stderr, '');
+  const capability = JSON.parse(installedCapabilities.stdout);
+  assert.equal(capability.version, pkg.version);
+  const mainHelp = cliRun('--help');
+  const helpCommands = [...new Set([...mainHelp.stdout.matchAll(/^  okproof ([a-z][a-z0-9-]*)(?: |$)/gm)].map((match) => match[1]))];
+  assert.deepEqual(capability.commands.map((entry) => entry.name), helpCommands);
+  const dispatched = [...new Set([...readFileSync(cli, 'utf8').matchAll(/(?:\bcmd|\bargv\[0\])\s*===\s*['"]([a-z][a-z0-9-]*)['"]/g)]
+    .map((match) => match[1]))].sort();
+  assert.deepEqual([...helpCommands].sort(), dispatched);
+
+  const gateCapability = capability.commands.find((entry) => entry.name === 'gate');
+  assert.ok(gateCapability.options.includes('--results') && gateCapability.options.includes('--sarif'));
+  assert.deepEqual(gateCapability.effects, ['read', 'write', 'run', 'network']);
+  ok('packed capability inventory matches shipped CLI help and version');
+
 
   const junit = (second) => `<?xml version="1.0"?>
 <testsuites><testsuite name="smoke" tests="2">
@@ -131,6 +149,19 @@ try {
   writeFileSync(join(project, 'all.xml'), junit('<testcase classname="auth" name="sign out [okproof:1.2]"/>'));
   expect('okproof ingest (all passing)', cliRun('ingest', 'all.xml'), 0);
   expect('okproof gate with every criterion met', cliRun('gate'), 0);
+  const runMcp = (input) => run(process.execPath, [cli, 'mcp'], { cwd: project, env, input, timeout: 10_000 });
+  const discovery = runAgentDiscovery(cliRun, runMcp, project);
+  ok(`offline agent discovery [okproof:230.1]: ${discovery.selected}/${discovery.supported} selections, ${discovery.abstained}/${discovery.unsupported} abstentions, ${discovery.firstRead}/${discovery.supported} first read-only calls`);
+
+
+  const robotProof = join(project, 'robot-proof');
+  mkdirSync(robotProof);
+  writeFileSync(join(robotProof, '41.md'), '## #41 Normalize labels\n- [ ] {#alpha} Lowercase labels\n- [ ] {#beta} Keep labels unique\n');
+  copyFileSync(join(root, 'test', 'fixtures', 'robot-json', 'native.json'), join(project, 'robot-result.json'));
+  const robotGate = cliRun('gate', '--dir', 'robot-proof', '--results', 'robot-result.json', '--format', 'robot-json', '--json');
+  assert.equal(robotGate.status, 0, robotGate.stdout + robotGate.stderr);
+  assert.ok(JSON.parse(robotGate.stdout).ok);
+  ok('packed gate reads a genuine native Robot result');
 
   // The Action's helper scripts import ../dist/src/*. On consumer runs that dist is the published
   // package's, so run them against the extracted tarball (this is the offline proof for runtime: published).

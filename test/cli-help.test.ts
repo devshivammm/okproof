@@ -127,7 +127,7 @@ test('result-based evidence help discloses strict assertion policy and its limit
 });
 
 test('gate and ingest help list accepted result formats and suggest help describes the candidate cap', () => {
-  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS, 'testng-otr', 'go-json'].join('|');
+  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS, 'testng-otr', 'go-json', 'robot-json'].join('|');
   const global = run('--help');
   assert.equal(global.status, 0, global.stderr);
   for (const command of ['gate', 'ingest', 'suggest']) {
@@ -147,7 +147,7 @@ test('gate and ingest help list accepted result formats and suggest help describ
 });
 
 test('read-only diagnostic help exposes format, directory, lint and verdict semantics', () => {
-  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS, 'testng-otr', 'go-json'].join('|');
+  const formats = ['junit', 'ctrf', ...EXTRA_FORMATS, 'testng-otr', 'go-json', 'robot-json'].join('|');
   const global = run('--help');
   for (const command of ['review', 'matrix', 'explain', 'suggest']) {
     for (const r of [global, run('help', command), run(command, '--help')]) {
@@ -168,4 +168,30 @@ test('read-only diagnostic help exposes format, directory, lint and verdict sema
   assert.match(reference, /review.*matrix.*use source lint/);
   assert.match(reference, /explain --results.*explicit.*--lint/);
   assert.match(reference, /exit 0.*diagnosis completed, not proof passed/);
+});
+
+
+test('installed capabilities expose mode-specific effects without touching the project [okproof:214.1]', (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'okproof-capabilities-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const invoke = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], {
+    cwd, encoding: 'utf8', env: cleanEnv({ PATH: cwd }), timeout: 10_000,
+  });
+  const result = invoke('capabilities', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  const inventory = JSON.parse(result.stdout);
+  assert.equal(inventory.schemaVersion, 1);
+  assert.equal(inventory.version, invoke('--version').stdout.trim());
+  assert.deepEqual(inventory.commands.map((entry: { name: string }) => entry.name).sort(), supportedCommands());
+  const lookup = (name: string) => inventory.commands.find((entry: { name: string }) => entry.name === name);
+  assert.deepEqual(lookup('capabilities').effects, []);
+  assert.ok(lookup('gate').options.includes('--sarif'));
+  assert.ok(lookup('verify').effects.includes('network'));
+  assert.ok(lookup('doctor').options.includes('--no-network'));
+  assert.ok(lookup('verify-findings').options.includes('--json-out'));
+  const invalid = invoke('capabilities', '--json', '--format', 'junit');
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+  assert.deepEqual(readdirSync(cwd), []);
 });

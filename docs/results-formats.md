@@ -38,6 +38,7 @@ Files up to 50 MB are buffered. Larger JUnit/CTRF files stream up to 2 GB:
 - JUnit XML is read in 1 MB pieces. Only suites, testcases, failure/error/skipped/rerun markers and properties are retained; text, CDATA and comments are dropped. Outcomes and completeness match buffered parsing. Retained structure over 50 MB is refused.
 - CTRF streams `results.tests` individually (16 MB per entry), keeping `results.summary`, `results.extra`, `results.environment` and top-level `extra` for completeness. Brackets are checked throughout; unread contents are not.
 - TRX, TAP, Cucumber, Jest, Allure, Playwright JSON experimental TestNG OTR and Go JSON are buffered; above 50 MB use smaller reports or JUnit/CTRF. Auto-detection uses report shape, not nested metadata field names.
+- Robot 7.3.2: one explicit `--format robot-json` file. Test tags map claims. Assertion counts and retries remain unknown.
 
 Run limits: 2 GiB total (one streamed file may use it), plus 200 MiB buffered total. Both count input bytes including Unicode and UTF-8 BOM. Split runs or omit noisy `system-out` if a limit is exceeded.
 

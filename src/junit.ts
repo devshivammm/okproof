@@ -7,6 +7,7 @@
 // character is visited once, so the cost is linear in the input; an unclosed
 // <testcase> is finished by the next one (or the end of the document).
 import type { TestOutcome } from './ledger.js';
+import { junitFailureDiagnostic } from './failure-diagnostic.js';
 import { markerIds, withMarkerTags } from './pytest-marker.js';
 
 /** Largest results document accepted (characters for a string, bytes for a file). */
@@ -209,6 +210,7 @@ interface Open {
   suiteFile?: string;
   skipped: boolean;
   failed: boolean;
+  failureMarker?: string | null;
   flaky: boolean;
   /** From <property name="assertions" value="N"/> inside the testcase, when the attribute is absent. */
   assertions?: number;
@@ -222,6 +224,7 @@ export const oneLine = (s: string): string => s.replace(/[\r\n\u0085\u2028\u2029
 function outcomeOf(t: Open): TestOutcome {
   const { attrs } = t;
   const status = t.failed ? 'failed' : t.skipped ? 'skipped' : t.flaky ? 'flaky' : 'passed';
+  const failureDiagnostic = t.failed ? junitFailureDiagnostic(t.failureMarker ?? undefined) : undefined;
   const seconds = attrs.time ? Number(attrs.time) : undefined;
   const where = attrs.classname ? ` (${attrs.classname})` : '';
   // PHPUnit and some pytest plugins write assertions="N"; absent means unknown.
@@ -230,6 +233,7 @@ function outcomeOf(t: Open): TestOutcome {
     title: withMarkerTags(oneLine(attrs.name ?? ''), t.claims ?? []),
     ...(attrs.file ? { file: oneLine(attrs.file) } : {}),
     status,
+    ...(failureDiagnostic ? { failureDiagnostic } : {}),
     evidence: oneLine(`${status}${seconds !== undefined && !Number.isNaN(seconds) ? ` in ${seconds.toFixed(1)}s` : ''}${where}`),
     ...(counted !== undefined ? { assertions: counted } : {}),
     ...(attrs.classname ? { classname: oneLine(attrs.classname) } : {}),
@@ -310,7 +314,11 @@ export function parseJUnit(xml: string): TestOutcome[] {
     }
     if (!open) continue;
     if (tag.name === 'skipped') open.skipped = true;
-    else if (tag.name === 'failure' || tag.name === 'error') open.failed = true;
+    else if (tag.name === 'failure' || tag.name === 'error') {
+      const marker = tag.name === 'failure' ? tag.attrs.type ?? null : null;
+      open.failureMarker = open.failed && open.failureMarker !== marker ? null : marker;
+      open.failed = true;
+    }
     else if (FLAKY_TAGS.has(tag.name)) open.flaky = true;
     else if (tag.name === 'property') {
       const name = tag.attrs.name;

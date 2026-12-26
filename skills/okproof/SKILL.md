@@ -29,6 +29,10 @@ Install the reviewed version locally first (or pin the exact reviewed version in
 ledger write. Use the same policy and assertion/lint settings for that local gate
 as your project requires; CI independently evaluates its own results. For several
 report files, use the CLI gate rather than the single-path MCP status tool.
+Run `npx okproof capabilities --json` for the installed CLI's command inventory,
+options, prerequisites, and possible effects. Inspect `tools/list` on the
+connected server for the MCP tool schemas.
+
 To connect the server, run `npx okproof init --agents` or add `npx okproof mcp` to the
 agent's MCP settings (see the README, "Use with coding agents").
 

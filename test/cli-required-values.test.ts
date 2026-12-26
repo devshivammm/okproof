@@ -22,8 +22,10 @@ test('explicit required option values are validated before command dispatch', t 
       const r = run(['check', '--json', ...args]);
       assert.ifError(r.error);
       assert.equal(r.status, 2, flag);
-      assert.equal(r.stdout, '', flag);
-      assert.ok(r.stderr.includes(flag), flag);
+      assert.equal(r.stderr, '', flag);
+      const packet = JSON.parse(r.stdout);
+      assert.equal(packet.error.code, 'usage_error', flag);
+      assert.ok(packet.error.message.includes(flag), flag);
     }
   }
   for (const command of ['ingest', 'gate']) {
@@ -46,8 +48,8 @@ test('explicit required option values are validated before command dispatch', t 
   }
   const emptyList = run(['check', '--expect-commit=, ,', '--json']);
   assert.equal(emptyList.status, 2);
-  assert.equal(emptyList.stdout, '');
-  assert.match(emptyList.stderr, /--expect-commit/);
+  assert.equal(emptyList.stderr, '');
+  assert.match(JSON.parse(emptyList.stdout).error.message, /--expect-commit/);
   assert.deepEqual(readdirSync(join(cwd, '.okproof')), ['18.md']);
   for (const args of [[], ['--min-level=E2', '--tag-scope', 'suite'], ['--expect-commit', 'off'], ['--expect-commit=' + 'a'.repeat(40)], ['--baseline', '1'], ['--format=junit'], ['--lint']]) {
     const r = run(['check', '--json', ...args]);
@@ -76,8 +78,10 @@ test('verify and check reject explicit missing required values before running', 
   for (const opts of [['--dir', ''], ['--dir', '  '], ['--dir', '\n'], ['--dir=  ']]) {
     const r = run(['check', '--json', ...opts]);
     assert.equal(r.status, 2, JSON.stringify(opts));
-    assert.equal(r.stdout, '');
-    assert.match(r.stderr, /--dir/);
+    assert.equal(r.stderr, '');
+    const packet = JSON.parse(r.stdout);
+    assert.equal(packet.error.code, 'usage_error');
+    assert.match(packet.error.message, /--dir/);
   }
   for (const opts of [['--issue='], ['--issue', '  '], ['--issue', '#']]) {
     const r = run(['manual', 'check', ...opts]);

@@ -4,7 +4,7 @@
 // OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1) a test that existed at the base and changed only by gaining the tag fails.
 import { gitBlobs } from './git-util.js';
 import { analyzeFile, scanBraces } from './lint.js';
-import { MAPPING_FILE, parseMapping } from './mapping.js';
+import { MAPPING_FILE, parseMapping, type MappingEntry } from './mapping.js';
 import { changedFiles, isTestFile } from './worktree.js';
 
 /** At most this many changed test files are read on each side. */
@@ -102,7 +102,7 @@ export interface MappedClaim {
 }
 
 /**
- * Claims added to `<dirRel>/mapping.json` since the base. A mapping entry attaches a criterion to a test by title, so
+ * Claims added to `<dirRel>/mapping.json` since the base. A mapping entry attaches a criterion to a reported test, so
  * the test source never changes: the retag check above cannot see it, and nothing shows the test was written for it.
  */
 export function mappedClaimsGained(root: string, baseSha: string, dirRel: string): MappedClaim[] {
@@ -112,12 +112,13 @@ export function mappedClaimsGained(root: string, baseSha: string, dirRel: string
   const head = blobs.get(`HEAD:${path}`);
   if (head === undefined) return [];
   const base = blobs.get(`${baseSha}:${path}`);
-  const key = (e: { id: string; title: string; file?: string }): string => `${e.id}\0${e.title}\0${e.file ?? ''}`;
+  const key = (e: MappingEntry): string => JSON.stringify('title' in e
+    ? [e.id, 'title', e.title, e.file ?? ''] : [e.id, e.runnerIdentity.kind, e.runnerIdentity.digest]);
   const before = new Set(base === undefined ? [] : parseMapping(base).entries.map(key));
   return parseMapping(head)
     .entries.filter((e) => !before.has(key(e)))
     // The title comes from a file the pull request controls: no control character or line break reaches printed output.
-    .map((e) => ({ file: path, id: e.id, test: e.title.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ') }));
+    .map((e) => ({ file: path, id: e.id, test: 'title' in e ? e.title.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ') : 'an Allure history identity' }));
 }
 
 /** One note line per claim gained through mapping.json. */

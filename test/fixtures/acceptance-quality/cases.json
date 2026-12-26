@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "criterion": "Trim labels, lowercase them and deduplicate them. Output order is unconstrained.",
+  "cases": [
+    {"id":"clean","build":"reference","assertion":"members","expectedRunner":0,"expectedGate":0,"expectedVerdict":"met"},
+    {"id":"missing","build":"reference","assertion":"members","filter":"unrelated","expectedRunner":0,"expectedGate":1,"expectedVerdict":"untested"},
+    {"id":"weak-evidence","build":"reference","assertion":"count","mode":"strict","expectedRunner":0,"expectedGate":1,"expectedVerdict":"unproven"},
+    {"id":"wrong-members-rejected","build":"counterexample","assertion":"members","expectedRunner":1,"expectedGate":1,"expectedVerdict":"failed"},
+    {"id":"alternate-order-allowed","build":"alternative","assertion":"members","expectedRunner":0,"expectedGate":0,"expectedVerdict":"met"},
+    {"id":"unrelated-change","build":"reference","assertion":"members","mode":"unrelated-change","expectedRunner":0,"expectedGate":0,"expectedVerdict":"met"},
+    {"id":"stale-proof","build":"reference","assertion":"members","mode":"stale","expectedRunner":0,"expectedGate":1,"expectedVerdict":"stale"},
+    {"id":"failed-prior-attempt","build":"reference","assertion":"members","mode":"second-report","expectedRunner":0,"expectedGate":1,"expectedVerdict":"failed"}
+  ],
+  "comparisons": [
+    {"id":"weak-count","assertion":"count","expected":"potentially-underconstrained"},
+    {"id":"over-specific-order","assertion":"order","expected":"potentially-overconstrained"},
+    {"id":"normalized-members","assertion":"members","expected":"distinguishes-controls"}
+  ]
+}

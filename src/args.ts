@@ -1,9 +1,11 @@
 // Small argument helpers shared by the commands that take repeated flags
 // (--results, --dir). Nothing here builds a regular expression from input.
 
+export class CliUsageError extends Error {}
+
 /** A present scalar option must have a nonblank value, without consuming another option. */
 export function requireScalarValue(flag: string, value: string | undefined, separated: boolean): string {
-  if (value === undefined || value.trim() === '' || (separated && value.startsWith('--'))) throw new Error(`${flag} needs a value.`);
+  if (value === undefined || value.trim() === '' || (separated && value.startsWith('--'))) throw new CliUsageError(`${flag} needs a value.`);
   return value;
 }
 

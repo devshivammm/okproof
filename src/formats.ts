@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 export const EXTRA_FORMATS = ['trx', 'tap', 'cucumber', 'jest', 'allure', 'playwright-json'] as const;
 export type ExtraFormat = (typeof EXTRA_FORMATS)[number];
 /** Public result input formats. TestNG OTR is an explicit reader, not a CTRF converter. */
-export const RESULT_FORMATS = ['junit','ctrf',...EXTRA_FORMATS,'testng-otr','go-json'] as const;
+export const RESULT_FORMATS = ['junit','ctrf',...EXTRA_FORMATS,'testng-otr','go-json','robot-json'] as const;
 
 export interface CtrfLike {
   results: { tests: Array<{ name: string; status: string; duration?: number; filePath?: string; suite?: string; flaky?: boolean; allureHistoryDigest?: string }>; summary?: { tests: number }; extra?: Record<string, unknown> };

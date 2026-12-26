@@ -1,3 +1,4 @@
+import { failureDetails, failureText } from './failure-diagnostic.js';
 // `okproof review`: one table a reviewer can read without running anything.
 //
 // For each criterion: its text (and the base text when the pull request changed it), the
@@ -24,6 +25,7 @@ export interface ReviewTest {
   title: string;
   status: string;
   assertions?: number;
+  failureDiagnostic?: ReturnType<typeof failureDetails>;
   file?: string;
   line?: number;
   /** True when this test's file differs from the base in this pull request. Omitted when no comparison is available. */
@@ -272,6 +274,7 @@ function rowFor(issue: string, e: LedgerEntry, changes: CriteriaChange[], claims
     return {
       title: t.title,
       status: t.status,
+      ...(t.status === 'failed' ? { failureDiagnostic: failureDetails(t) } : {}),
       ...(t.assertions !== undefined ? { assertions: t.assertions } : {}),
       ...(file ? { file } : {}),
       ...(loc ? { line: loc.line } : {}),
@@ -308,7 +311,7 @@ function renderReviewWithNotes(r: Review, sourceNotes: string[]): string {
   lines.push('| Criterion | Change | Result | Level | Claiming tests | Flags |', '| --- | --- | --- | --- | --- | --- |');
   for (const row of r.rows) {
     const text = row.was ? `${cell(row.text)}<br>_was:_ ${cell(row.was)}` : cell(row.text);
-    const tests = row.tests.length === 0 ? 'none' : row.tests.map((t) => `${cell(t.title)} (${t.status}${t.file ? `, ${t.file}${t.line ? `:${t.line}` : ''}` : ''}${t.changed === undefined ? (r.base ? ', test file change unavailable' : '') : t.changed ? ', changed in this PR' : ', unchanged'})`).join('<br>');
+    const tests = row.tests.length === 0 ? 'none' : row.tests.map((t) => `${cell(t.title)} (${t.status}${t.failureDiagnostic ? `, ${failureText(t.failureDiagnostic)}` : ''}${t.file ? `, ${t.file}${t.line ? `:${t.line}` : ''}` : ''}${t.changed === undefined ? (r.base ? ', test file change unavailable' : '') : t.changed ? ', changed in this PR' : ', unchanged'})`).join('<br>');
     const level = row.level !== undefined && row.required !== undefined ? formatLevel(row.level, row.required) : row.level !== undefined ? `E${row.level}` : '';
     lines.push(`| \`${row.id}\` ${text} | ${row.change ? cell(row.change) : ''} | ${row.verdict} | ${level} | ${tests} | ${cell(row.flags.join('; '))} |`);
   }

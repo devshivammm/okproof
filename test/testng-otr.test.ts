@@ -167,7 +167,10 @@ test('explicit OTR baseline path uses logical invocation counts and rejects inco
   const count=gate('1'); assert.equal(count.status,0,count.stderr);
   for(const baseline of ['baseline.xml','2','legacy.xml']){
     const r=gate(baseline); assert.equal(r.status,2,baseline+': '+r.stderr);
-    assert.match(r.stderr,/TestNG OTR/i);
+    assert.equal(r.stderr, '');
+    const error = JSON.parse(r.stdout).error;
+    assert.equal(error.code, 'read_error');
+    assert.match(error.message, /TestNG OTR/i);
   }
 });
 

@@ -64,7 +64,7 @@ test('check --json retains every record under stdout backpressure, with success 
   }
 });
 
-test('check retains stderr findings and usage and execution errors keep their exit code', { timeout: 60_000 }, async (t) => {
+test('JSON commands retain stderr findings and distinguish structured usage and read errors [okproof:124.1]', { timeout: 60_000 }, async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'okproof-cli-errors-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   await mkdir(join(cwd, '.okproof'));
@@ -80,12 +80,24 @@ test('check retains stderr findings and usage and execution errors keep their ex
 
   const usage = await run(cwd, ['check', '--json', '--unknown-flag']);
   assert.equal(usage.code, 2);
-  assert.equal(usage.stdout, '');
-  assert.match(usage.stderr, /Unknown option --unknown-flag/);
+  assert.equal(usage.stderr, '');
+  const usagePacket = JSON.parse(usage.stdout);
+  assert.equal(usagePacket.error.code, 'usage_error');
+  assert.match(usagePacket.error.message, /Unknown option --unknown-flag/);
   const failure = await run(cwd, ['check', '--json', '--issue-body', 'not-a-file.md']);
   assert.equal(failure.code, 2);
-  assert.equal(failure.stdout, '');
-  assert.match(failure.stderr, /ENOENT.*not-a-file\.md/);
+  assert.equal(failure.stderr, '');
+  const failurePacket = JSON.parse(failure.stdout);
+  assert.equal(failurePacket.error.code, 'read_error');
+  assert.match(failurePacket.error.message, /ENOENT.*not-a-file\.md/);
+  const gate = await run(cwd, ['gate', '--results', 'missing.xml', '--json']);
+  assert.equal(gate.code, 2);
+  assert.equal(gate.stderr, '');
+  assert.equal(JSON.parse(gate.stdout).error.code, 'read_error');
+  const notFound = await run(cwd, ['explain', 'missing.1', '--json']);
+  assert.equal(notFound.code, 2);
+  assert.equal(notFound.stderr, '');
+  assert.equal(JSON.parse(notFound.stdout).error.code, 'usage_error');
 });
 
 test('early help, version and usage errors wait for queued output', { timeout: 60_000 }, async (t) => {

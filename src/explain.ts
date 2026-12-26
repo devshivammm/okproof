@@ -1,6 +1,9 @@
+import { RESULT_FORMATS } from './formats.js';
 // okproof explain <id>: which tests claim a criterion, what each one did, and why
 // the criterion is in the state it is in.
 import { errorMessage } from './errors.js';
+import { failureDetails, failureText } from './failure-diagnostic.js';
+import { printCliError } from './cli-error.js';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { proofDirs, takeValues } from './args.js';
@@ -84,7 +87,7 @@ export interface Explained {
   level?: number;
   required?: number;
   why: string;
-  tests: { title: string; status: string; assertions?: number; evidence?: string; quarantined?: { owner: string; expires: string } }[];
+  tests: { title: string; status: string; assertions?: number; evidence?: string; failureDiagnostic?: ReturnType<typeof failureDetails>; quarantined?: { owner: string; expires: string } }[];
   gaps: string[];
 }
 
@@ -104,7 +107,7 @@ export function explainEntry(proof: ProofFile, criterion: Criterion, entry: Ledg
     ...(entry?.level !== undefined ? { level: entry.level } : {}),
     ...(entry?.required !== undefined ? { required: entry.required } : {}),
     why: whyVerdict(entry, criterion),
-    tests: (entry?.tests ?? []).map((t) => ({ title: t.title, status: t.status, ...(t.assertions !== undefined ? { assertions: t.assertions } : {}), ...(t.evidence ? { evidence: t.evidence } : {}), ...(t.quarantined ? { quarantined: t.quarantined } : {}) })),
+    tests: (entry?.tests ?? []).map((t) => ({ title: t.title, status: t.status, ...(t.assertions !== undefined ? { assertions: t.assertions } : {}), ...(t.evidence ? { evidence: t.evidence } : {}), ...(t.status === 'failed' ? { failureDiagnostic: failureDetails(t) } : {}), ...(t.quarantined ? { quarantined: t.quarantined } : {}) })),
     gaps: displayedGaps,
   };
 }
@@ -119,6 +122,7 @@ export function renderExplained(x: Explained): string[] {
   lines.push(`why: ${x.why}`);
   lines.push(`claiming tests: ${x.tests.length}`);
   for (const t of x.tests) lines.push(`  ${t.status.padEnd(8)} ${t.title}${t.assertions !== undefined ? `  [${t.assertions} assertion${t.assertions === 1 ? '' : 's'}]` : '  [assertions unknown]'}${t.quarantined ? `  [quarantined: owner ${t.quarantined.owner}, expires ${t.quarantined.expires}]` : ''}${t.evidence ? `  (${t.evidence})` : ''}`);
+  for (const t of x.tests) if (t.failureDiagnostic) lines.push(`  ${failureText(t.failureDiagnostic)}: ${t.title}`);
   if (x.gaps.length > 0) lines.push('to reach a higher evidence level:', ...x.gaps.map((g) => `  - ${g}`));
   return lines;
 }
@@ -134,7 +138,7 @@ export interface ExplainOptions {
 }
 
 /** What explaining one criterion produced: the lines to print, or the error to show. No console output. */
-export type ExplainOutcome = { ok: true; lines: string[] } | { ok: false; error: string };
+export type ExplainOutcome = { ok: true; lines: string[] } | { ok: false; error: string; code: 'usage_error' | 'read_error' };
 
 export interface ExplainRequest {
   id: string;
@@ -181,7 +185,7 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
             report: (l) => quiet.push(l),
           });
         } catch (e) {
-          return { ok: false, error: `Could not read test results: ${errorMessage(e)}` };
+          return { ok: false, code: 'read_error', error: `Could not read test results: ${errorMessage(e)}` };
         }
         entry = ledgers.find((l) => l.issue === proof.issue)?.entries.find((e) => e.id === id);
         source = 'results';
@@ -207,11 +211,12 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
       return { ok: true, lines: req.json ? [JSON.stringify(x)] : renderExplained(x) };
     }
   }
-  return { ok: false, error: `No criterion ${id} in ${(req.shownDirs ?? dirs).join(', ')}. okproof check lists the ids.` };
+  return { ok: false, code: 'usage_error', error: `No criterion ${id} in ${(req.shownDirs ?? dirs).join(', ')}. okproof check lists the ids.` };
 }
 
 /** `okproof explain <id> [--dir d]... [--results r]... [--json]`. Returns the exit code. */
 export async function runExplain(list: string[], opts: ExplainOptions = {}): Promise<number> {
+  const json = opts.json === true || list.includes('--json');
   let results: string[];
   let dirs: string[];
   let id: string | undefined;
@@ -224,16 +229,16 @@ export async function runExplain(list: string[], opts: ExplainOptions = {}): Pro
     id = rest[0];
     results = r.values;
     dirs = proofDirs(d.values, rest[1]);
+    if (results.length > 0 && opts.format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(opts.format)) {
+      throw new Error(`Unknown --format "${opts.format}". Use ${RESULT_FORMATS.join(', ')}.`);
+    }
     if (id === undefined) throw new Error('Name the criterion: okproof explain <issue>.<n> (for example okproof explain 142.3).');
   } catch (e) {
-    console.error(errorMessage(e));
-    return 2;
+    return printCliError('explain', json, 'usage_error', errorMessage(e));
   }
-  const json = opts.json === true || list.includes('--json');
   const out = await explainCriterion({ id, dirs, results, json }, opts);
   if (!out.ok) {
-    console.error(out.error);
-    return 2;
+    return printCliError('explain', json, out.code, out.error);
   }
   for (const line of out.lines) console.log(line);
   return 0;

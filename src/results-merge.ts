@@ -4,6 +4,7 @@
 // the matching), every file is read with the size cap, and the outcomes are
 // merged with one dedupe rule that can only make a verdict worse, never better.
 import { toPosix } from './git-util.js';
+import { ambiguousAllureIdentity, singleReportAllureIdentity } from './mapping.js';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
@@ -11,6 +12,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseCTRF } from './ctrf.js';
 import { commonRetryHistory } from './retry-history.js';
 import { parseGoJson, GO_JSON_FORMAT } from './go-json.js';
+import { parseRobotJson, ROBOT_JSON_FORMAT } from './robot-json.js';
 import { parseTestngOtr, TESTNG_OTR_FORMAT } from './testng-otr.js';
 import { RESULT_FORMATS, convertExtraFormat } from './formats.js';
 import { inspectResults, type ResultsMeta } from './results-meta.js';
@@ -26,8 +28,9 @@ export const sha256Hex = (text: string): string => createHash('sha256').update(t
 export function parseResults(text: string, file: string, format?: string): TestOutcome[] {
   if (format === TESTNG_OTR_FORMAT) return parseTestngOtr(text).outcomes;
   if (format === GO_JSON_FORMAT) return parseGoJson(text).outcomes;
+  if (format === ROBOT_JSON_FORMAT) return parseRobotJson(text).outcomes;
   if (hasOpenTestReportingRoot(text)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported.');
-  if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr and go-json are also supported.`);
+  if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit testng-otr, go-json and robot-json are also supported.`);
   const extra = convertExtraFormat(text, file, format);
   if (extra) return parseCTRF(extra).map((outcome, i) => {
     // Only the native Allure adapter provides this field. Ordinary CTRF input does not.
@@ -188,23 +191,38 @@ const nativeCase = (o: TestOutcome): boolean => typeof o.allureHistoryDigest ===
  * observations or same-file ambiguity. Any uncertainty falls back for the entire
  * legacy key, before quarantine/lint can count an outcome as separate evidence.
  */
-function distinguishableCases(parts: TestOutcome[][]): Set<string> {
-  const known = new Set<string>();
+function reconcileNativeCases(parts: TestOutcome[][]): { distinct: Set<string>; collisions: Set<string> } {
+  const distinct = new Set<string>();
+  const collisions = new Set<string>();
   // Mapping can assign every observation to one criterion later. Never expand a
-  // run above the existing saved-ledger reader's per-entry bound; keep legacy behavior.
-  if (parts.reduce((n, rows) => n + rows.length, 0) > MAX_TESTS_PER_ENTRY) return known;
-  for (const rows of parts) for (const o of rows) if (nativeCase(o)) known.add(keyOf(o));
-  if (known.size === 0) return known;
+  // run above the existing saved-ledger reader's per-entry bound.
+  if (parts.reduce((n, rows) => n + rows.length, 0) > MAX_TESTS_PER_ENTRY) return { distinct, collisions };
+  const nativeKeys = new Map<string, string>();
+  for (const rows of parts) {
+    const reportIds = new Set<string>();
+    for (const row of rows) {
+      if (!nativeCase(row)) continue;
+      const digest = row.allureHistoryDigest!;
+      const key = keyOf(row);
+      const previous = nativeKeys.get(digest);
+      // The legacy merge can discard one side of an identity collision.
+      if (reportIds.has(digest) || (previous !== undefined && previous !== key)) collisions.add(digest);
+      reportIds.add(digest);
+      nativeKeys.set(digest, key);
+      distinct.add(key);
+    }
+  }
+  if (distinct.size === 0) return { distinct, collisions };
   for (const rows of parts) {
     const inFile = new Set<string>();
     for (const o of rows) {
       const key = keyOf(o);
-      if (!known.has(key)) continue;
-      if (!nativeCase(o) || o.status === 'flaky' || o.assertions !== undefined || inFile.has(key)) known.delete(key);
+      if (!distinct.has(key)) continue;
+      if (!nativeCase(o) || o.status === 'flaky' || o.assertions !== undefined || inFile.has(key)) distinct.delete(key);
       else inFile.add(key);
     }
   }
-  return known;
+  return { distinct, collisions };
 }
 
 /**
@@ -215,7 +233,8 @@ function distinguishableCases(parts: TestOutcome[][]): Set<string> {
  * Unambiguous native Allure histories can distinguish separate cases.
  */
 export function mergeOutcomes(parts: TestOutcome[][]): TestOutcome[] {
-  const distinct = distinguishableCases(parts);
+  const { distinct, collisions } = reconcileNativeCases(parts);
+  const oneBoundedReport = parts.length === 1 && parts[0]!.length <= MAX_TESTS_PER_ENTRY;
   const out: TestOutcome[] = [];
   const seen = new Map<string, { part: number; index: number }>();
   parts.forEach((outcomes, part) => {
@@ -225,12 +244,18 @@ export function mergeOutcomes(parts: TestOutcome[][]): TestOutcome[] {
       // Tuple encoding keeps extended and legacy keys disjoint, even for arbitrary report titles.
       const key = distinct.size > 0 ? JSON.stringify([base, keepIdentity ? row.allureHistoryDigest : null]) : base;
       const o = !keepIdentity && row.allureHistoryDigest !== undefined ? { ...row } : row;
-      if (o !== row) delete o.allureHistoryDigest;
+      if (o !== row) {
+        if (oneBoundedReport && row.allureHistoryDigest) singleReportAllureIdentity.set(o, row.allureHistoryDigest);
+        delete o.allureHistoryDigest;
+      }
       const prior = seen.get(key);
       if (prior && prior.part !== part) {
         const cur = out[prior.index]!;
         const worse = rank(o.status) > rank(cur.status) ? o : cur;
         const merged: TestOutcome = { ...worse };
+        if (cur.status === 'failed' && o.status === 'failed' &&
+            (cur.failureDiagnostic?.source !== o.failureDiagnostic?.source ||
+             cur.failureDiagnostic?.marker !== o.failureDiagnostic?.marker)) delete merged.failureDiagnostic;
         const a = weaker(cur.assertions, o.assertions);
         if (a === undefined) delete merged.assertions;
         else merged.assertions = a;
@@ -244,6 +269,10 @@ export function mergeOutcomes(parts: TestOutcome[][]): TestOutcome[] {
       if (!seen.has(key)) seen.set(key, { part, index: out.length - 1 });
     }
   });
+  if (collisions.size) for (const row of out) {
+    const digest = row.allureHistoryDigest ?? singleReportAllureIdentity.get(row);
+    if (digest && collisions.has(digest)) ambiguousAllureIdentity.add(row);
+  }
   return out;
 }
 
@@ -267,7 +296,8 @@ export async function loadResults(
   const cwd = opts.cwd ?? process.cwd();
   // literal: every spec is exactly one file path; no globbing (the caller already confined it).
   if (opts.format === GO_JSON_FORMAT && (specs.length !== 1 || hasGlob(specs[0]!))) throw new Error('Go JSON: give exactly one report file, not duplicates or globs.');
-  const paths = opts.literal || opts.format === GO_JSON_FORMAT ? [...new Set(specs.map((s) => resolve(cwd, s)))].sort() : await expandResults(specs, cwd);
+  if (opts.format === ROBOT_JSON_FORMAT && (specs.length !== 1 || hasGlob(specs[0]!))) throw new Error('Robot JSON: give exactly one report file, not duplicates or globs.');
+  const paths = opts.literal || opts.format === GO_JSON_FORMAT || opts.format === ROBOT_JSON_FORMAT ? [...new Set(specs.map((s) => resolve(cwd, s)))].sort() : await expandResults(specs, cwd);
   if (paths.length === 0) throw new Error('No test results given.');
   if (opts.format === TESTNG_OTR_FORMAT && paths.length !== 1) throw new Error('TestNG OTR experimental mode accepts exactly one report file; do not merge event and hierarchy views.');
   const parts: TestOutcome[][] = [];
@@ -304,9 +334,10 @@ export async function loadResults(
     });
     total += bytes;
     bufferedTotal += bytes;
-    if (opts.format === GO_JSON_FORMAT) {
-      const parsed = parseGoJson(text);
+    if (opts.format === GO_JSON_FORMAT || opts.format === ROBOT_JSON_FORMAT) {
+      const parsed = opts.format === ROBOT_JSON_FORMAT ? parseRobotJson(text) : parseGoJson(text);
       parts.push(parsed.outcomes); metas.push(parsed.meta);
+      if (opts.format === ROBOT_JSON_FORMAT) warnings.push('Robot JSON: assertions and retry history are unknown. Use strict assertions or a test-count baseline when required.');
       files.push({ path: rel, sha256: sha256Hex(text) });
       continue;
     }

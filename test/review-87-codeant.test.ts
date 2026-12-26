@@ -33,6 +33,25 @@ test('a mapping title with a line break or control character never reaches print
   }
 });
 
+test('a stable native mapping is still a new unproved claim for the retagging guard', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'okproof-map-native-'));
+  const { rm } = await import('node:fs/promises');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  git(root, 'init', '-q', '-b', 'main');
+  const commit = (...args: string[]) => git(root, '-c', 'user.email=fixture@example.invalid', '-c', 'user.name=Fixture', 'commit', '-q', '--no-gpg-sign', ...args);
+  commit('--allow-empty', '-m', 'base');
+  const base = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  await mkdir(join(root, '.okproof'));
+  const selector = { runnerIdentity: { kind: 'allure-history', digest: 'a'.repeat(64) } };
+  await writeFile(join(root, '.okproof', 'mapping.json'), JSON.stringify({ '1.a': [selector] }));
+  git(root, 'add', '-A');
+  commit('-m', 'mapping');
+  const found = mappedClaimsGained(root, base, '.okproof');
+  assert.deepEqual(found, [{ file: '.okproof/mapping.json', id: '1.a', test: 'an Allure history identity' }]);
+  assert.match(mappedClaimProblems(found).join('\n'), /requires/);
+  assert.deepEqual(mappedClaimsGained(root, 'HEAD', '.okproof'), []);
+});
+
 test('an incomplete-run warning reaches stderr when the caller gives no reporter', async () => {
   const { ledgersFromResults } = await import('../src/trust.js');
   const dir = await mkdtemp(join(tmpdir(), 'okproof-incomplete-'));

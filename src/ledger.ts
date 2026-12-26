@@ -1,3 +1,4 @@
+import { validFailureDiagnostic, type FailureDiagnostic } from './failure-diagnostic.js';
 import { errorMessage } from './errors.js';
 import { retryHistoryForStatus, type RetryAttempt } from './retry-history.js';
 import { claimedCriteria, type ProofFile } from './proof.js';
@@ -37,6 +38,8 @@ export interface TestOutcome {
   status: string;
   /** Trace or video path backing the verdict. */
   evidence?: string;
+  /** Advisory marker copied from a supported report field. It never grades proof. */
+  failureDiagnostic?: FailureDiagnostic;
   /** Assertions the test made. Undefined means the runner did not say. */
   assertions?: number;
   /** Complete observed producer attempt sequence; absent means history is unknown. Never grades proof. */
@@ -45,6 +48,8 @@ export interface TestOutcome {
   allureHistoryDigest?: string;
   /** Digest of producer-reported run + logical invocation IDs; only when attempt history is complete. */
   otrInvocationDigest?: string;
+  /** Tags reported by the explicit native Robot reader. Only exact criterion tags map to claims. */
+  robotTags?: string[];
   /** Set to `lint` when the runner gave no count and `assertions` was filled in because lint found a real assertion in the source (static evidence, recorded in the ledger as `lint-upgraded`). */
   assertionsFrom?: 'lint';
   /** Set by lint: criterion ids this test claims but shares no key word with. Such a test cannot lift those criteria to E2. */
@@ -452,6 +457,8 @@ function check(value: unknown, problems: string[]): void {
         if (t.otrInvocationDigest !== undefined && !(typeof t.otrInvocationDigest === 'string' && /^[0-9a-f]{64}$/.test(t.otrInvocationDigest))) problems.push(`${where}.tests[${j}].otrInvocationDigest must be a lowercase SHA-256 digest`);
         if (t.allureHistoryDigest !== undefined && !(typeof t.allureHistoryDigest === 'string' && /^[0-9a-f]{64}$/.test(t.allureHistoryDigest))) problems.push(`${where}.tests[${j}].allureHistoryDigest must be a lowercase SHA-256 digest`);
         if (t.assertions !== undefined && !(typeof t.assertions === 'number' && Number.isInteger(t.assertions) && t.assertions >= 0)) problems.push(`${where}.tests[${j}].assertions must be a whole number`);
+        if (t.failureDiagnostic !== undefined && (t.status !== 'failed' || !validFailureDiagnostic(t.failureDiagnostic))) problems.push(`${where}.tests[${j}].failureDiagnostic is not a supported failure marker`);
+        if (t.robotTags !== undefined && !(Array.isArray(t.robotTags) && t.robotTags.length <= 100 && t.robotTags.every((tag) => typeof tag === 'string' && tag.length <= 256 && !/[\u0000\r\n]/.test(tag)))) problems.push(`${where}.tests[${j}].robotTags must be bounded strings`);
         if (t.retryHistory !== undefined && !retryHistoryForStatus(t.retryHistory, t.status)) problems.push(`${where}.tests[${j}].retryHistory must be a bounded contiguous sequence of observed retry ordinals and statuses`);
       });
     if (e.quarantined !== undefined) {

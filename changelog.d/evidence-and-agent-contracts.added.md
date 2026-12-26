@@ -1,0 +1,1 @@
+Add opt-in native Robot result JSON, exact Allure history mapping, bounded failure markers in explain and review, structured usage errors for check, gate and explain, and an installed CLI capability inventory.

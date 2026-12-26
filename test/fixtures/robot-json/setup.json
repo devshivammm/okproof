@@ -1,0 +1,119 @@
+{
+"generator":"Robot 7.3.2 (Python 3.12.16 on linux)",
+"generated":"2026-12-26T21:28:44.710832",
+"rpa":false,
+"suite":{
+"id":"s1",
+"suites":[{
+"id":"s1-s1",
+"suites":[{
+"id":"s1-s1-s1",
+"tests":[{
+"id":"s1-s1-s1-t1",
+"body":[{
+"name":"Should Be Equal",
+"owner":"BuiltIn",
+"args":["alpha","alpha"],
+"doc":"Fails if the given objects are unequal.",
+"status":"PASS",
+"start_time":"2026-12-26T21:28:44.727915",
+"elapsed_time":0.000372
+}],
+"name":"Lowercases A Label",
+"tags":["neutral","okproof:41.alpha"],
+"lineno":2,
+"status":"PASS",
+"start_time":"2026-12-26T21:28:44.727486",
+"elapsed_time":0.001014
+},{
+"id":"s1-s1-s1-t2",
+"setup":{
+"body":[{
+"type":"MESSAGE",
+"message":"Neutral setup failed",
+"level":"FAIL",
+"timestamp":"2026-12-26T21:28:44.729119"
+}],
+"name":"Fail",
+"owner":"BuiltIn",
+"args":["Neutral setup failed"],
+"doc":"Fails the test with the given message and optionally alters its tags.",
+"status":"FAIL",
+"message":"Neutral setup failed",
+"start_time":"2026-12-26T21:28:44.728894",
+"elapsed_time":0.000332
+},
+"name":"Keeps A Label Unique",
+"tags":["okproof:41.beta"],
+"lineno":5,
+"status":"FAIL",
+"message":"Setup failed:\nNeutral setup failed",
+"start_time":"2026-12-26T21:28:44.728629",
+"elapsed_time":0.000698
+}],
+"name":"Labels",
+"source":"suites/nested/labels.robot",
+"status":"FAIL",
+"start_time":"2026-12-26T21:28:44.726744",
+"elapsed_time":0.002982
+}],
+"name":"Nested",
+"source":"suites/nested",
+"status":"FAIL",
+"start_time":"2026-12-26T21:28:44.726102",
+"elapsed_time":0.003871
+}],
+"name":"Suites",
+"source":"suites",
+"status":"FAIL",
+"start_time":"2026-12-26T21:28:44.711359",
+"elapsed_time":0.018950
+},
+"statistics":{
+"total":{
+"label":"All Tests",
+"pass":1,
+"fail":1,
+"skip":0
+},
+"suites":[{
+"label":"Suites",
+"name":"Suites",
+"id":"s1",
+"pass":1,
+"fail":1,
+"skip":0
+},{
+"label":"Suites.Nested",
+"name":"Nested",
+"id":"s1-s1",
+"pass":1,
+"fail":1,
+"skip":0
+},{
+"label":"Suites.Nested.Labels",
+"name":"Labels",
+"id":"s1-s1-s1",
+"pass":1,
+"fail":1,
+"skip":0
+}],
+"tags":[{
+"label":"neutral",
+"pass":1,
+"fail":0,
+"skip":0
+},{
+"label":"okproof:41.alpha",
+"pass":1,
+"fail":0,
+"skip":0
+},{
+"label":"okproof:41.beta",
+"pass":0,
+"fail":1,
+"skip":0
+}]
+},
+"errors":[]
+}

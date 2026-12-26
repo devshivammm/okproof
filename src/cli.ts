@@ -34,6 +34,8 @@
 // okproof attestation verify <ledger.json> --repo owner/name   check a signed ledger with gh attestation verify
 // okproof mcp [--allow-commands]     serve okproof to coding agents over MCP (stdio); the flag lets the agent run repro commands from findings
 import { errorMessage } from './errors.js';
+import { cliException, printCliError } from './cli-error.js';
+import { cliCapabilities } from './cli-capabilities.js';
 import { safeWriteFile } from './safe-write.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -48,7 +50,7 @@ import { runIngest } from './ingest-run.js';
 import { runExplain } from './explain.js';
 import { renderSuggestions, suggestTests } from './suggest.js';
 import { parseTagScope, type TagScope } from './tag-scope.js';
-import { proofDirs, requireScalarValue, takeValues } from './args.js';
+import { CliUsageError, proofDirs, requireScalarValue, takeValues } from './args.js';
 import { completeHelp } from './cli-usage.js';
 import { parseIssueList, parseRequiredIssueList } from './gate.js';
 import { parseCommits } from './build-identity.js';
@@ -115,6 +117,23 @@ if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
   console.log(packageVersion());
   await exitAfterOutput(0);
 }
+if (argv[0] === 'capabilities') {
+  if (argv.length !== 2 || argv[1] !== '--json') {
+    console.error('Usage: okproof capabilities --json');
+    await exitAfterOutput(2);
+  }
+  try {
+    console.log(JSON.stringify(cliCapabilities(packageVersion(), HELP_USAGE)));
+  } catch (e) {
+    await exitAfterOutput(cliException('capabilities', true, e));
+  }
+  await exitAfterOutput(0);
+}
+const errorJsonCommands = new Set(['check', 'gate', 'explain']);
+const wantsJsonError = argv.includes('--json') && errorJsonCommands.has(argv[0] ?? '');
+function usageError(message: string): 2 {
+  return printCliError(argv[0] ?? 'check', wantsJsonError, 'usage_error', message);
+}
 const JSON_COMMANDS = new Set(['check', 'gate', 'explain', 'suggest', 'matrix']);
 const lintRequest = (): LintRequest | undefined => (lintFlag === undefined ? undefined : { ...(typeof lintFlag === 'string' ? { tests: lintFlag } : tests !== undefined ? { tests } : {}), strictRelevance, ...(maxClaims !== undefined ? { maxClaims } : {}) });
 let format: string | undefined;
@@ -150,8 +169,7 @@ try {
     else if (argv[i] === '--max-claims' || argv[i].startsWith('--max-claims=')) {
       const raw = argv[i] === '--max-claims' ? argv[++i] : argv[i].slice('--max-claims='.length);
       if (raw === undefined || !/^[1-9]\d{0,5}$/.test(raw)) {
-        console.error(`--max-claims needs a positive whole number. ${USAGE}`);
-        await exitAfterOutput(2);
+        await exitAfterOutput(usageError(`--max-claims needs a positive whole number. ${USAGE}`));
       }
       maxClaims = Number(raw);
     }
@@ -183,8 +201,7 @@ try {
     }
   }
 } catch (e) {
-  console.error(errorMessage(e));
-  await exitAfterOutput(2);
+  await exitAfterOutput(usageError(errorMessage(e)));
 }
 // The GitHub Action sets these once (scripts/action-options.mjs); a command-line flag wins.
 if (process.env.OKPROOF_STRICT_RELEVANCE === '1') strictRelevance = true;
@@ -663,12 +680,21 @@ const cmd = args[0] ?? 'check';
 
 /** The --min-level flag (or OKPROOF_MIN_LEVEL) as a level; throws a message for a bad value. */
 function minLevel(): EvidenceLevel {
-  return minLevelFlag === undefined ? DEFAULT_MIN_LEVEL : parseLevel(minLevelFlag);
+  if (minLevelFlag === undefined) return DEFAULT_MIN_LEVEL;
+  try {
+    return parseLevel(minLevelFlag);
+  } catch (e) {
+    throw new CliUsageError(errorMessage(e));
+  }
 }
 
 /** The --tag-scope flag (or OKPROOF_TAG_SCOPE); throws a message for a bad value. */
 function tagScope(): TagScope {
-  return parseTagScope(tagScopeFlag);
+  try {
+    return parseTagScope(tagScopeFlag);
+  } catch (e) {
+    throw new CliUsageError(errorMessage(e));
+  }
 }
 
 /** Issues the pull request links (ingest --require-issues, or OKPROOF_REQUIRE_ISSUES from the Action). */
@@ -683,26 +709,21 @@ async function main(): Promise<number> {
     const value = (k: string): string | undefined => (typeof f.get(k) === 'string' ? (f.get(k) as string) : undefined);
     const badFlag = unknownFlag(f, ['issue-body', 'issue'], 'check');
     if (badFlag) {
-      console.error(badFlag);
-      return 2;
+      return usageError(badFlag);
     }
     const bodyFile = value('issue-body');
     if (f.has('issue-body') && !bodyFile) {
-      console.error(`--issue-body needs a file holding the issue text. ${USAGE}`);
-      return 2;
+      return usageError(`--issue-body needs a file holding the issue text. ${USAGE}`);
     }
     if (f.has('issue') && !value('issue')) {
-      console.error('--issue needs an issue number value.');
-      return 2;
+      return usageError('--issue needs an issue number value.');
     }
     if (f.has('issue') && bodyFile === undefined) {
-      console.error('--issue requires --issue-body.');
-      return 2;
+      return usageError('--issue requires --issue-body.');
     }
     const positions = positional(dirFlags.rest, ['issue-body', 'issue']);
     if (positions.length > 1) {
-      console.error('Unexpected extra positional proof directory. Use repeated --dir flags to check several directories.');
-      return 2;
+      return usageError('Unexpected extra positional proof directory. Use repeated --dir flags to check several directories.');
     }
     const dirs = proofDirs(dirFlags.values, positions[0]);
     const proofs = [];
@@ -729,8 +750,7 @@ async function main(): Promise<number> {
     const wanted = value('issue');
     const target = wanted ? proofs.find((p) => p.issue === wanted.replace(/^#/, '')) : proofs.length === 1 ? proofs[0] : undefined;
     if (!target) {
-      console.error(wanted ? `No proof file for issue #${wanted.replace(/^#/, '')} in ${dirs.join(', ')}.` : `${proofs.length} proof files in ${dirs.join(', ')}: say which one the issue body belongs to with --issue <number>.`);
-      return 2;
+      return usageError(wanted ? `No proof file for issue #${wanted.replace(/^#/, '')} in ${dirs.join(', ')}.` : `${proofs.length} proof files in ${dirs.join(', ')}: say which one the issue body belongs to with --issue <number>.`);
     }
     const drift = compareToIssueBody(target, await readFile(bodyFile, 'utf8'), (b) => issueCriteria(b).map((t) => splitStableId(t).text));
     const same = drift.onlyInIssue.length === 0 && drift.onlyInProof.length === 0;
@@ -754,7 +774,7 @@ async function main(): Promise<number> {
   if (cmd === 'migrate-ids') return runMigrateIds(args.slice(1));
   if (cmd === 'ingest') {
     if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) {
-      console.error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr and go-json are also supported. ${USAGE}`);
+      console.error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit testng-otr, go-json and robot-json are also supported. ${USAGE}`);
       return 2;
     }
     return runIngest(args.slice(1), {
@@ -859,7 +879,6 @@ async function exitAfterOutput(code: number): Promise<never> {
 main().then(
   exitAfterOutput,
   (err: Error) => {
-    console.error(err.message);
-    return exitAfterOutput(2);
+    return exitAfterOutput(cliException(cmd, wantsJsonError, err));
   },
 );

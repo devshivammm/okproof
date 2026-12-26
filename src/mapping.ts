@@ -16,11 +16,17 @@ const MAX_BYTES = 1_000_000;
 const slash = (p: string): string => p.split(String.fromCharCode(92)).join('/');
 const ID = /^[\w-]+\.[a-z0-9-]+$/;
 
-export interface MappingEntry {
-  id: string;
-  title: string;
-  file?: string;
-}
+export type MappingEntry = { id: string } & (
+  { title: string; file?: string } |
+  { runnerIdentity: { kind: 'allure-history'; digest: string } }
+);
+
+// Used only by live mappings when a single native report contains separate
+// same-title rows. The saved ledger retains its existing identity rules.
+export const singleReportAllureIdentity = new WeakMap<TestOutcome, string>();
+export const ambiguousAllureIdentity = new WeakSet<TestOutcome>();
+const digestPattern = /^[0-9a-f]{64}$/;
+
 
 export interface Mapping {
   entries: MappingEntry[];
@@ -51,6 +57,17 @@ export function parseMapping(text: string): Mapping {
     }
     for (const t of list) {
       if (typeof t === 'string' && t.trim() !== '') out.entries.push({ id, title: t.trim() });
+      else if (t !== null && typeof t === 'object' && Object.hasOwn(t, 'runnerIdentity')) {
+        const entry = t as Record<string, unknown>;
+        const selector = entry.runnerIdentity as { kind?: unknown; digest?: unknown } | null;
+        if (Object.keys(entry).length !== 1 || !selector || typeof selector !== 'object' || Array.isArray(selector) ||
+            Object.keys(selector).length !== 2 || selector.kind !== 'allure-history' ||
+            typeof selector.digest !== 'string' || !digestPattern.test(selector.digest)) {
+          out.problems.push(`${MAPPING_FILE}: invalid native runner identity under "${id}". Use an exact allure-history digest by itself.`);
+          continue;
+        }
+        out.entries.push({ id, runnerIdentity: { kind: 'allure-history', digest: selector.digest } });
+      }
       else if (t !== null && typeof t === 'object' && typeof (t as { title?: unknown }).title === 'string') {
         const file = (t as { file?: unknown }).file;
         out.entries.push({ id, title: (t as { title: string }).title.trim(), ...(typeof file === 'string' && file !== '' ? { file: slash(file) } : {}) });
@@ -83,12 +100,27 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
   if (mapping.entries.length === 0) return { outcomes, lines: mapping.problems.map((p) => `okproof: ${p}`) };
   const lines = mapping.problems.map((p) => `okproof: ${p}`);
   const byTitle = new Map<string, number[]>();
+  const byIdentity = new Map<string, number[]>();
   for (const [k, m] of mapping.entries.entries()) {
+    if ('runnerIdentity' in m) {
+      const digest = m.runnerIdentity.digest;
+      const list = byIdentity.get(digest);
+      if (list) list.push(k);
+      else byIdentity.set(digest, [k]);
+      continue;
+    }
     const list = byTitle.get(m.title);
     if (list) list.push(k);
     else byTitle.set(m.title, [k]);
   }
-  const lengths = [...new Set(mapping.entries.map((m) => m.title.length))];
+  const lengths = [...new Set([...byTitle.keys()].map((title) => title.length))];
+  const observed = new Map<string, number>();
+  const identityOf = (o: TestOutcome): string | undefined => o.allureHistoryDigest ?? singleReportAllureIdentity.get(o);
+  if (byIdentity.size > 0) for (const o of outcomes) {
+    const digest = identityOf(o);
+    if (digest && byIdentity.has(digest)) observed.set(digest, (observed.get(digest) ?? 0) +
+      (ambiguousAllureIdentity.has(o) ? 2 : 1));
+  }
   const hit = new Set<number>();
   // Remember why title candidates were rejected, without retaining or printing their file paths.
   const missingFile = new Set<number>();
@@ -98,13 +130,17 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
     const exact = o.title.trim();
     const stripped = o.title.replace(/\s*\[okproof:[^\]]*\]/g, '').trim();
     const matched = new Set<number>(byTitle.get(exact) ?? []);
+    const digest = byIdentity.size > 0 ? identityOf(o) : undefined;
+    if (digest && observed.get(digest) === 1) {
+      for (const k of byIdentity.get(digest) ?? []) matched.add(k);
+    }
     for (const len of lengths) {
       if (len > stripped.length) continue;
       for (const k of byTitle.get(stripped.slice(stripped.length - len)) ?? []) matched.add(k);
     }
     for (const k of [...matched].sort((a, b) => a - b)) {
       const m = mapping.entries[k]!;
-      if (m.file !== undefined && !sameFile(o.file, m.file)) {
+      if ('title' in m && m.file !== undefined && !sameFile(o.file, m.file)) {
         (o.file === undefined || o.file.trim() === '' ? missingFile : differentFile).add(k);
         continue;
       }
@@ -118,6 +154,11 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
   });
   for (const [k, m] of mapping.entries.entries()) {
     if (hit.has(k)) continue;
+    if ('runnerIdentity' in m) {
+      const cause = observed.has(m.runnerIdentity.digest) ? 'several tests share that native identity' : 'no test with that native identity ran or the identity could not be retained during merge';
+      lines.push(`okproof: ${MAPPING_FILE} maps ${m.id} by native identity, but ${cause}.`);
+      continue;
+    }
     const prefix = `okproof: ${MAPPING_FILE} maps ${m.id} to "${m.title}", but`;
     if (missingFile.has(k)) {
       const reason = differentFile.has(k)
