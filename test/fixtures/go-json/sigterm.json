@@ -1,0 +1,2 @@
+{"Time":"2026-12-26T13:45:27.97882258+05:30","Action":"start","Package":"example.test/neutral/alpha"}
+{"Time":"2026-12-26T13:45:27.981586739+05:30","Action":"run","Package":"example.test/neutral/alpha","Test":"TestInterrupted"}
