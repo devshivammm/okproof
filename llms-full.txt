@@ -2133,9 +2133,9 @@ Source file: docs/json-output.md
 
 # JSON output
 
-With command-first syntax (for example, `okproof check --json`), completed evaluations print one JSON document on stdout, even with exit 1 findings. On exit 2, `check`, `gate` and `explain` also emit `{schemaVersion, command, ok: false, error: {code, message}}`. Other commands may emit only stderr. Every document has `"schemaVersion": 1` and `"command"`. Fields are additive within a version.
+With command-first syntax (for example, `okproof check --json`), completed evaluations print one JSON document on stdout, even with exit 1 findings. For `check`, `gate` and `explain`, structured usage, read and execution error paths emit `{schemaVersion, command, ok: false, error: {code, message}}` on exit 2. Not every exit 2 has a JSON document: `check --json` stops with stderr only if a proof file is skipped (for example, a symlink, non-regular file or oversized file). Other commands may also emit only stderr. Every document has `"schemaVersion": 1` and `"command"`. Fields are additive within a version.
 
-Check the CLI exit code separately and read stdout through EOF before parsing JSON.
+Check the CLI exit code separately, read stdout through EOF, and parse JSON only when stdout contains a document. Empty stdout on exit 2 is an error, not a successful evaluation.
 
 ## check
 
