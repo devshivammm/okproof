@@ -1,0 +1,1 @@
+- Add the opt-in offline `ci-diagnose` command for exact-job interruption and unattributed CTRF report observations, separate from acceptance and CI verdicts.

@@ -186,6 +186,9 @@ test('installed capabilities expose mode-specific effects without touching the p
   assert.deepEqual(inventory.commands.map((entry: { name: string }) => entry.name).sort(), supportedCommands());
   const lookup = (name: string) => inventory.commands.find((entry: { name: string }) => entry.name === name);
   assert.deepEqual(lookup('capabilities').effects, []);
+  assert.deepEqual(lookup('ci-diagnose').effects, ['read']);
+  assert.ok(lookup('ci-diagnose').options.includes('--expected'));
+  assert.ok(lookup('ci-diagnose').options.includes('--receipt'));
   assert.ok(lookup('gate').options.includes('--sarif'));
   assert.ok(lookup('verify').effects.includes('network'));
   assert.ok(lookup('doctor').options.includes('--no-network'));

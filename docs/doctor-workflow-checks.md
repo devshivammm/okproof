@@ -9,3 +9,8 @@
   until the next push. Fix: `types: [opened, synchronize, reopened, labeled, unlabeled]`.
 
 A workflow that has both produces two passing lines and no warning.
+
+For a single run-time job, use the separate offline
+`okproof ci-diagnose --expected expected.json --receipt receipt.json --json`.
+It distinguishes observed CI state from native report evidence without
+changing any verdict. See the [receipt contract](spec/ci-diagnose.md).

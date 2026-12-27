@@ -7,6 +7,7 @@ const commands: Record<string, Command> = {
   'brief-check': { requires: ['brief'], effects: ['read'], options: ['--json'] },
   'capabilities': { requires: [], effects: [] },
   'check': { requires: ['proof directory'], effects: ['read'] },
+  'ci-diagnose': { requires: ['expected job identity file', 'receipt file'], effects: ['read'], conditions: ['Offline advisory only. Does not run tests, make network requests, or change proof verdicts.'] },
   'coverage-diff': { requires: ['Git checkout', 'base revision', 'LCOV report'], effects: ['read', 'run'] },
   'criteria-diff': { requires: ['Git checkout', 'base revision', 'proof directory'], effects: ['read', 'run'], options: ['--dir'] },
   'diff': { requires: ['Git checkout', 'base revision', 'local test command', 'results path'], effects: ['read', 'write', 'run'], conditions: ['Runs a caller-supplied test command. Its own effects depend on that command.'] },
