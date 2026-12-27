@@ -232,3 +232,48 @@ test('recognizable OTR root cannot silently fall through generic JUnit in mixed 
   const generic='<testsuite><system-out><![CDATA[<e:events xmlns:e="https://schemas.opentest4j.org/reporting/events/0.2.0"/>]]></system-out><testcase name="pass"/></testsuite>';
   assert.equal(parseResults(generic,'generic.xml').length,1);
 });
+
+test('pinned experimental native OTR corpus preserves outcomes and identities in both views',()=>{
+  const expected=[
+    ['configuration-failure',['skipped','skipped']],
+    ['first-attempt-success',['passed']],
+    ['identical-parallel-rows',['passed','flaky']],
+    ['outcomes',['failed','failed','skipped','passed','skipped']],
+    ['parameters-and-factory',['passed','passed','passed','passed']],
+    ['retries',['failed','flaky']],
+    ['success-percentage',['failed','passed','failed','passed']],
+    ['unknown-history',['other','skipped']],
+  ] as const;
+  for(const [name,statuses] of expected){
+    const events=fixture(name+'.events.xml'), hierarchy=fixture(name+'.hierarchy.xml');
+    const a=parse(events), b=parse(hierarchy);
+    assert.deepEqual(a,b,name);
+    assert.deepEqual(a.map(x=>x.status),statuses,name);
+    assert.equal(inspectResults(events,'events.xml','testng-otr').testcases,statuses.length,name);
+    assert.deepEqual(inspectResults(events,'events.xml','testng-otr').truncated,inspectResults(hierarchy,'hierarchy.xml','testng-otr').truncated,name);
+    assert.ok(a.every(x=>x.assertions===undefined),name);
+    const identities=a.map(x=>Reflect.get(x,'otrInvocationDigest')).filter(Boolean);
+    assert.equal(new Set(identities).size,name==='unknown-history'?0:statuses.length,name);
+  }
+});
+
+test('native empirical parameter identities and tolerated failures cannot hide missing or failed proof',()=>{
+  for(const view of ['events','hierarchy']){
+    const params=parse(fixture('parameters-and-factory.'+view+'.xml'));
+    const eur=mapped(params,'converts on EUR');
+    assert.equal(buildLedger(proof,eur).entries[0]?.tests.length,2);
+    assert.equal(buildLedger(proof,eur).entries[0]?.verdict,'met');
+    assert.equal(buildLedger(proof,eur,{strictAssertions:true}).entries[0]?.verdict,'unproven');
+    const normal=mapped(parse(fixture('outcomes.'+view+'.xml')),'throwsTheExpectedException');
+    assert.equal(buildLedger(proof,normal).entries[0]?.verdict,'met');
+    assert.equal(buildLedger(proof,normal,{strictAssertions:true}).entries[0]?.verdict,'unproven');
+    const xml=fixture('success-percentage.'+view+'.xml');
+    const tolerated=mapped(parse(xml),'halfOfThemPass');
+    assert.equal(buildLedger(proof,tolerated).entries[0]?.tests.length,4);
+    assert.equal(buildLedger(proof,tolerated).entries[0]?.verdict,'failed');
+    assert.equal(buildLedger(proof,tolerated,{strictAssertions:true}).entries[0]?.verdict,'failed');
+    const contradicted=xml.replace(/(<testng:outcome\b[^>]*\bstatus=")SUCCESS_PERCENTAGE_FAILURE(")/,'$1SUCCESS$2');
+    assert.notEqual(contradicted,xml);
+    assert.throws(()=>parse(contradicted),/TestNG OTR:.*disagree/);
+  }
+});

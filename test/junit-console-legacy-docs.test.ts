@@ -88,4 +88,23 @@ test('legacy Console method-name mapping stays fail-closed in strict source-lint
   assert.deepEqual(gate('complete.xml', 1, strict), { '81.format': ['unproven', 1], '81.parse': ['unproven', 1] });
   const explained = run(['explain', '81.parse', '--results', 'complete.xml', ...strict], 0);
   assert.match(explained, /assertions unknown/);
+  assert.match(explained, /asserting source.*could not be associated with the reported test identity/);
+  const diagnostic = JSON.parse(run(['explain', '81.parse', '--results', 'complete.xml', '--json', ...strict], 0));
+  assert.equal(diagnostic.verdict, 'unproven');
+  assert.equal(diagnostic.level, 1);
+  assert.equal(diagnostic.tests[0].assertions, undefined);
+  assert.ok(diagnostic.warnings.some((w: string) => w.includes('could not be associated with the reported test identity')));
+  const noOptIn = run(['explain', '81.parse', '--results', 'complete.xml', '--strict-assertions'], 0);
+  assert.doesNotMatch(noOptIn, /could not be associated with the reported test identity/);
+  // The parse-only scan has no matching criterion in the format-only report.
+  const unrelatedScope = run(['explain', '81.parse', '--results', 'missing.xml', '--strict-assertions', '--lint', 'src/ParseTest.java'], 0);
+  assert.doesNotMatch(unrelatedScope, /could not be associated with the reported test identity/);
+  const known = whole([format.replace('time="0.001"', 'time="0.001" assertions="0"'), parse.replace('time="0.001"', 'time="0.001" assertions="1"')]);
+  await writeFile(join(cwd, 'known.xml'), known);
+  const knownCounts = run(['explain', '81.parse', '--results', 'known.xml', ...strict], 0);
+  assert.doesNotMatch(knownCounts, /could not be associated with the reported test identity/);
+  await writeFile(join(cwd, 'aligned.xml'), whole([parse.replace('name="parseBytes()"', 'name="parses hexadecimal tokens [okproof:81.parse]"')]));
+  const aligned = JSON.parse(run(['explain', '81.parse', '--results', 'aligned.xml', '--json', ...strict], 0));
+  assert.equal(aligned.verdict, 'met');
+  assert.doesNotMatch(JSON.stringify(aligned.warnings ?? []), /could not be associated with the reported test identity/);
 });

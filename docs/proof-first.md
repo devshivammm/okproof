@@ -19,6 +19,10 @@ Limits: the summary check is `!=`, so a report that repeats testcases (reruns) m
 
 Opt in with `gate --results 'reports/*.json' --expected-shards 2` (one group, N=1..1000). Only native Playwright JSON `config.shard` identifies shards. Missing, duplicate, incompatible or unidentified reports warn without changing verdicts/exits. An empty shard can satisfy presence, not proof. Filenames/counts do not identify shards. Supply reports from one run: matching indices cannot verify run/build/attempt or expected tests. Without the flag, behavior is unchanged.
 
+### Optional run-level gate
+
+`okproof gate --results report.xml --baseline 100 --require-complete-run` (or `OKPROOF_REQUIRE_COMPLETE_RUN=1`, Action `require-complete-run: true`). Fresh results required. Block explicit abort/truncation or comparable baseline deficits, even with met criteria; retain criterion grades, default behavior and warnings. Text/JSON/check reports the reason; Action `proven=false`. Ambiguous/unknown legacy counts and shard warnings remain advisory; count equality does not establish expected identity, run binding or completeness.
+
 ## Wrong build
 
 A green run proves nothing about a pull request if it came from another commit. Give okproof the commit it should have seen:

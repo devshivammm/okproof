@@ -42,6 +42,7 @@ because without it the gate would trust ledger files anyone can commit), `dir` (
 `differential` (`off` default, or `on`, with `test-command` and one literal results file path; see Differential proof),
 `tests-list` (optional manifest path from the current job; with fresh results the gate fails any tagged result title absent from the manifest),
 `lint` (`auto` default scans your test files, marks assertion-less tests weak and counts a real assertion lint finds; a path or glob limits the scan; `off` disables it),
+`require-complete-run` (default `false`: requires gate/fresh results; see [run-level gate](proof-first.md#optional-run-level-gate)),
 `strict-assertions` (default `true`: an unknown assertion count is weak unless lint found a real assertion),
 `strict-relevance` (default `true`: a test that never mentions its criterion, or claims more than `max-claims`, fails),
 `max-claims` (default 3),

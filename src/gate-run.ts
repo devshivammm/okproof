@@ -140,11 +140,14 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   const allowQuarantined = opts.allowQuarantined === true || a.allowQuarantined;
   const acceptManual = a.acceptManual || process.env.OKPROOF_ACCEPT_MANUAL === '1';
   const requireRedFirst = a.requireRedFirst || process.env.OKPROOF_REQUIRE_RED_FIRST === '1';
+  const requireCompleteRun = a.requireCompleteRun === true || process.env.OKPROOF_REQUIRE_COMPLETE_RUN === '1';
+  if (requireCompleteRun && a.results.length === 0) return failure('usage_error', '--require-complete-run needs --results: completeness is assessed from the reports of this run.');
   const multi = a.dirs.length > 1;
   const warnings: string[] = [];
   const provenanceWarnings: string[] = [];
   const missingSourceTags = new Set<string>();
   const incompleteWarnings = new Set<string>();
+  const confirmedIncomplete = new Set<string>();
   const reportIncomplete = (line: string): void => {
     // One run can be shared by several proof folders. Preserve its existing warning once
     // in the human stream, and expose that same warning in the existing JSON field.
@@ -261,6 +264,7 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
           loaded,
           report: say,
           reportIncomplete,
+          ...(requireCompleteRun ? { onConfirmedIncomplete: (reasons: string[]) => reasons.forEach(reason => confirmedIncomplete.add(reason)) } : {}),
           onLint: (l) => {
             for (const { id } of l.untested) missingSourceTags.add(id);
             group.locations = new Map();
@@ -335,6 +339,7 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   if (process.env.OKPROOF_INGEST_STRICT_RELEVANCE_FAILED === 'true' && !groups.some(g => (g.relevanceProblems?.length ?? 0) > 0)) {
     extraProblems.push('okproof: strict relevance failed during ingest of this job; rerun the Action with consistent results and sources.');
   }
+  if (confirmedIncomplete.size) extraProblems.push(`--require-complete-run: the run has confirmed incompleteness: ${[...confirmedIncomplete].join('; ')}`);
   const problems = [...results.flatMap((r) => (multi ? r.problems.map((p) => `[${r.dir}] ${p}`) : r.problems)), ...extraProblems];
   const ok = results.every((r) => r.ok) && extraProblems.length === 0;
   const notes = [...results.flatMap((r) => (multi ? r.notes.map((n) => `[${r.dir}] ${n}`) : r.notes)), ...extraNotes];

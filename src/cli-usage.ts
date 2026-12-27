@@ -27,7 +27,7 @@ export function completeHelp(usage: string): string {
     if (line.startsWith('  okproof suggest ')) {
       line = line.replace('[--json]', '[--max <n>] [--json] (candidates per criterion: 1..20, default 3)');
     }
-    if (line.startsWith('  okproof gate ')) line += ' [--expected-shards N]';
+    if (line.startsWith('  okproof gate ')) line += ' [--expected-shards N] [--require-complete-run]';
     if (evidenceCommands.test(line)) line += ' [--strict-assertions]';
     if (line.startsWith('  okproof review ')) return line + ' (requires Git checkout; uses source lint; exit 0 means diagnosis completed, not proof passed)';
     if (line.startsWith('  okproof matrix ')) return line + ' (uses source lint)';
@@ -35,7 +35,7 @@ export function completeHelp(usage: string): string {
     return line;
   }).join('\n');
   const evidenceNote = 'When evaluating fresh results (ingest, review, matrix; gate and explain with --results), --strict-assertions makes passing tests with unknown assertion counts weak unless qualifying evidence is available. Known-zero counts are weak either way. Saved ledgers are not re-evaluated; use --results for fresh strict evaluation. The standalone CLI uses compatibility mode unless strict assertions are enabled. Explicit evidence flags that do not apply to a command produce a warning on stderr; check lists criteria, not a proof verdict.';
-  const extra = [PAGE_USAGE, HARDEN_USAGE, 'okproof results-receipt sign <results> --key <private.pem> --commit <sha> --nonce <base64url> --out <receipt>', 'okproof results-receipt verify <results> --key <public.pem> --commit <sha> --nonce <base64url> --receipt <receipt>', 'okproof ci-diagnose --expected <identity.json> --receipt <receipt.json> [--json] (advisory only)', 'okproof help [command]', 'okproof version', 'okproof capabilities --json'];
+  const extra = [PAGE_USAGE, HARDEN_USAGE, 'okproof results-receipt sign <results> --key <private.pem> --commit <sha> --nonce <base64url> --out <receipt>', 'okproof results-receipt verify <results> --key <public.pem> --commit <sha> --nonce <base64url> --receipt <receipt>', 'okproof ci-diagnose --expected <identity.json> --receipt <receipt.json> [--json] (advisory only)', 'okproof test-plan --base <ref> --links <file> [--json] (advisory only)', 'okproof help [command]', 'okproof version', 'okproof capabilities --json'];
   const withFindingsHelp = withEvidencePolicy.replace(/^  okproof verify-findings .*$/m,
     '  okproof verify-findings <findings.json|findings.md> [--base <ref>] [--allow-commands] [--url <appUrl>] [--blocking-severity low|medium|high|critical] [--cwd <dir>] [--fuzz n] [--json] [--json-out <file>] [--md-out <file>]');
   return [[withFindingsHelp, ...extra.map((line) => `  ${line}`)].join('\n'), ...notes, evidenceNote].join('\n\n');

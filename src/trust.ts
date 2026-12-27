@@ -49,11 +49,14 @@ export interface FromResultsOptions {
   cwd?: string;
   strictAssertions?: boolean;
   lint?: LintRequest;
-  report?: (line: string) => void;
+  /** Diagnostics are global unless they carry an exact affected criterion list. */
+  report?: (line: string, criterionIds?: readonly string[]) => void;
   /** Optional dedicated reporter for result-file diagnostics. */
   reportResultsWarning?: (line: string) => void;
   /** Optional dedicated reporter for the existing incomplete-run warning. */
   reportIncomplete?: (line: string) => void;
+  /** Opt-in gate receives only confirmed abort/truncation or explicit baseline deficit reasons. */
+  onConfirmedIncomplete?: (reasons: string[]) => void;
   minLevel?: EvidenceLevel;
   /** Policy: E4 also needs a red-first record for every criterion not marked pre. */
   requireRedFirst?: boolean;
@@ -95,7 +98,7 @@ export async function ledgersFromResults(dir: string, results: string | string[]
   opts.onOutcomes?.(outcomes);
   const results_sha256 = loaded.digest;
   const run = opts.run ?? runIdentity();
-  const assessed = await assessMetas(loaded.metas);
+  const assessed = await assessMetas(loaded.metas, process.env, opts.onConfirmedIncomplete);
   const incomplete = incompleteRunWarning(assessed);
   // Callers without a reporter (matrix, review, MCP) must still see it: stderr, never stdout (the MCP protocol channel).
   if (incomplete) (opts.reportIncomplete ?? opts.report ?? ((m: string) => void process.stderr.write(`${m}\n`)))(incomplete);
@@ -177,6 +180,8 @@ export interface GateArgs {
   requireVerify: boolean;
   /** Every criterion not marked pre needs a red-first record (okproof red-first). */
   requireRedFirst: boolean;
+  /** Fail this gate on confirmed incompleteness, without changing criterion evidence. */
+  requireCompleteRun?: boolean;
   /** Accept manual tester records for criteria with no tagged test (okproof manual add). */
   acceptManual: boolean;
   allowQuarantined: boolean;
@@ -231,6 +236,7 @@ export function parseGateArgs(list: string[]): GateArgs {
     else if (a === '--allow-survivors') out.allowSurvivors = true;
     else if (a === '--require-verify') out.requireVerify = true;
     else if (a === '--require-red-first') out.requireRedFirst = true;
+    else if (a === '--require-complete-run') out.requireCompleteRun = true;
     else if (a === '--accept-manual') out.acceptManual = true;
     else if (a === '--allow-quarantined') out.allowQuarantined = true;
     else if (a === '--json') out.json = true;

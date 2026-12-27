@@ -70,6 +70,9 @@ export function resolveOptions(e, proofFiles) {
   }
   const allowCommitted = bool('allow-committed-ledgers', e.ALLOW_COMMITTED, false);
   const strictAssertions = bool('strict-assertions', e.STRICT_ASSERTIONS, true);
+  const requireCompleteRun = bool('require-complete-run', e.REQUIRE_COMPLETE_RUN, false);
+  if (requireCompleteRun && !gate) errors.push('require-complete-run needs gate: true.');
+  if (requireCompleteRun && missingResults) errors.push('require-complete-run needs fresh results input.');
   const strictRelevance = bool('strict-relevance', e.STRICT_RELEVANCE, true);
   const allowEmpty = bool('allow-empty', e.ALLOW_EMPTY, false);
   const requireLinked = bool('require-linked', e.REQUIRE_LINKED, true);
@@ -102,6 +105,7 @@ export function resolveOptions(e, proofFiles) {
   const env = {
     OKPROOF_LINT: lint,
     OKPROOF_STRICT_ASSERTIONS: strictAssertions ? '1' : '0',
+    OKPROOF_REQUIRE_COMPLETE_RUN: requireCompleteRun ? '1' : '0',
     OKPROOF_STRICT_RELEVANCE: strictRelevance ? '1' : '0',
     OKPROOF_MAX_CLAIMS: maxClaims,
     OKPROOF_ALLOW_EMPTY: allowEmpty ? '1' : '0',
@@ -122,6 +126,7 @@ function main() {
       TESTS_LIST: process.env.TESTS_LIST,
       ALLOW_COMMITTED: process.env.ALLOW_COMMITTED,
       STRICT_ASSERTIONS: process.env.STRICT_ASSERTIONS,
+      REQUIRE_COMPLETE_RUN: process.env.REQUIRE_COMPLETE_RUN,
       STRICT_RELEVANCE: process.env.STRICT_RELEVANCE,
       ALLOW_EMPTY: process.env.ALLOW_EMPTY,
       REQUIRE_LINKED: process.env.REQUIRE_LINKED,

@@ -134,6 +134,52 @@ test('explicit confined lint opt-in gives actual native JUnit strict gate/status
   assert.equal(resultOf(strictExclude.replies[1]).structuredContent.verdict, 'unproven');
 });
 
+test('CLI and MCP scope unmatched asserting source to relevant criteria without upgrading unknown reports', t => {
+  const cwd = project(t, proof + '- [ ] {#green} The palette includes green\n- [ ] {#blueberry} The palette includes blueberry\n');
+  native(cwd, 'The palette includes blue [okproof:77.blue] [okproof:77.green]');
+  // Genuine report carries two claims; the differently named static source
+  // asserts only blue. Neither a shared outcome nor an ID prefix establishes
+  // that the diagnostic applies to green or blueberry.
+  writeFileSync(join(cwd, 'palette.test.mjs'), `import { test } from 'node:test'; import assert from 'node:assert/strict';\nconst palette = ['blue'];\ntest('asserts indexed color [okproof:77.blue]', () => { assert.equal(palette[0], 'blue'); });\n`);
+  const message = /asserting source.*could not be associated with the reported test identity/;
+  const calls = [
+    { name: 'okproof_status', arguments: { results: 'results.xml', json: true } },
+    { name: 'okproof_status', arguments: { results: 'results.xml', json: true, lint: true } },
+    ...['77.blue', '77.green', '77.blueberry'].map(id => ({ name: 'okproof_explain', arguments: { id, results: 'results.xml', lint: true } })),
+  ];
+  const [before, status, explain, green, blueberry] = session(cwd, calls).replies.map(resultOf);
+  assert.doesNotMatch(before.structuredContent.warnings.join(' '), message);
+  assert.equal(status.structuredContent.done, false);
+  assert.equal(status.structuredContent.todo[0].verdict, 'unproven');
+  assert.match(status.structuredContent.warnings.join(' '), message);
+  assert.equal(explain.structuredContent.verdict, 'unproven');
+  assert.equal(explain.structuredContent.level, 1);
+  assert.equal(explain.structuredContent.tests[0].assertions, undefined);
+  assert.match(explain.structuredContent.warnings.join(' '), message);
+  assert.match(explain.content[0].text, message);
+  for (const unrelated of [green, blueberry]) {
+    assert.doesNotMatch(unrelated.structuredContent.warnings.join(' '), message);
+    assert.doesNotMatch(unrelated.content[0].text, message);
+  }
+  assert.equal(green.structuredContent.verdict, 'unproven');
+  assert.equal(blueberry.structuredContent.verdict, 'untested');
+  for (const id of ['77.blue', '77.green', '77.blueberry']) {
+    const args = ['explain', id, '--results', 'results.xml', '--lint', 'palette.test.mjs'];
+    const human = cliRun(cwd, args);
+    const json = cliRun(cwd, [...args, '--json']);
+    assert.equal(human.status, 0, human.stderr);
+    assert.equal(json.status, 0, json.stderr);
+    const warnings = JSON.parse(json.stdout).warnings ?? [];
+    if (id === '77.blue') {
+      assert.match(human.stdout, message);
+      assert.match(warnings.join(' '), message);
+    } else {
+      assert.doesNotMatch(human.stdout, message);
+      assert.doesNotMatch(warnings.join(' '), message);
+    }
+  }
+});
+
 test('lint strict relevance is a visible status blocker matching gate, even when a report passed', t => {
   const cwd = project(t); native(cwd, 'unrelated controls [okproof:77.blue]', 'assert.equal(2 + 2, 4)');
   const g = cliRun(cwd, ['gate','--results','results.xml','--lint','palette.test.mjs','--strict-relevance','--json']);

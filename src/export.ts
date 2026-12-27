@@ -17,11 +17,13 @@ import type { EvidenceLevel } from './evidence.js';
 import { VERDICTS, type Ledger, type LedgerEntry, type Verdict } from './ledger.js';
 import { readRuns, type ReportRun } from './report.js';
 import { safeWriteFile } from './safe-write.js';
+import { evidencePacketFromFiles } from './evidence-packet.js';
 
-export const EXPORT_FORMATS = ['csv', 'xray', 'stats', 'metadata'] as const;
+export const EXPORT_FORMATS = ['csv', 'xray', 'stats', 'metadata', 'evidence-packet'] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 const EXPORT_USAGE = 'Usage: okproof export --format csv|xray|stats|metadata [--out file] [--requirement-key "PROJ-{issue}"] <ledger.json|dir>...';
+const PACKET_USAGE = 'Usage: okproof export --format evidence-packet --max-bytes N --policy <policy.json> [--since <prior-packet.json>] <ledger.json>';
 const METADATA_PREVIEW = [
   'Included: schema and schema version; per ledger, numeric CI runId (if recorded), proven flag, criterion count, and counts by verdict, achieved level and required level (E0-E4 or unrecorded).',
   'Excluded: issue and criterion IDs, issue titles, criterion text, test names and details, file names and paths, evidence references, commit IDs, timestamps, and all other known or unknown ledger fields.',
@@ -165,6 +167,9 @@ export async function runExportCommand(args: string[]): Promise<number> {
   let hasOut = false;
   let hasRequirementKey = false;
   let preview = false;
+  let packetPolicy: string | undefined;
+  let packetSince: string | undefined;
+  let packetBytes: number | undefined;
   const inputs: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
@@ -174,8 +179,8 @@ export async function runExportCommand(args: string[]): Promise<number> {
         console.error(`--format must be one of ${EXPORT_FORMATS.join(', ')}.`);
         return 2;
       }
-      if (format && format !== f && (format === 'metadata' || f === 'metadata')) {
-        console.error('The metadata format cannot be combined with another export format.');
+      if (format && format !== f && (format === 'metadata' || f === 'metadata' || format === 'evidence-packet' || f === 'evidence-packet')) {
+        console.error(format === 'evidence-packet' || f === 'evidence-packet' ? 'The evidence-packet format cannot be combined with another export format.' : 'The metadata format cannot be combined with another export format.');
         return 2;
       }
       format = f as ExportFormat;
@@ -193,11 +198,43 @@ export async function runExportCommand(args: string[]): Promise<number> {
         console.error('--requirement-key requires a template value, such as PROJ-{issue}.');
         return 2;
       }
+    } else if (a === '--max-bytes' || a === '--policy' || a === '--since') {
+      const value = args[++i];
+      if (!value || value.startsWith('-') || (a === '--max-bytes' && (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))))
+          || (a === '--max-bytes' && packetBytes !== undefined) || (a === '--policy' && packetPolicy !== undefined)
+          || (a === '--since' && packetSince !== undefined)) {
+        console.error(PACKET_USAGE);
+        return 2;
+      }
+      if (a === '--max-bytes') packetBytes = Number(value);
+      else if (a === '--policy') packetPolicy = value;
+      else packetSince = value;
     } else if (a === '--preview') preview = true;
     else if (a.startsWith('-')) {
       console.error(`Unknown option ${a} for okproof export.`);
       return 2;
     } else inputs.push(a);
+  }
+  if (format === 'evidence-packet') {
+    if (preview || hasOut || hasRequirementKey || inputs.length !== 1 || packetPolicy === undefined || packetBytes === undefined) {
+      console.error(PACKET_USAGE);
+      return 2;
+    }
+    try {
+      const text = await evidencePacketFromFiles(inputs[0]!, packetPolicy, packetBytes, packetSince);
+      await new Promise<void>((resolve, reject) => process.stdout.write(text, error => error ? reject(error) : resolve()));
+      return 0;
+    } catch (error) {
+      // File/JSON errors may expose source paths or user-supplied strings. The
+      // packet implementation emits only its own fixed diagnostics.
+      const message = errorMessage(error);
+      console.error(message.startsWith('evidence packet: ') ? message : 'okproof export: could not read or write the evidence packet.');
+      return 2;
+    }
+  }
+  if (packetPolicy !== undefined || packetSince !== undefined || packetBytes !== undefined) {
+    console.error(PACKET_USAGE);
+    return 2;
   }
   if (preview) {
     if (format !== 'metadata' || hasOut || hasRequirementKey || inputs.length !== 0) {
@@ -212,7 +249,7 @@ export async function runExportCommand(args: string[]): Promise<number> {
     return 2;
   }
   if (!format || inputs.length === 0) {
-    console.error(EXPORT_USAGE);
+    console.error(`${EXPORT_USAGE}\n${PACKET_USAGE}`);
     return 2;
   }
   let runs: ReportRun[];

@@ -41,6 +41,7 @@ const commands: Record<string, Command> = {
   'suggest': { requires: ['proof directory', 'test sources'], effects: ['read', 'run'], conditions: ['Fresh results can read Git metadata.'] },
   'sync': { requires: ['issue number', 'GitHub CLI unless a body file was supplied'], effects: ['read', 'write', 'run', 'network'], conditions: ['--body-file reads locally. --check does not update the proof. --push updates the GitHub issue.'] },
   'tag-hash': { requires: ['criterion ID', 'proof directory'], effects: ['read'] },
+  'test-plan': { requires: ['Git checkout', 'base revision', 'links manifest', 'proof directory', 'test sources'], effects: ['read', 'run'], conditions: ['Static advisory only. Runs Git inspection, not tests; never changes proof verdicts or gate.'] },
   'tamper-check': { requires: ['Git checkout', 'base revision'], effects: ['read', 'run'] },
   'verify': { requires: ['application URL', 'local browser', 'Node.js 22+', 'model credentials for exploration'], effects: ['read', 'write', 'run', 'network'], conditions: ['--replay-only needs local reproductions and skips model exploration. Browser navigation still accesses the application.'] },
   'verify-findings': { requires: ['local findings file'], effects: ['read', 'write', 'run', 'network'], conditions: ['Runs reproductions only with explicit permission. Output flags write files.'] },

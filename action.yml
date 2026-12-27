@@ -114,6 +114,10 @@ inputs:
     description: 'Branch the proof folder is compared with to allow E4. Default: the pull request base. Empty (not a pull request) means E4 is never granted.'
     required: false
     default: ${{ github.base_ref }}
+  require-complete-run:
+    description: 'Fail the gate for confirmed result aborts, truncation or a deficit against the supplied baseline. Summary count mismatches alone remain advisory. Requires gate and results.'
+    required: false
+    default: 'false'
   strict-assertions:
     description: 'Treat a test whose runner reported no assertion count as weak, unless lint found a real assertion in it. "true" (default) or "false".'
     required: false
@@ -194,6 +198,7 @@ runs:
         TESTS_LIST: ${{ inputs.tests-list }}
         ALLOW_COMMITTED: ${{ inputs.allow-committed-ledgers }}
         STRICT_ASSERTIONS: ${{ inputs.strict-assertions }}
+        REQUIRE_COMPLETE_RUN: ${{ inputs.require-complete-run }}
         STRICT_RELEVANCE: ${{ inputs.strict-relevance }}
         ALLOW_EMPTY: ${{ inputs.allow-empty }}
         REQUIRE_LINKED: ${{ inputs.require-linked }}
@@ -437,6 +442,8 @@ runs:
           [ -n "$SARIF_FILE" ] && extra+=(--sarif "$SARIF_FILE")
           [ "$OKPROOF_ALLOW_EMPTY" = "1" ] && extra+=(--allow-empty)
           [ "$OKPROOF_REQUIRE_VERIFY" = "1" ] && extra+=(--require-verify)
+          # Explicit argv also fails closed on older published runtimes that ignore the new environment variable.
+          [ "$OKPROOF_REQUIRE_COMPLETE_RUN" = "1" ] && extra+=(--require-complete-run)
           guarded=false; { [ "$CRITERIA_GUARD" = "true" ] || [ "$TAMPER_GUARD" = "true" ]; } && guarded=true
           if [ "$guarded" = "true" ] && [ -n "$BASE_REF" ] && [ -z "$BASE_SHA" ]; then
             echo "::error::okproof: a guard (criteria-guard or tamper-guard) is on and base-ref is '$BASE_REF', but that branch could not be fetched, so the pull request was not compared with it. Fix base-ref or fetch access, or set both guards to false."

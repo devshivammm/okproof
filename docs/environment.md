@@ -34,6 +34,7 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_CI_PROVIDER` | CLI, MCP, reporters | Explicit alternate provider identity metadata: `gitlab-ci`, `azure-pipelines`, `circleci`, or `bitbucket-pipelines`. Claims only, not validated test evidence ([trust](trust.md)). |
 | `OKPROOF_RECORDED_COMMIT` | gate | A commit the caller already verified (the split-trust workflow passes the PR head here). |
 | `OKPROOF_BASELINE` | CLI, Action | Baseline results used to detect a partial run (a result file that lost tests). |
+| `OKPROOF_REQUIRE_COMPLETE_RUN` | CLI, Action | `1`: opt in to [strict run completeness](proof-first.md#optional-run-level-gate); default off. |
 | `OKPROOF_LINT` | CLI | `off`, `auto`, or a path: whether and where static lint evidence is read. |
 | `OKPROOF_STRICT_RELEVANCE` | CLI, Action | `1`: a test that shares no words with the criterion it claims is an error, not a warning. |
 | `OKPROOF_MAX_CLAIMS` | CLI, Action | Positive integer (up to 6 digits): the most criteria one test may claim. |

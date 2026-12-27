@@ -60,3 +60,21 @@ criterion text, test names, file names, paths, evidence references, commit IDs, 
 Metadata export does not verify source trust or change verdicts. Counts and CI run IDs can still reveal information:
 review the JSON before sharing. The HTML report and original export formats are unchanged and still contain their
 usual details; keep them for reviewers authorized to see those details.
+
+## Bounded evidence packet (advisory)
+
+```sh
+npx okproof export --format evidence-packet --max-bytes 4096 --policy policy.json ledger-175.json > packet.json
+```
+
+Required policy keys:
+
+```json
+{"minLevel":2,"strictAssertions":true,"tagScope":"test","allowQuarantined":false,"requireRedFirst":false,"acceptManual":false,"requireIssues":[],"requireBase":false,"refuseCommittedLedgers":true}
+```
+
+One validated ledger. JSON byte cap includes newline. Ledger SHA-256, recorded identity (null if absent), policy/digest (`caller-supplied-not-ledger-verified`), verdicts/advice. Non-met first, ID order; count omissions, fail if envelope cannot fit. Excludes text, test details, paths/URLs. For aggregate sharing use metadata.
+
+`--since packet.json`: complete v1 same-issue/policy baseline. Omit only matching digests and decisions; hidden edits reconsidered. Separate removed/unchanged counts. Prior unauthenticated; retain ledger. No regrading, tests, writes, attestation or gate changes.
+
+Windows device, verbatim-namespace and alternate-stream paths are refused.

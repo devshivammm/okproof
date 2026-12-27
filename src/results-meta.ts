@@ -30,6 +30,8 @@ export interface ResultsMeta {
   declaredScopeTestcases?: number;
   /** Plain-language reasons the file looks cut off: an abort marker, or XML that ends inside an open suite. */
   truncated: string[];
+  /** Run/suite-scoped abort markers or structural truncation, not incidental metadata. */
+  confirmedTruncated?: string[];
   /** Name of a testcase left open when the file ends: it may have been killed mid-run, so its pass is not trusted. */
   openCase?: string;
   /** Build identity carried by the file itself. */
@@ -45,6 +47,11 @@ const COMMIT_PROPS = new Set(['okproof.commit', 'okproof.sha']);
 const URL_PROPS = new Set(['okproof.url', 'okproof.origin']);
 
 const count = (v: string | undefined): number | undefined => (v !== undefined && /^\d{1,9}$/.test(v.trim()) ? Number(v.trim()) : undefined);
+
+function noteTruncation(meta: ResultsMeta, reason: string, confirmed: boolean): void {
+  meta.truncated.push(reason);
+  if (confirmed) (meta.confirmedTruncated ??= []).push(reason);
+}
 
 export function inspectJUnit(xml: string): ResultsMeta {
   const meta: ResultsMeta = { format: 'junit', testcases: 0, truncated: [] };
@@ -93,7 +100,7 @@ export function inspectJUnit(xml: string): ResultsMeta {
         else topLevelSum += declared;
       }
       for (const k of Object.keys(tag.attrs)) {
-        if (ABORT_WORDS.has(k.toLowerCase()) && TRUTHY.has((tag.attrs[k] ?? '').trim().toLowerCase())) meta.truncated.push(`the report marks a suite as ${k.toLowerCase()}`);
+        if (ABORT_WORDS.has(k.toLowerCase()) && TRUTHY.has((tag.attrs[k] ?? '').trim().toLowerCase())) noteTruncation(meta, `the report marks a suite as ${k.toLowerCase()}`, !caseOpen);
       }
       if (!tag.selfClosing) {
         suiteDepth++;
@@ -106,17 +113,18 @@ export function inspectJUnit(xml: string): ResultsMeta {
       const value = (tag.attrs.value ?? '').trim();
       if (COMMIT_PROPS.has(name) && value !== '' && meta.commit === undefined) meta.commit = value;
       else if (URL_PROPS.has(name) && value !== '' && meta.url === undefined) meta.url = value;
-      else if (ABORT_WORDS.has(name) && TRUTHY.has(value.toLowerCase())) meta.truncated.push(`the report has the property ${name}=${value}`);
+      else if (ABORT_WORDS.has(name) && TRUTHY.has(value.toLowerCase())) noteTruncation(meta, `the report has the property ${name}=${value}`, suiteDepth > 0 && !caseOpen);
     }
   }
   if (caseOpen) meta.openCase = openName;
-  if (suiteDepth > 0 || caseOpen) meta.truncated.push('the report ends inside an open <testsuite>, as if the run was killed while writing it');
+  if (suiteDepth > 0 || caseOpen) noteTruncation(meta, 'the report ends inside an open <testsuite>, as if the run was killed while writing it', true);
   if (wrapperDeclared !== undefined) meta.declared = wrapperDeclared; // explicit root count owns every row
   else if (sawTopLevel && topLevelCounted) {
     meta.declared = topLevelSum;
     if (unownedCases > 0) meta.declaredScopeTestcases = meta.testcases - unownedCases;
   }
   meta.truncated = [...new Set(meta.truncated)];
+  if (meta.confirmedTruncated) meta.confirmedTruncated = [...new Set(meta.confirmedTruncated)];
   return meta;
 }
 
@@ -131,15 +139,18 @@ export function inspectCtrf(text: string): ResultsMeta {
   const meta: ResultsMeta = { format: 'ctrf', testcases: tests.length, truncated: [] };
   const summary = results.summary as { tests?: unknown } | undefined;
   if (typeof summary?.tests === 'number' && Number.isInteger(summary.tests) && summary.tests >= 0) meta.declared = summary.tests;
-  const extras = [results.extra, (doc as { extra?: unknown } | null)?.extra, results.environment].filter((x): x is Record<string, unknown> => x !== null && typeof x === 'object');
-  for (const x of extras) {
+  const extras = [results.extra, (doc as { extra?: unknown } | null)?.extra, results.environment];
+  for (const [index, extra] of extras.entries()) {
+    if (extra === null || typeof extra !== 'object') continue;
+    const x = extra as Record<string, unknown>;
     meta.commit ??= str(x.commit) ?? str(x.commitSha) ?? str(x.sha);
     meta.url ??= str(x.url) ?? str(x.appUrl) ?? str(x.baseUrl);
     for (const k of ['aborted', 'truncated', 'interrupted', 'partial']) {
-      if (x[k] === true || (typeof x[k] === 'string' && TRUTHY.has((x[k] as string).toLowerCase()))) meta.truncated.push(`the report marks the run as ${k}`);
+      if (x[k] === true || (typeof x[k] === 'string' && TRUTHY.has((x[k] as string).toLowerCase()))) noteTruncation(meta, `the report marks the run as ${k}`, index < 2);
     }
   }
   meta.truncated = [...new Set(meta.truncated)];
+  if (meta.confirmedTruncated) meta.confirmedTruncated = [...new Set(meta.confirmedTruncated)];
   return meta;
 }
 
@@ -185,6 +196,19 @@ export async function resolveBaseline(value: string | undefined, format?: typeof
   return meta.testcases;
 }
 
+/** A caller-declared baseline is authoritative for this count comparison only. */
+function baselineDeficit(meta: ResultsMeta, baseline: number | undefined): string | undefined {
+  return baseline !== undefined && meta.testcases < baseline
+    ? `${meta.testcases} testcases is fewer than the baseline of ${baseline}` : undefined;
+}
+
+/** Stronger signals than an ambiguous runner summary count, for the opt-in gate. */
+export function confirmedIncompleteReasons(meta: ResultsMeta | undefined, baseline?: number): string[] {
+  if (!meta) return [];
+  const deficit = baselineDeficit(meta, baseline);
+  return [...new Set([...(meta.confirmedTruncated ?? []), ...(deficit ? [deficit] : [])])];
+}
+
 /** Why a run looks incomplete. Conservative: only the signals below, each stated plainly. */
 export function assessCompleteness(meta: ResultsMeta | undefined, baseline?: number): Completeness {
   const reasons: string[] = [];
@@ -192,7 +216,8 @@ export function assessCompleteness(meta: ResultsMeta | undefined, baseline?: num
     for (const t of meta.truncated) reasons.push(t);
     const counted = meta.declaredScopeTestcases ?? meta.testcases;
     if (meta.declared !== undefined && meta.declared !== counted) reasons.push(`the report summary says ${meta.declared} tests but holds ${counted} testcases${meta.declaredScopeTestcases !== undefined ? ' within the declared count scopes' : ''}`);
-    if (baseline !== undefined && meta.testcases < baseline) reasons.push(`${meta.testcases} testcases is fewer than the baseline of ${baseline}`);
+    const deficit = baselineDeficit(meta, baseline);
+    if (deficit) reasons.push(deficit);
   }
   return { partial: reasons.length > 0, reasons, ...(meta?.openCase !== undefined ? { interrupted: [meta.openCase] } : {}) };
 }

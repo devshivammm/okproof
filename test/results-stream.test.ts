@@ -15,6 +15,8 @@ import { loadResults } from '../src/results-merge.js';
 import { CtrfScanner, JUnitReducer, streamKind, streamResultsFile, streamResultsIfLarge } from '../src/results-stream.js';
 
 const JUNIT_DOCS: string[] = [
+  `<testsuite tests="1"><testcase assertions="1" name="business metadata"><properties><property name="partial" value="true"/></properties></testcase></testsuite>`,
+  `<testsuite tests="1"><properties><property name="aborted" value="true"/></properties><testcase name="run marker"/></testsuite>`,
   `<?xml version="1.0" encoding="UTF-8"?><testsuites tests="3"><testsuite name="s" tests="3" file="a/b.spec.ts"><testcase name="a [okproof:1.1]" classname="C" time="1.5"/><testcase name="b [okproof:1.2]"><failure message="x > y">stack &lt;trace&gt;</failure><system-out><![CDATA[<failure/> <testcase name="fake"/> ]] ]]></system-out></testcase><testcase name="c" assertions="4"><skipped/></testcase></testsuite></testsuites>`,
   `<?xml version="1.0"?><!DOCTYPE testsuites [<!ENTITY x "<testcase name='bad'/>">]><?pi <testcase name="pi"/> ?><!-- <testcase name="ghost"/> --><ns:testsuites xmlns:ns="u"><ns:testsuite name='q "x"'><ns:testcase name="one > two / three" classname="x/y>z"><flakyFailure message="m"/></ns:testcase><testcase name="é ✓ 😀 [okproof:2.1]"><error/></testcase></ns:testsuite></ns:testsuites>`,
   `<testsuite name="outer"><properties><property name="okproof.commit" value="abc1234"/><property name="okproof.url" value="http://x"/></properties><testsuite name="inner" aborted="true"><testcase name="t1"><properties><property name="rerun" value="2"/></properties></testcase><testcase name="t1"><failure/></testcase><testcase name="t1"/><testcase name="open one"><system-out>text with a < b and c > d</system-out>`,
@@ -148,19 +150,26 @@ test('streamResultsFile reads a small file in tiny chunks with the right digest'
   try {
     const x = join(dir, 'r.xml');
     const j = join(dir, 'r.json');
-    await writeFile(x, JUNIT_DOCS[1]!);
+    // Exercise every real file, not a positional fixture that changes when examples are inserted.
+    for (const [index, xml] of JUNIT_DOCS.entries()) {
+      await writeFile(x, xml);
+      for (const chunk of [1, 5, 64, 1 << 20]) {
+        const a = await streamResultsFile(x, 'junit', chunk);
+        assert.deepEqual(a.outcomes, parseJUnit(xml), `JUnit file ${index}, chunk ${chunk}`);
+        assert.deepEqual(a.meta, inspectJUnit(xml), `JUnit metadata ${index}, chunk ${chunk}`);
+        assert.equal(a.sha256, createHash('sha256').update(await readFile(x)).digest('hex'));
+        assert.equal(a.bytes, Buffer.byteLength(xml));
+      }
+      // Preserve the automatic routing control for every fixture as well.
+      assert.equal(await streamResultsIfLarge(x), undefined);
+      assert.ok(await streamResultsIfLarge(x, undefined, 10));
+    }
     await writeFile(j, CTRF_DOCS[0]!);
     for (const chunk of [1, 5, 64, 1 << 20]) {
-      const a = await streamResultsFile(x, 'junit', chunk);
-      assert.deepEqual(a.outcomes, parseJUnit(JUNIT_DOCS[1]!));
-      assert.equal(a.sha256, createHash('sha256').update(await readFile(x)).digest('hex'));
       const b = await streamResultsFile(j, 'ctrf', chunk);
       assert.deepEqual(b.outcomes, parseCTRF(CTRF_DOCS[0]!));
       assert.equal(b.bytes, (await stat(j)).size);
     }
-    // A file within the cap is left to the whole-file reader.
-    assert.equal(await streamResultsIfLarge(x), undefined);
-    assert.ok(await streamResultsIfLarge(x, undefined, 10));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

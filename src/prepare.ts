@@ -19,7 +19,8 @@ export interface PrepareOptions {
   lint?: LintRequest;
   /** Honour <dir>/quarantine.json for flaky tests. Default false. */
   allowQuarantined?: boolean;
-  report?: (line: string) => void;
+  /** Diagnostics are global unless they carry an exact affected criterion list. */
+  report?: (line: string, criterionIds?: readonly string[]) => void;
   now?: Date;
 }
 
@@ -46,7 +47,7 @@ export async function prepareOutcomes(raw: TestOutcome[], o: PrepareOptions): Pr
     outcomes = l.outcomes;
     lint = l.lint;
     lintOk = l.ok;
-    for (const line of l.lines) o.report?.(line);
+    for (const line of l.lines) o.report?.(line, l.identityWarningCriteria.get(line));
   }
   // The expiry check always runs (so an expired entry is reported); the entries only apply with the flag.
   const state = await readQuarantine(proofDir, o.now);

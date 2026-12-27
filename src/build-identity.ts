@@ -16,7 +16,7 @@
 // This module also folds a run assessment (build identity, completeness) into
 // ledger entries: wrong-build for every criterion, partial for criteria with no evidence.
 import { alternateCiClaim } from './ci.js';
-import { assessCompleteness, inspectResults, resolveBaseline, type Completeness, type ResultsMeta } from './results-meta.js';
+import { assessCompleteness, confirmedIncompleteReasons, inspectResults, resolveBaseline, type Completeness, type ResultsMeta } from './results-meta.js';
 import { readVerifyFile } from './verify/ledger.js';
 
 export interface BuildExpectation {
@@ -132,7 +132,7 @@ export async function assessRun(text: string, file: string, format?: string, env
   return assessMeta(meta, env);
 }
 
-export async function assessMeta(meta: ResultsMeta | undefined, env: Record<string, string | undefined> = process.env): Promise<RunAssessment> {
+export async function assessMeta(meta: ResultsMeta | undefined, env: Record<string, string | undefined> = process.env, onConfirmedIncomplete?: (reasons: string[]) => void): Promise<RunAssessment> {
   const out: RunAssessment = {};
   const build = checkBuild(resolveExpectation(env), recordedIdentity(meta, env));
   if (build) out.build = build;
@@ -141,6 +141,7 @@ export async function assessMeta(meta: ResultsMeta | undefined, env: Record<stri
   const native = otr ? format : (format==='nunit'||format==='cucumber-messages') ? format : undefined;
   const baseline = await resolveBaseline(env.OKPROOF_BASELINE, format === 'go-json' || format === 'robot-json' ? format : native);
   const partial = assessCompleteness(meta, baseline);
+  onConfirmedIncomplete?.(confirmedIncompleteReasons(meta, baseline));
   if(otr && partial.partial) throw new Error((format==='junit-otr'?'JUnit Platform OTR':'TestNG OTR')+': incomplete experimental report. '+partial.reasons.join(' '));
   if(native && !otr && partial.partial) throw new Error(native + ': incomplete native report. ' + partial.reasons.join(' '));
   if (partial.partial) out.partial = partial;
@@ -151,8 +152,8 @@ export async function assessMeta(meta: ResultsMeta | undefined, env: Record<stri
  * Assessment for several results files (one run in shards): a failed build check in any file fails the run,
  * and completeness is judged on the merged counts.
  */
-export async function assessMetas(metas: ResultsMeta[], env: Record<string, string | undefined> = process.env): Promise<RunAssessment> {
-  if (metas.length <= 1) return assessMeta(metas[0], env);
+export async function assessMetas(metas: ResultsMeta[], env: Record<string, string | undefined> = process.env, onConfirmedIncomplete?: (reasons: string[]) => void): Promise<RunAssessment> {
+  if (metas.length <= 1) return assessMeta(metas[0], env, onConfirmedIncomplete);
   const out: RunAssessment = {};
   const expected = resolveExpectation(env);
   if (expected) {
@@ -171,9 +172,12 @@ export async function assessMetas(metas: ResultsMeta[], env: Record<string, stri
     ...(declared !== undefined ? { declared } : {}),
     ...(declaredScopeTestcases !== undefined ? { declaredScopeTestcases } : {}),
     truncated: metas.flatMap((m) => m.truncated),
+    confirmedTruncated: metas.flatMap((m) => m.confirmedTruncated ?? []),
     ...(metas.find((m) => m.openCase !== undefined)?.openCase !== undefined ? { openCase: metas.find((m) => m.openCase !== undefined)!.openCase } : {}),
   };
-  const partial = assessCompleteness(merged, await resolveBaseline(env.OKPROOF_BASELINE));
+  const baseline = await resolveBaseline(env.OKPROOF_BASELINE);
+  const partial = assessCompleteness(merged, baseline);
+  onConfirmedIncomplete?.(confirmedIncompleteReasons(merged, baseline));
   // Do not let opposing count errors cancel each other when suite ownership
   // applies. Keep the existing aggregate and unknown-shard policies otherwise.
   if (declaredScopeTestcases !== undefined && declared === declaredScopeTestcases) {
