@@ -1,0 +1,1 @@
+- `okproof init` uses the single detected runner. If multiple runners are detected or a project manifest supplies no supported runner for `--workflow`, use `--runner <name>` to select a template. Use `--runner playwright` to explicitly request the old default.

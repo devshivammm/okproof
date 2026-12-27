@@ -3,6 +3,7 @@
 import { mkdir, readFile, lstat } from 'node:fs/promises';
 import { assertNoSymlinkDirs, assertWritableLeaf, safeWriteFile } from './safe-write.js';
 import { readRegularFileCapped } from './proof.js';
+import { detectRunner, hasProjectManifest, runnerSummary } from './adoption.js';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { okproofActionRef, packageVersion, pinnedNpx, type ActionRef } from './release-info.js';
@@ -636,7 +637,14 @@ async function applyHooks(t: Tracker, cwd: string, plan: HookPlan, yes: boolean)
 
 export async function runInit(opts: InitOptions): Promise<InitResult> {
   const { cwd } = opts;
-  const runner = opts.runner ?? 'playwright';
+  const detection = opts.runner === undefined ? await detectRunner(cwd) : undefined;
+  const summary = detection ? runnerSummary(detection) : undefined;
+  const override = `Use --runner to choose explicitly: ${RUNNERS.join(', ')}.`;
+  if (detection?.status === 'ambiguous') throw new Error(`${summary} ${override}`);
+  if (detection?.status === 'unknown' && opts.workflow && await hasProjectManifest(cwd)) {
+    throw new Error(`${summary} ${override} No workflow was generated.`);
+  }
+  const runner = opts.runner ?? detection?.candidates[0]?.runner ?? 'playwright';
   if (!RUNNERS.includes(runner)) throw new Error(`Unknown --runner "${runner}". Use one of: ${RUNNERS.join(', ')}.`);
   if (opts.issue !== undefined && !/^[\w-]+$/.test(opts.issue)) throw new Error('--issue must be an issue number (letters, digits, - and _ only).');
   const t = new Tracker(cwd);
@@ -664,6 +672,10 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   if (hookPlan) await applyHooks(t, cwd, hookPlan, opts.yes === true);
 
   const lines: string[] = [];
+  if (summary !== undefined) {
+    const fallback = detection?.status === 'unknown' ? ' Using the default Playwright template.' : '';
+    lines.push(`${summary}${fallback} ${override}`);
+  }
   for (const f of t.created) lines.push(`created  ${f}`);
   for (const f of t.updated) lines.push(`updated  ${f}`);
   for (const f of t.skipped) lines.push(`skipped  ${f}`);

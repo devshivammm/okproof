@@ -6,6 +6,7 @@ type Effect = 'read' | 'write' | 'run' | 'network';
 type Command = { requires: string[]; effects: Effect[]; conditions?: string[]; options?: string[] };
 const commands: Record<string, Command> = {
   'attestation': { requires: ['ledger', 'repository', 'authenticated GitHub CLI'], effects: ['read', 'run', 'network'], options: ['--signer-workflow', '--source-ref', '--no-pin'] },
+  'audit': { requires: [], effects: ['read'], conditions: ['Offline local discovery only. Runner and report candidates do not establish proof.'] },
   'brief-check': { requires: ['brief'], effects: ['read'], options: ['--json'] },
   'capabilities': { requires: [], effects: [] },
   'check': { requires: ['proof directory'], effects: ['read'] },

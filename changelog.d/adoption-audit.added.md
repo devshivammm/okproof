@@ -1,0 +1,1 @@
+- Add an offline, read-only `okproof audit` command that identifies likely test runners and existing report candidates, and recommends an adoption step.

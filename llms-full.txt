@@ -135,6 +135,28 @@ Keep your existing runner. Give okproof the results and a criterion tag.
 
 <a name="ci-integration"></a>
 
+## Inspect an existing project
+
+Run `npx okproof audit` from the project root before adoption. Add `--json` for
+machine-readable output. The audit reads local files without running scripts,
+accessing the network, or writing files. It reports likely runners, report
+candidates, and a next step. Report freshness, completeness, and proof remain
+unknown. `doctor` checks repository trust setup and CI configuration.
+
+Runner detection looks for root Playwright, Vitest and Jest configs and direct
+dependencies in `package.json`, inline Jest config, and pytest configuration
+in `pytest.ini`, `pytest.toml`, `pyproject.toml`, `setup.cfg` or `tox.ini`.
+`init` uses a single detected runner and requires an explicit `--runner` when
+several match. If none match, `init --workflow` requires `--runner` when it finds
+a project manifest. In a new repository it keeps the Playwright default.
+An explicit `--runner` always takes precedence.
+
+Report discovery samples JUnit, CTRF, Jest and Playwright JSON and other common
+report shapes in the project root and up to two levels under common report
+directories such as `test-results` and `reports`. It skips symlinks and checks
+up to 32 candidate files of at most 1 MiB each. Review any candidate and
+regenerate it before using it with `okproof gate --results`.
+
 ## In CI
 
 For an existing Playwright project with proof 142, scaffold a starter workflow:
