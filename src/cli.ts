@@ -36,6 +36,7 @@
 import { errorMessage } from './errors.js';
 import { cliException, printCliError } from './cli-error.js';
 import { cliCapabilities } from './cli-capabilities.js';
+import { POLICY_COMMANDS } from './cli-policy.js';
 import { safeWriteFile } from './safe-write.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -135,27 +136,6 @@ function usageError(message: string): 2 {
   return printCliError(argv[0] ?? 'check', wantsJsonError, 'usage_error', message);
 }
 const JSON_COMMANDS = new Set(['check', 'gate', 'explain', 'suggest', 'matrix']);
-// Keep compatibility with earlier versions that accepted global evidence flags on
-// every command, but tell callers when an explicit flag cannot affect that command.
-// Environment defaults are deliberately not recorded as explicit CLI requests.
-const evidenceCommands = ['ingest', 'gate', 'explain', 'review', 'matrix'];
-const lintCommands = ['ingest', 'gate', 'explain', 'lint'];
-const POLICY_COMMANDS: Readonly<Record<string, readonly string[]>> = {
-  '--strict-assertions': evidenceCommands,
-  '--strict-relevance': lintCommands,
-  '--max-claims': lintCommands,
-  '--lint': ['ingest', 'gate', 'explain'],
-  '--min-level': [...evidenceCommands, 'criteria-diff'],
-  '--proof-matches-base': ['ingest', 'gate', 'review', 'matrix'],
-  '--allow-quarantined': evidenceCommands,
-  '--checks': ['gate'],
-  '--tag-scope': evidenceCommands,
-  '--expect-commit': [...evidenceCommands, 'mcp'],
-  '--expect-url': [...evidenceCommands, 'mcp'],
-  '--baseline': [...evidenceCommands, 'mcp'],
-  '--tests': [...lintCommands, 'suggest', 'migrate-ids'],
-  '--format': [...evidenceCommands, 'suggest', 'diff', 'revert-check', 'red-first', 'export'],
-};
 const explicitPolicyFlags = new Set<string>();
 const lintRequest = (): LintRequest | undefined => (lintFlag === undefined ? undefined : { ...(typeof lintFlag === 'string' ? { tests: lintFlag } : tests !== undefined ? { tests } : {}), strictRelevance, ...(maxClaims !== undefined ? { maxClaims } : {}) });
 let format: string | undefined;

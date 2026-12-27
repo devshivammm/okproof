@@ -1,3 +1,5 @@
+import { POLICY_COMMANDS } from './cli-policy.js';
+
 // Effects are possible across supported modes. Conditions explain when an
 // effect is enabled. The installed CLI answers without dispatching a command.
 type Effect = 'read' | 'write' | 'run' | 'network';
@@ -25,7 +27,7 @@ const commands: Record<string, Command> = {
     options: ['--require-issues', '--strict-relevance', '--max-claims'] },
   'init': { requires: [], effects: ['read', 'write', 'run'], conditions: ['Initializes local project files and optional hook configuration.'] },
   'lint': { requires: ['proof directory', 'test sources'], effects: ['read'] },
-  'manual': { requires: ['proof directory'], effects: ['read', 'write'], conditions: ['add writes a manual record. check reads supplied records.'] },
+  'manual': { requires: ['proof directory'], effects: ['read', 'write'], conditions: ['add writes a manual record. check reads supplied records. --expect-commit applies to manual check only.'] },
   'matrix': { requires: ['results', 'proof directory'], effects: ['read', 'write', 'run'], conditions: ['--html writes a file.'] },
   'mcp': { requires: ['MCP client over stdio'], effects: ['read', 'write', 'run', 'network'], conditions: ['Effects depend on the selected tool. The server and caller must explicitly opt into reproduction command execution.'] },
   'migrate-ids': { requires: ['proof directory', 'test sources'], effects: ['read', 'write'], conditions: ['--dry-run previews without writing.'] },
@@ -45,16 +47,11 @@ const commands: Record<string, Command> = {
   'version': { requires: [], effects: [] },
 };
 
-const policy = {
-  floor: ['--min-level'],
-  build: ['--expect-commit', '--expect-url', '--baseline'],
-  evidence: ['--tag-scope', '--allow-quarantined'],
-};
-
 function policyOptions(command: string): string[] {
-  if (['gate', 'ingest', 'explain', 'review', 'matrix'].includes(command)) return [...policy.floor, ...policy.build, ...policy.evidence];
-  if (command === 'criteria-diff') return policy.floor;
-  return [];
+  const applicable = Object.entries(POLICY_COMMANDS).filter(([, commands]) => commands.includes(command)).map(([flag]) => flag);
+  // Dispatch has a subcommand-specific exception for validating manual records.
+  if (command === 'manual') applicable.push('--expect-commit');
+  return applicable;
 }
 
 export function cliCapabilities(version: string, help: string) {

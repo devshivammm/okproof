@@ -81,7 +81,27 @@ test('gate audits explicit native shard identities without changing verdicts or 
     ['--expected-shards=1001'], ['--expected-shards=1.5'], ['--expected-shards=2', '--expected-shards', '2']]) {
     const invalid = run(['1-2.json'], flags);
     assert.equal(invalid.status, 2);
-    assert.match(invalid.stderr, /--expected-shards/);
+    assert.equal(invalid.stderr, '');
+    const error = JSON.parse(invalid.stdout);
+    assert.equal(error.schemaVersion, 1);
+    assert.equal(error.command, 'gate');
+    assert.equal(error.ok, false);
+    assert.equal(error.error.code, 'usage_error');
+    assert.match(error.error.message, /--expected-shards/);
+    const text = run(['1-2.json'], flags, false);
+    assert.equal(text.status, 2);
+    assert.match(text.stderr, /--expected-shards/);
   }
-  assert.match(run([], ['--expected-shards=2']).stderr, /needs --results/);
+  const noResults = run([], ['--expected-shards=2']);
+  assert.equal(noResults.status, 2);
+  assert.equal(noResults.stderr, '');
+  const missingResults = JSON.parse(noResults.stdout);
+  assert.equal(missingResults.schemaVersion, 1);
+  assert.equal(missingResults.command, 'gate');
+  assert.equal(missingResults.ok, false);
+  assert.equal(missingResults.error.code, 'usage_error');
+  assert.match(missingResults.error.message, /needs --results/);
+  const humanNoResults = run([], ['--expected-shards=2'], false);
+  assert.equal(humanNoResults.status, 2);
+  assert.match(humanNoResults.stderr, /needs --results/);
 });

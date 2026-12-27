@@ -193,6 +193,23 @@ test('installed capabilities expose mode-specific effects without touching the p
   assert.ok(lookup('verify').effects.includes('network'));
   assert.ok(lookup('doctor').options.includes('--no-network'));
   assert.ok(lookup('verify-findings').options.includes('--json-out'));
+  // Check the installed inventory independently of the shared applicability table.
+  const policies = {
+    '--strict-assertions': ['ingest', 'gate', 'explain', 'review', 'matrix'],
+    '--strict-relevance': ['ingest', 'gate', 'explain', 'lint'],
+    '--max-claims': ['ingest', 'gate', 'explain', 'lint'],
+    '--proof-matches-base': ['ingest', 'gate', 'review', 'matrix'],
+    '--baseline': ['ingest', 'gate', 'explain', 'review', 'matrix', 'mcp'],
+    '--expect-url': ['ingest', 'gate', 'explain', 'review', 'matrix', 'mcp'],
+    '--expect-commit': ['ingest', 'gate', 'explain', 'review', 'matrix', 'mcp', 'manual'],
+  };
+  for (const [flag, applicable] of Object.entries(policies)) {
+    // results-receipt owns --commit, not the generic --expect-commit flag.
+    const reported = inventory.commands.filter((entry: { options: string[] }) => entry.options.includes(flag)).map((entry: { name: string }) => entry.name).sort();
+    assert.deepEqual(reported, [...applicable].sort(), flag);
+  }
+  assert.ok(lookup('gate').options.includes('--expected-shards'));
+  assert.match(lookup('manual').conditions.join(' '), /expect-commit.*check/i);
   const invalid = invoke('capabilities', '--json', '--format', 'junit');
   assert.equal(invalid.status, 2);
   assert.equal(invalid.stdout, '');
