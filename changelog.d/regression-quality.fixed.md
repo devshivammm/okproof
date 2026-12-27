@@ -1,0 +1,1 @@
+- Speed up issue-body checklist comparisons while preserving matching and drift output.

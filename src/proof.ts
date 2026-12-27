@@ -416,8 +416,12 @@ export interface CriteriaDrift {
 export function compareToIssueBody(proof: ProofFile, body: string, scan: (body: string) => string[] = issueBodyCriteria): CriteriaDrift {
   const issue = scan(body);
   const mine = proof.criteria.map((c) => c.text.replace(/\s+/g, ' '));
+  // Membership, not multiplicity, defines drift. Keep the original arrays for
+  // the returned order and repeated unmatched entries; index only lookups.
+  const issueSet = new Set(issue);
+  const mineSet = new Set(mine);
   return {
-    onlyInIssue: issue.filter((t) => !mine.includes(t)),
-    onlyInProof: mine.filter((t) => !issue.includes(t)),
+    onlyInIssue: issue.filter((t) => !mineSet.has(t)),
+    onlyInProof: mine.filter((t) => !issueSet.has(t)),
   };
 }

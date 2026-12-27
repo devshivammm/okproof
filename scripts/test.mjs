@@ -38,11 +38,43 @@ if (process.argv.includes('--fast')) {
   process.exit(run.status ?? 1);
 }
 
-const files = readdirSync(dir).filter((f) => f.endsWith('.test.js')).map((f) => join(dir, f));
-if (files.length === 0) {
-  console.error(`No compiled tests in ${dir}. Run npm run build first.`);
+// The build includes test/ recursively. Compare the actual source and compiled
+// rosters before invoking Node: an absent test file otherwise silently reduces
+// coverage, and Node treats an empty file as a successful file-level test.
+function testFiles(root, suffix, names = [], prefix = '') {
+  for (const entry of readdirSync(join(root, prefix), { withFileTypes: true })) {
+    const name = join(prefix, entry.name);
+    if (entry.isDirectory()) testFiles(root, suffix, names, name);
+    else if (entry.name.endsWith(suffix)) names.push(name);
+  }
+  return names.sort();
+}
+let files;
+try {
+  const wanted = testFiles('test', '.test.ts').map((name) => name.slice(0, -3) + '.js');
+  const observed = testFiles(dir, '.test.js');
+  const compiled = new Set(observed);
+  const expected = new Set(wanted);
+  const missing = wanted.filter((name) => !compiled.has(name));
+  const unexpected = observed.filter((name) => !expected.has(name));
+  const invalid = observed.filter((name) => {
+    const stat = lstatSync(join(dir, name));
+    return !stat.isFile() || stat.size === 0;
+  });
+  if (!wanted.length || missing.length || unexpected.length || invalid.length) {
+    throw new Error([
+      !wanted.length && 'No source test files in test/.',
+      ...missing.map((name) => 'Missing compiled test: ' + name),
+      ...unexpected.map((name) => 'Unexpected compiled test: ' + name),
+      ...invalid.map((name) => 'Empty or non-regular compiled test: ' + name),
+    ].filter(Boolean).join('\n'));
+  }
+  files = wanted.map((name) => join(dir, name));
+} catch (error) {
+  console.error('Test inventory mismatch. Run npm run build first.\n' + error.message);
   process.exit(1);
 }
+console.log(`Verified full test inventory: ${files.length} source/compiled files.`);
 const coverage = process.argv.includes('--coverage') ? ['--experimental-test-coverage'] : [];
 const retry = process.env.OKPROOF_NO_RETRY !== '1' && coverage.length === 0;
 const reporter = new URL('./failed-files-reporter.mjs', import.meta.url).href;
@@ -55,6 +87,7 @@ const reporters = retry
   : [];
 const first = spawnSync(process.execPath, ['--test', ...coverage, ...reporters, ...files], { stdio: 'inherit', env: { ...process.env, OKPROOF_FAILED_FILES: failedList } });
 let status = first.status ?? 1;
+console.log(`Full suite first attempt: ${files.length} selected files, exit ${first.status ?? 'unknown'}${first.signal ? ', signal ' + first.signal : ''}.`);
 
 if (first.signal || first.status === null) {
   // Killed (a timeout, out of memory, a signal): the suite did not finish, so a pass on retry of the files recorded so
@@ -69,6 +102,7 @@ The test run was stopped by ${first.signal ?? 'a signal'} before it finished, so
   } else {
     console.error(`\nRetrying ${failed.length} failed test file(s) once: ${failed.join(', ')}`);
     const second = spawnSync(process.execPath, ['--test', ...failed], { stdio: 'inherit' });
+    console.log(`Full suite retry attempt: ${failed.length} selected files, exit ${second.status ?? 'unknown'}${second.signal ? ', signal ' + second.signal : ''}.`);
     if (second.status === 0) {
       const note = `FLAKY: passed on retry, failed the first time: ${failed.join(', ')}`;
       console.error(`\n${note}\nThis is a flaky test. Fix it; the run is not failed because of it.`);

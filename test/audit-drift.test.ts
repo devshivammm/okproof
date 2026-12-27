@@ -69,3 +69,27 @@ test('compareToIssueBody collapses whitespace', () => {
   const d = compareToIssueBody(parseProof(PROOF), '-   [ ]   First   thing works\n- [ ] Second thing works');
   assert.deepEqual(d, { onlyInIssue: [], onlyInProof: [] });
 });
+
+test('drift membership preserves duplicate unmatched items, order, case and Unicode', () => {
+  const proof = parseProof('## #7 Demo\n- [ ] shared item\n- [ ] Café\n- [ ] Ω\n- [ ] Ω\n');
+  const input = ['new', 'shared item', 'café', 'new', '雪'];
+  assert.deepEqual(compareToIssueBody(proof, '', () => input), {
+    onlyInIssue: ['new', 'café', 'new', '雪'],
+    onlyInProof: ['Café', 'Ω', 'Ω'],
+  });
+});
+
+test('indexed comparison agrees with the original membership contract for varied lists', () => {
+  let state = 0x2468ace;
+  const random = (n: number) => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state % n; };
+  const words = ['Alpha', 'alpha', 'beta', 'two  words', 'two words', '雪', 'Ω', 'é', 'e\u0301'];
+  for (let n = 0; n < 500; n++) {
+    const proof = parseProof('## #7 Demo\n' + Array.from({ length: random(16) + 1 }, () => '- [ ] ' + words[random(words.length)]).join('\n'));
+    const issue = Array.from({ length: random(16) }, () => words[random(words.length)]!);
+    const mine = proof.criteria.map(c => c.text.replace(/\s+/g, ' '));
+    assert.deepEqual(compareToIssueBody(proof, '', () => issue), {
+      onlyInIssue: issue.filter(t => !mine.includes(t)),
+      onlyInProof: mine.filter(t => !issue.includes(t)),
+    });
+  }
+});

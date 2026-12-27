@@ -12,6 +12,7 @@ import { assertMatchingBuildConfig, collectPairs, summarizePairs, validPairs } f
 const script = fileURLToPath(import.meta.url);
 const root = fileURLToPath(new URL('..', import.meta.url));
 const schemaVersion = 1;
+const validationContract = 'semantic-v1';
 const profiles = {
   small: { criteria: 12, outcomes: 120, mappingEntries: 120, sourceFiles: 6, sourceTests: 60 },
   large: { criteria: 200, outcomes: 12_000, mappingEntries: 12_000, sourceFiles: 120, sourceTests: 6_000 },
@@ -76,42 +77,84 @@ function median(values) {
 const validSamples = (n) => Number.isInteger(n) && n >= 1 && n <= 15;
 const nonnegative = (n) => Number.isFinite(n) && n >= 0;
 
+// Validate the generated fixture's meaning, not just its row count. These
+// assertions run outside the timed interval, and never influence product gates.
+function validateWork(workload, counts, observed) {
+  const id = (i) => '133.' + (i % counts.criteria + 1);
+  const title = (i) => 'renders frame ' + i + ' [okproof:' + id(i) + ']';
+  const expected = (n, row) => Array.from({ length: n }, (_, i) => row(i));
+  // Compare unordered rows by their full expected identity. Sorting serialized
+  // projections also detects duplicate rows without assuming reporter order.
+  function sameRows(actual, wanted) {
+    const canonical = (rows) => rows.map((row) => JSON.stringify(row)).sort();
+    if (!isDeepStrictEqual(canonical(actual), canonical(wanted))) {
+      throw new Error(workload + ': unexpected row identity, status, or assertion details.');
+    }
+  }
+  switch (workload) {
+    case 'proof':
+      if (observed.issue !== '133' || observed.title !== 'Report rendering') {
+        throw new Error('proof: unexpected issue or title.');
+      }
+      sameRows(observed.criteria.map((c) => [c.id, c.index, c.text]),
+        expected(counts.criteria, (i) => [id(i), i + 1, 'Render the frame grid for scenario ' + (i + 1)]));
+      break;
+    case 'junit':
+    case 'ctrf':
+      sameRows(observed.outcomes.map((t) => [t.title, t.status, t.assertions]),
+        expected(counts.outcomes, (i) => [title(i),
+          i % 23 === 0 ? 'failed' : i % 17 === 0 ? 'skipped' :
+            workload === 'ctrf' && i % 13 === 0 ? 'flaky' : 'passed', 2]));
+      break;
+    case 'mapping':
+      sameRows(observed.outcomes.map((t) => [t.title, t.status]),
+        expected(counts.mappingEntries, (i) => [title(i), 'passed']));
+      if (observed.lines.length !== 0) throw new Error('mapping: unexpected mapping diagnostics.');
+      break;
+    case 'lint': {
+      if (observed.filesScanned !== counts.sourceFiles || observed.weak.length !== 0 || observed.dangling.length !== 0) {
+        throw new Error('lint: unexpected source coverage or findings.');
+      }
+      const perFile = counts.sourceTests / counts.sourceFiles;
+      sameRows(observed.asserting.map((t) => [t.file.replaceAll('\\', '/'), t.name, t.ids]),
+        expected(counts.sourceTests, (i) => {
+          const file = Math.floor(i / perFile);
+          return ['test/frames-' + file + (file % 2 === 0 ? '.test.ts' : '_test.py'),
+            file % 2 === 0 ? 'renders frame ' + i : 'test_renders_frame_' + i, [id(i)]];
+        }));
+      break;
+    }
+    default: throw new Error('Unknown benchmark workload.');
+  }
+}
+
 async function measure(checkout, dir, profile, workload, samples) {
   if (!Object.hasOwn(profiles, profile) || !validSamples(samples)) throw new Error('Invalid worker parameters.');
   const counts = profiles[profile];
   const load = (mod) => import(pathToFileURL(join(checkout, 'dist', 'src', mod + '.js')).href);
   let run;
-  let expected;
   switch (workload) {
     case 'proof': {
       const { parseProof } = await load('proof');
-      run = () => parseProof(readFileSync(join(dir, '.okproof/133.md'), 'utf8')).criteria.length;
-      expected = counts.criteria;
+      run = () => parseProof(readFileSync(join(dir, '.okproof/133.md'), 'utf8'));
       break;
     }
     case 'junit':
     case 'ctrf': {
       const { loadResults } = await load('results-merge');
       const file = workload === 'junit' ? 'junit.xml' : 'ctrf.json';
-      run = async () => (await loadResults([file], { cwd: dir, literal: true })).outcomes.length;
-      expected = counts.outcomes;
+      run = () => loadResults([file], { cwd: dir, literal: true });
       break;
     }
     case 'mapping': {
       const { readMapping, applyMapping } = await load('mapping');
       const outcomes = Array.from({ length: counts.outcomes }, (_, i) => ({ title: 'renders frame ' + i, status: 'passed' }));
-      run = async () => applyMapping(outcomes, await readMapping(dir)).outcomes.filter((test) => test.title.includes('[okproof:133.')).length;
-      expected = counts.mappingEntries;
+      run = async () => applyMapping(outcomes, await readMapping(dir));
       break;
     }
     case 'lint': {
       const { lintTests } = await load('lint');
-      run = async () => {
-        const result = await lintTests({ dir, tests: 'test' });
-        if (result.filesScanned !== counts.sourceFiles) throw new Error('Expected every source file to be scanned.');
-        return result.asserting.length;
-      };
-      expected = counts.sourceTests;
+      run = () => lintTests({ dir, tests: 'test' });
       break;
     }
     default: throw new Error('Unknown benchmark workload.');
@@ -121,7 +164,7 @@ async function measure(checkout, dir, profile, workload, samples) {
     const start = performance.now();
     const observed = await run();
     const elapsed = performance.now() - start;
-    if (observed !== expected) throw new Error(workload + ': expected ' + expected + ' items, got ' + observed + '.');
+    validateWork(workload, counts, observed);
     if (i > 0) sampleMs.push(elapsed);
   }
   return { profile, workload, sampleMs, medianMs: median(sampleMs), peakRssKiB: process.resourceUsage().maxRSS };
@@ -131,6 +174,9 @@ function compare(base, candidate) {
   for (const report of [base, candidate]) {
     if (report?.schemaVersion !== schemaVersion || !report.environment || !report.fixtures ||
       !validSamples(report.samples) || !Array.isArray(report.measurements)) throw new Error('Invalid benchmark report.');
+  }
+  if ((base.validationContract ?? 'counts-only') !== (candidate.validationContract ?? 'counts-only')) {
+    throw new Error('Benchmark validation contracts differ; rerun both with the same harness.');
   }
   if (!isDeepStrictEqual(base.environment, candidate.environment)) throw new Error('Benchmark environments differ.');
   if (base.samples !== candidate.samples) throw new Error('Benchmark sample counts differ.');
@@ -255,7 +301,7 @@ function pairedReport(args) {
     if (!isDeepStrictEqual(baseline, pairedBuild(A)) || !isDeepStrictEqual(candidate, pairedBuild(B))) {
       throw new Error('A paired checkout changed during measurement.');
     }
-    return { schemaVersion, mode: 'paired', baseline, candidate, environment, pairs, fixtures,
+    return { schemaVersion, validationContract, mode: 'paired', baseline, candidate, environment, pairs, fixtures,
       policy: { effectPercent, absoluteFloors: floors, uncertainty: 'observed-score-range' }, measurements };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -303,7 +349,7 @@ function report(args) {
         measurements.push(JSON.parse(output));
       }
     }
-    return JSON.stringify({ schemaVersion, build, environment, samples, fixtures, measurements }, null, 2);
+    return JSON.stringify({ schemaVersion, validationContract, build, environment, samples, fixtures, measurements }, null, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1117,8 +1117,8 @@ source discovery and lint. No browser, pipeline, or above-cap streaming.
 Reports record fixture sizes and fingerprint, Git revision/build-input
 cleanliness, Node, OS, CPU, parallelism and memory. Each workload runs in a
 separate Node process without `NODE_OPTIONS`; the first iteration warms up.
-Peak RSS (KiB) includes Node startup, warm-up and all samples. Build/fixture
-generation is excluded. Cache, host load and hardware affect timings.
+Semantic fixture checks are outside timing; peak RSS includes startup,
+warm-up, samples and validation. Cache, host load and hardware affect timings.
 
 ## Record a baseline and compare
 
@@ -1137,8 +1137,8 @@ node scripts/benchmark.mjs > /tmp/okproof-candidate.json
 node scripts/benchmark.mjs --compare /tmp/okproof-baseline.json /tmp/okproof-candidate.json
 ~~~
 
-Keep the baseline report. Mismatched environments, fixtures or sample counts
-are refused. The legacy comparison flags elapsed median or peak RSS increases
+Keep the baseline report. Mismatched environments, fixtures, sample counts
+or validation contracts are refused. The legacy comparison flags elapsed median or peak RSS increases
 of at least 50% **and** 5 ms or 16 MiB, respectively. Findings are advisory;
 invalid reports fail. Repeat on a quiet host before drawing conclusions.
 

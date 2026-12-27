@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,7 @@ test('benchmark reports measured work, input sizes and environment [okproof:133.
   assert.doesNotMatch(measured.stdout, /--trace-warnings/, 'raw environment options are not exported');
   const baseline = JSON.parse(measured.stdout);
   assert.equal(baseline.schemaVersion, 1);
+  assert.equal(baseline.validationContract, 'semantic-v1');
   assert.equal(baseline.environment.node, process.version);
   assert.equal(baseline.samples, 1);
   assert.match(baseline.build.revision, /^[a-f0-9]{40,64}$/);
@@ -54,6 +55,16 @@ test('benchmark reports measured work, input sizes and environment [okproof:133.
   const unchanged = run('--compare', basePath, basePath);
   assert.equal(unchanged.status, 0, unchanged.stderr);
   assert.deepEqual(JSON.parse(unchanged.stdout).regressions, []);
+
+  const legacy = structuredClone(baseline);
+  delete legacy.validationContract;
+  writeFileSync(candidatePath, JSON.stringify(legacy));
+  const mixedContract = run('--compare', basePath, candidatePath);
+  assert.equal(mixedContract.status, 2, mixedContract.stderr);
+  assert.match(mixedContract.stderr, /validation contracts differ/i);
+  assert.equal(mixedContract.stdout, '');
+  const legacySelf = run('--compare', candidatePath, candidatePath);
+  assert.equal(legacySelf.status, 0, legacySelf.stderr);
 
   const mismatched = structuredClone(candidate);
   mismatched.fixtures.small.sha256 = '0'.repeat(64);
@@ -170,4 +181,27 @@ test('paired benchmark refuses incompatible compiler, config, build script and d
   for (const key of Object.keys(config)) {
     assert.throws(() => assertMatchingBuildConfig(config, { ...config, [key]: 'different' }), /configurations differ/);
   }
+});
+
+test('worker refuses count-preserving incorrect benchmark results', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'okproof-bench-contract-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const checkout = join(dir, 'candidate');
+  const src = join(checkout, 'dist', 'src');
+  mkdirSync(src, { recursive: true });
+  writeFileSync(join(checkout, 'package.json'), '{"type":"module"}');
+  // This is a deliberately incorrect stand-in for the measured operation, not a
+  // report parser fixture. All 120 result identities are present but status is wrong.
+  writeFileSync(join(src, 'results-merge.js'), `
+    export async function loadResults() {
+      return {outcomes: Array.from({length: 120}, (_, i) => ({
+        title: 'renders frame ' + i + ' [okproof:133.' + (i % 12 + 1) + ']',
+        status: 'passed', assertions: 2, classname: 'frames', suite: 'frames'
+      }))};
+    }
+  `);
+  const result = run('--worker', checkout, dir, 'small', 'junit', '1');
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stderr, /junit.*status/i);
+  assert.equal(result.stdout, '');
 });

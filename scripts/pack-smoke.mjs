@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -288,6 +288,22 @@ ${init.stdout}${init.stderr}`);
       fail(`import ${subpath}: ${err.message}`);
     }
   }
+  // 6. Exercise named imports and public types through Node's package export
+  // resolution, not absolute internal files. The fixture is also compiled and
+  // executed against the previous published package when the contract is added.
+  // Copy only the already extracted archive; no dependency install or network.
+  const consumer = join(work, 'typed-consumer');
+  mkdirSync(join(consumer, 'node_modules'), { recursive: true });
+  cpSync(pkgDir, join(consumer, 'node_modules', 'okproof'), { recursive: true });
+  copyFileSync(join(root, 'test', 'fixtures', 'pack-api', 'consumer.mts.txt'), join(consumer, 'consumer.mts'));
+  const compile = run(process.execPath, [
+    join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '--ignoreConfig',
+    '--strict', '--skipLibCheck', '--target', 'ES2022', '--module', 'NodeNext',
+    '--types', 'node', '--typeRoots', join(root, 'node_modules', '@types'), 'consumer.mts',
+  ], { cwd: consumer, env });
+  expect('packed consumer TypeScript entry points', compile, 0);
+  if (compile.status === 0) expect('packed consumer named exports and behavior',
+    run(process.execPath, ['consumer.mjs'], { cwd: consumer, env }), 0);
   // Keep only the exact archive that passed every smoke check. Never overwrite a
   // prior release candidate, and reject changes to the input during testing.
   if (retain && failures.length === 0) {

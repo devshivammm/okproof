@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { parseProof, compareToIssueBody, buildLedger, type ProofFile, type TestOutcome } from 'okproof';
+import { Browser, WAIT_UNTIL_VALUES, type WaitUntil } from 'okproof/driver';
+import Reporter, { countAssertions, type ReporterOptions } from 'okproof/playwright';
+import { ScriptedModel, criteriaHash, type ModelClient, type VerifyOptions } from 'okproof/verify';
+
+const proof: ProofFile = parseProof('## #7 Neutral\n- [ ] Renders frame');
+const outcomes: TestOutcome[] = [{ title: 'frame [okproof:7.1]', status: 'passed', assertions: 2 }];
+assert.deepEqual(compareToIssueBody(proof, '- [ ] Renders frame'), { onlyInIssue: [], onlyInProof: [] });
+assert.equal(buildLedger(proof, outcomes).entries[0]?.verdict, 'met');
+const waitUntil: WaitUntil = 'load';
+assert.ok(WAIT_UNTIL_VALUES.includes(waitUntil));
+assert.equal(typeof Browser.launch, 'function');
+const options: ReporterOptions = { dir: '.okproof' };
+assert.equal(typeof new Reporter(options).onBegin, 'function');
+assert.equal(countAssertions([{ category: 'expect' }]), 1);
+const model: ModelClient = new ScriptedModel([]);
+const verifyOptions: VerifyOptions = { model, baseUrl: 'http://example.invalid', waitUntil };
+assert.equal(verifyOptions.model, model);
+assert.match(criteriaHash(proof), /^[a-f0-9]+$/);
