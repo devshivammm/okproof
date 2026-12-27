@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { safeWriteFile } from './safe-write.js';
 import { join } from 'node:path';
 import { parseProof } from './proof.js';
-import { buildLedger, renderLedgerMarkdown, type Ledger, type TestOutcome } from './ledger.js';
+import { buildLedger, renderLedgerMarkdown, testngOtrMappingAmbiguity, type Ledger, type TestOutcome } from './ledger.js';
 import { publishToGitHub } from './github.js';
 import { evaluateGate } from './gate.js';
 import { sha256Hex } from './trust.js';
@@ -86,8 +86,11 @@ export async function finalize(outcomes: TestOutcome[], options: FinalizeOptions
     await safeWriteFile(join(dir, `ledger-${ledger.issue}.json`), JSON.stringify(ledger, null, 2));
     await safeWriteFile(join(dir, `ledger-${ledger.issue}.md`), renderLedgerMarkdown(ledger));
     const met = ledger.entries.filter((e) => e.verdict === 'met').length;
-    const unproven = ledger.entries.filter((e) => e.verdict === 'unproven').length;
-    const weakNote = unproven > 0 ? `, ${unproven} unproven (no assertions)` : '';
+    const unproven = ledger.entries.filter((e) => e.verdict === 'unproven');
+    const ambiguous = unproven.filter(e => testngOtrMappingAmbiguity(e)).length;
+    const weak = unproven.length - ambiguous;
+    const weakNote = (weak > 0 ? `, ${weak} unproven (no assertions)` : '') +
+      (ambiguous > 0 ? `, ${ambiguous} unproven (ambiguous TestNG OTR mapping)` : '');
     const short = ledger.entries.filter((e) => e.verdict === 'insufficient').length;
     const levelNote = short > 0 ? `, ${short} below the required evidence level` : '';
     lines.push(`okproof #${ledger.issue}: ${met}/${ledger.entries.length} criteria met${weakNote}${levelNote}, ${ledger.proven ? 'proven' : 'not proven'}`);

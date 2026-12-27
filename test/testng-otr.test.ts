@@ -10,7 +10,11 @@ import { cleanEnv } from './helpers/clean-env.js';
 import { runTool, tools } from '../src/mcp/tools.js';
 import { parseResults, loadResults } from '../src/results-merge.js';
 import { inspectResults } from '../src/results-meta.js';
-import { buildLedger, parseLedgerText } from '../src/ledger.js';
+import { buildLedger, parseLedgerText, renderLedgerMarkdown, EXPECTED_FAILURE } from '../src/ledger.js';
+import { buildCheckOutput } from '../src/checks.js';
+import { buildSarif } from '../src/sarif.js';
+import { finalize } from '../src/finalize.js';
+import { buildReportHtml } from '../src/report.js';
 import { parseProof } from '../src/proof.js';
 import { applyMapping, parseMapping } from '../src/mapping.js';
 
@@ -262,7 +266,7 @@ test('native empirical parameter identities and tolerated failures cannot hide m
     const params=parse(fixture('parameters-and-factory.'+view+'.xml'));
     const eur=mapped(params,'converts on EUR');
     assert.equal(buildLedger(proof,eur).entries[0]?.tests.length,2);
-    assert.equal(buildLedger(proof,eur).entries[0]?.verdict,'met');
+    assert.equal(buildLedger(proof,eur).entries[0]?.verdict,'unproven');
     assert.equal(buildLedger(proof,eur,{strictAssertions:true}).entries[0]?.verdict,'unproven');
     const normal=mapped(parse(fixture('outcomes.'+view+'.xml')),'throwsTheExpectedException');
     assert.equal(buildLedger(proof,normal).entries[0]?.verdict,'met');
@@ -276,4 +280,184 @@ test('native empirical parameter identities and tolerated failures cannot hide m
     assert.notEqual(contradicted,xml);
     assert.throws(()=>parse(contradicted),/TestNG OTR:.*disagree/);
   }
+});
+
+/** Synthetic two-invocation reductions of the genuine pinned success-percentage
+ * event fixture; not additional upstream runs. Keep each selected invocation's
+ * native status and attempt/result identity; remove the other complete nodes. */
+function twoRows(ids: readonly string[]): string {
+  let xml=fixture('success-percentage.events.xml');
+  for(const id of ['4','5','6','7']) if(!ids.includes(id)) {
+    xml=xml.replace(new RegExp('<e:started id="'+id+'"[\\s\\S]*?</e:started>\\n?'),'')
+      .replace(new RegExp('<e:finished id="'+id+'"[\\s\\S]*?</e:finished>\\n?'),'');
+  }
+  return xml.replaceAll('invocationCount="4"','invocationCount="2"');
+}
+
+test('TestNG OTR ambiguous title mapping preserves both observed verdicts in either order without granting proof',()=>{
+  for(const [ids,statuses,verdict] of [
+    [['4','5'],['failed','passed'],'failed'],
+    [['5','6'],['passed','failed'],'failed'],
+    [['5','7'],['passed','passed'],'unproven'],
+  ] as const){
+    const raw=parse(twoRows(ids));
+    const mapping=applyMapping(raw,parseMapping(JSON.stringify({'501.shared':['halfOfThemPass']})));
+    assert.deepEqual(raw.map(o=>o.status),statuses);
+    assert.equal(new Set(raw.map(o=>o.otrInvocationDigest)).size,2);
+    assert.ok(raw.every(o=>o.assertions===undefined && o.retryHistory?.length===1));
+    assert.deepEqual(mapping.outcomes.map(o=>o.status),statuses);
+    assert.deepEqual(mapping.outcomes.map(o=>o.retryHistory),raw.map(o=>o.retryHistory));
+    assert.deepEqual(mapping.outcomes.map(o=>o.otrInvocationDigest),raw.map(o=>o.otrInvocationDigest));
+    assert.ok(mapping.outcomes.every(o=>o.assertions===undefined));
+    for (const strictAssertions of [false,true]){
+      const ledger=buildLedger(proof,mapping.outcomes,{strictAssertions});
+      assert.equal(ledger.proven,false);
+      const entry=ledger.entries[0]!;
+      assert.equal(entry.verdict,verdict);
+      assert.equal(entry.tests.length,2);
+      assert.match(entry.reason??'',/ambiguous.*TestNG OTR/i);
+      assert.equal(parseLedgerText(JSON.stringify(ledger)).ok,true);
+    }
+  }
+  // Same-title rows in other formats retain their existing group policy.
+  const other=[{title:'halfOfThemPass',status:'passed'},{title:'halfOfThemPass',status:'passed'}];
+  assert.equal(buildLedger(proof,mapped(other,'halfOfThemPass')).entries[0]?.verdict,'met');
+});
+
+test('CLI and MCP report ambiguous TestNG OTR duplicate-title mapping, preserving failure precedence',async t=>{
+  const cwd=await mkdtemp(join(tmpdir(),'testng-otr-ambiguous-'));
+  t.after(()=>rm(cwd,{recursive:true,force:true}));
+  await mkdir(join(cwd,'.okproof'));
+  await writeFile(join(cwd,'.okproof','501.md'),'## #501 Neutral trial\n- [ ] {#shared} Required behavior\n');
+  await writeFile(join(cwd,'.okproof','mapping.json'),JSON.stringify({'501.shared':['halfOfThemPass']}));
+  const cli=fileURLToPath(new URL('../src/cli.js',import.meta.url));
+  const tool=tools.find(x=>x.name==='okproof_status')!;
+  for(const [ids,expected] of [
+    [['4','5'],'failed'],[['5','6'],'failed'],[['5','7'],'unproven'],
+  ] as const){
+    await writeFile(join(cwd,'report.xml'),twoRows(ids));
+    const r=spawnSync(process.execPath,[cli,'gate','--results','report.xml','--format','testng-otr','--json'],{cwd,encoding:'utf8',env:cleanEnv({}),timeout:30000});
+    assert.equal(r.status,1,r.stdout+r.stderr);
+    const gate=JSON.parse(r.stdout);
+    assert.equal(gate.dirs[0].ledgers[0].criteria[0].verdict,expected);
+    assert.equal(gate.dirs[0].ledgers[0].criteria[0].tests,2);
+    assert.match(gate.problems.join('\n'),/ambiguous.*TestNG OTR/i);
+    const statusResult=await runTool(tool,{results:'report.xml',format:'testng-otr',json:true},{cwd});
+    assert.notEqual(statusResult.isError,true);
+    const status=JSON.parse(statusResult.content[0].text);
+    assert.equal(status.done,false);
+    assert.equal(status.todo[0].verdict,expected);
+    assert.match(status.todo[0].action,/ambiguous.*TestNG OTR/i);
+  }
+});
+
+test('one retry history is one logical row, not an ambiguous title mapping',()=>{
+  for(const view of ['events','hierarchy']){
+    const raw=parse(fixture('retries.'+view+'.xml'));
+    const outcomes=mapped(raw,'recovers');
+    const entry=buildLedger(proof,outcomes).entries[0]!;
+    assert.equal(entry.verdict,'flaky');
+    assert.equal(entry.reason,undefined);
+    assert.equal(entry.tests.length,1);
+    assert.equal(entry.tests[0]?.ambiguousOtrClaims,undefined);
+    assert.equal(entry.tests[0]?.assertions,undefined);
+    assert.deepEqual(entry.tests[0]?.retryHistory,[{retry:0,status:'failed'},{retry:1,status:'passed'}]);
+  }
+});
+
+test('ambiguous TestNG OTR mapping remains conservative with quarantine and build assessments',()=>{
+  const raw=parse(fixture('identical-parallel-rows.events.xml'));
+  const outcomes=mapped(raw,'test');
+  const quarantined=outcomes.map(o=>o.status==='flaky'?{...o,quarantined:{owner:'fixture',expires:'2027-12-31'}}:o);
+  const l=buildLedger(proof,quarantined);
+  assert.equal(l.entries[0]?.verdict,'unproven');
+  assert.equal(l.entries[0]?.tests.length,2);
+  assert.equal(l.entries[0]?.quarantined?.length,1);
+  const saved=parseLedgerText(JSON.stringify(l));
+  assert.equal(saved.ok,true);
+  if(saved.ok){
+    const entry=saved.ledger.entries[0]!;
+    assert.ok(entry.tests.every(o=>o.ambiguousOtrClaims?.includes('501.shared')));
+    assert.ok(entry.tests.every(o=>o.assertions===undefined));
+    assert.deepEqual(entry.tests.map(o=>o.retryHistory),raw.map(o=>o.retryHistory));
+  }
+  const wrong=buildLedger(proof,quarantined,{run:{build:{ok:false,recorded:{source:'results',commit:'abcdef0'},expected:{commits:['0123456']},reason:'different revision'}}});
+  assert.equal(wrong.entries[0]?.verdict,'wrong-build');
+  assert.match(wrong.entries[0]?.reason??'',/different revision/);
+  const partial=buildLedger(proof,quarantined,{run:{partial:{partial:true,reasons:['interrupted report'],interrupted:[quarantined[0]!.title]}}});
+  assert.equal(partial.entries[0]?.verdict,'partial');
+  assert.match(partial.entries[0]?.reason??'',/cut off/);
+});
+
+test('TestNG OTR ambiguity is accurately labeled in annotations, SARIF and ledger Markdown',()=>{
+  const location=new Map([['501.shared',{file:'.okproof/501.md',line:2}]]);
+  for(const [ids,expected] of [[['5','7'],'unproven'],[['4','5'],'failed']] as const){
+    const ledger=buildLedger(proof,mapped(parse(twoRows(ids)),'halfOfThemPass'));
+    const groups=[{dir:'.okproof',ledgers:[ledger],proofLines:location}];
+    const annotation=buildCheckOutput(groups,{ok:false,problems:[]}).annotations[0]!;
+    const sarif=buildSarif(groups).runs[0]!.results[0]!;
+    assert.match(annotation.message,/Ambiguous TestNG OTR/);
+    assert.match(sarif.message.text,/Ambiguous TestNG OTR/);
+    assert.match(renderLedgerMarkdown(ledger),/Ambiguous TestNG OTR/);
+    if(expected==='unproven'){
+      assert.match(annotation.title,/UNPROVEN \(ambiguous mapping\)/);
+      assert.match(sarif.message.text,/UNPROVEN \(ambiguous mapping\)/);
+      assert.doesNotMatch(annotation.message,/asserted nothing/i);
+      assert.doesNotMatch(sarif.message.text,/no assertions/i);
+    }else {
+      assert.match(annotation.title,/FAILED/);
+      assert.match(annotation.message,/Failing:.*\(failed\)/);
+      assert.match(sarif.message.text,/Failing:.*\(failed\)/);
+    }
+  }
+  const flaky=buildLedger(proof,mapped(parse(fixture('identical-parallel-rows.events.xml')),'test'));
+  const markdown=renderLedgerMarkdown(flaky);
+  assert.match(markdown,/passed only on retry/i);
+  assert.match(markdown,/Ambiguous TestNG OTR/);
+  const group=[{dir:'.okproof',ledgers:[flaky],proofLines:location}];
+  assert.match(buildCheckOutput(group,{ok:false,problems:[]}).annotations[0]!.message,/Passed only on a retry/);
+  assert.match(buildCheckOutput(group,{ok:false,problems:[]}).annotations[0]!.message,/Ambiguous TestNG OTR/);
+  assert.match(buildSarif(group).runs[0]!.results[0]!.message.text,/Ambiguous TestNG OTR/);
+
+  // Generic no-assertion diagnostics are not changed.
+  const weak=buildLedger(proof,[{title:'weak [okproof:501.shared]',status:'passed',assertions:0}]);
+  const generic=[{dir:'.okproof',ledgers:[weak],proofLines:location}];
+  assert.match(buildCheckOutput(generic,{ok:false,problems:[]}).annotations[0]!.title,/UNPROVEN \(no assertions\)/);
+  assert.match(buildSarif(generic).runs[0]!.results[0]!.message.text,/UNPROVEN \(no assertions\)/);
+});
+
+test('ledger Markdown preserves a withheld expected-failure cause alongside OTR ambiguity',()=>{
+  // Synthetic combined diagnostic control, not a native producer result.
+  const rows=mapped(parse(twoRows(['4','5'])),'halfOfThemPass').map(o=>o.status==='failed'
+    ? {...o,status:EXPECTED_FAILURE,retryHistory:undefined}:o);
+  const entry=buildLedger(proof,rows);
+  assert.equal(entry.entries[0]?.verdict,'failed');
+  assert.match(entry.entries[0]?.reason??'',/withheld:.*test\.fail\(\)/);
+  assert.match(entry.entries[0]?.reason??'',/Ambiguous TestNG OTR/);
+  const markdown=renderLedgerMarkdown(entry);
+  assert.match(markdown,/withheld:.*test\.fail\(\)/);
+  assert.match(markdown,/Ambiguous TestNG OTR/);
+});
+
+test('finalize distinguishes ambiguous TestNG OTR from ordinary weak assertions in its summary',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'okproof-otr-finalize-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  await writeFile(join(dir,'501.md'),'## #501 Neutral trial\n- [ ] {#shared} Required behavior\n- [ ] {#weak} Other criterion\n');
+  const outcomes=[...mapped(parse(twoRows(['5','7'])),'halfOfThemPass'),{title:'weak [okproof:501.weak]',status:'passed',assertions:0}];
+  const result=await finalize(outcomes,{dir,github:false,run:{}});
+  assert.match(result.lines.join('\n'),/1 unproven \(ambiguous TestNG OTR mapping\)/);
+  assert.match(result.lines.join('\n'),/1 unproven \(no assertions\)/);
+  assert.doesNotMatch(result.lines.join('\n'),/2 unproven \(no assertions\)/);
+});
+
+test('HTML attention guidance isolates ambiguous criterion and preserves independent proof',()=>{
+  const two= parseProof('## #501 Neutral trial\n- [ ] {#shared} Required behavior\n- [ ] {#other} Independent behavior\n');
+  const outcomes=[...mapped(parse(twoRows(['5','7'])),'halfOfThemPass'),{title:'independent [okproof:501.other]',status:'passed',assertions:1}];
+  const ledger=buildLedger(two,outcomes);
+  assert.deepEqual(ledger.entries.map(e=>e.verdict),['unproven','met']);
+  // Saved ledger can omit optional evidence gaps: next step must still be accurate.
+  const saved={...ledger,entries:ledger.entries.map(e=>({...e,gaps:undefined}))};
+  const html=buildReportHtml([{label:'neutral',ledger:saved}]);
+  assert.match(html,/Next: Ambiguous TestNG OTR title mapping/);
+  assert.doesNotMatch(html,/Next: [^<]*(?:assertion|asserts nothing)/i);
 });

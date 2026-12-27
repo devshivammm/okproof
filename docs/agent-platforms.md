@@ -8,16 +8,16 @@ and how to apply it on the platforms that run agents unattended.
 
 | Exit code of `npx okproof gate --results <file>` | Meaning | What the agent does |
 | --- | --- | --- |
-| 0 | Every criterion is met | It may say the task is done. |
-| 1 | Not proven | Keep working. The output names each unmet criterion and what to do about it. |
+| 0 | Selected gate passed | It may report the task done. |
+| 1 | Not proven | Address the unmet criteria or independent gate blockers. |
 | 2 | Usage or read error (no results file, bad flag, unreadable proof file) | Fix the command or run the tests first; this is not a verdict. |
 
 For read-only local evaluation from a current report, call the MCP tool `okproof_status` with `{"results": "results.xml"}`
 (`okproof mcp`). Replace the path with one current JUnit XML or CTRF JSON report inside the working directory; for
-multiple reports use `okproof gate --results`. okproof 0.5.0 returns text from the status tool. Published 0.6.2 advertises the JSON option.
-On a version whose installed tool schema advertises `json` (including published 0.6.2), pass
+multiple reports and `go-json` or `robot-json` use CLI `gate --results`; those formats are not supported over MCP.
+When the installed schema advertises `json` (including published 0.6.2), pass
 `{"results": "results.xml", "json": true}` to get `{ done, met, total, todo: [{ issue, id, verdict, action, tag }], warnings }`,
-one remediation todo per unmet or independently gate-blocked criterion. If the ledger row is met but the gate fails an
+one todo per unmet criterion. In v0.6.3 this includes independent gate blockers. If a ledger row is met but the gate fails an
 independent check (for example a stale criterion tag hash), its todo uses the existing `failed` verdict with an explicitly
 labelled gate-blocker action; this is a gate failure, not a claim that the tagged test failed. Actions quote and bound repository-sourced diagnostics; the JSON warnings preserve their full detail. The row and `met` count still
 describe ledger evidence, not CI approval. Invalid tool arguments (including unknown keys and types that disagree with the
@@ -42,7 +42,7 @@ file, directory or bounded glob, not absolute/traversal/symlink paths. A bare `t
 `OKPROOF_LINT` does not silently enable MCP scans. When opted in, `strictRelevance` and `maxClaims` match
 `--strict-relevance` and `--max-claims`, but MCP callers cannot disable server-enforced strict relevance or relax a configured maximum; stricter limits remain allowed. Source-inferred assertions are static evidence,
 not observed runtime assertion counts; `OKPROOF_EXCLUDE_LINT_UPGRADED=1` still withholds them. Local status/explanation
-is not a substitute for a CI gate's base, holdout or other integration checks.
+does not replace CI base/holdout checks. `--require-complete-run` is CLI/Action only.
 
 Neither a results-based status call nor `okproof gate --results` needs to write a ledger. Use `okproof ingest <results>`
 only to persist evidence for a [local HTML report](github-action.md#ledger-artifact-and-report), the Claude Code
@@ -68,7 +68,7 @@ reads, or use this short form:
 A task is done only when `npx okproof gate --results <results file>` exits 0 after running the tests.
 - Read the criteria first: `npx okproof check`.
 - Tag each test with the criterion it proves: `[okproof:<id>]` in its title.
-- Exit 1: read the unmet criteria it lists, fix the code (never the criterion or the test's assertions), re-run.
+- Exit 1: address gate blockers; never weaken criteria or assertions. Re-run.
 - Never change proof criteria or policy without authorization.
 ```
 

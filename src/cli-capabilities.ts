@@ -16,7 +16,7 @@ const commands: Record<string, Command> = {
   'doctor': { requires: [], effects: ['read', 'run', 'network'], conditions: ['--no-network disables GitHub checks.'] },
   'draft': { requires: ['issue number', 'local issue body'], effects: ['read', 'write'], conditions: ['--dry-run previews files without writing them.'] },
   'explain': { requires: ['criterion ID', 'proof directory'], effects: ['read', 'run'], conditions: ['Fresh results can read both report and Git metadata.'] },
-  'export': { requires: ['ledger or directory, except metadata preview'], effects: ['read', 'write'], conditions: ['--out writes to a file.'] },
+  'export': { requires: ['ledger or directory, except metadata preview'], effects: ['read', 'write'], conditions: ['--out writes to a file.', 'The evidence-packet mode requires one ledger, --policy, and --max-bytes; writes stdout only, no --out.'] },
   'gate': { requires: ['proof directory', 'existing ledgers or result reports'], effects: ['read', 'write', 'run', 'network'],
     conditions: ['--sarif writes a file. --checks can publish a GitHub check in a configured Actions run. A base comparison uses Git.'],
     options: ['--allow-preexisting', '--allow-uncovered', '--strict-ids', '--sarif', '--require-verify', '--strict-relevance', '--max-claims'] },

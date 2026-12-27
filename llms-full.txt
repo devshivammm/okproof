@@ -664,16 +664,16 @@ and how to apply it on the platforms that run agents unattended.
 
 | Exit code of `npx okproof gate --results <file>` | Meaning | What the agent does |
 | --- | --- | --- |
-| 0 | Every criterion is met | It may say the task is done. |
-| 1 | Not proven | Keep working. The output names each unmet criterion and what to do about it. |
+| 0 | Selected gate passed | It may report the task done. |
+| 1 | Not proven | Address the unmet criteria or independent gate blockers. |
 | 2 | Usage or read error (no results file, bad flag, unreadable proof file) | Fix the command or run the tests first; this is not a verdict. |
 
 For read-only local evaluation from a current report, call the MCP tool `okproof_status` with `{"results": "results.xml"}`
 (`okproof mcp`). Replace the path with one current JUnit XML or CTRF JSON report inside the working directory; for
-multiple reports use `okproof gate --results`. okproof 0.5.0 returns text from the status tool. Published 0.6.2 advertises the JSON option.
-On a version whose installed tool schema advertises `json` (including published 0.6.2), pass
+multiple reports and `go-json` or `robot-json` use CLI `gate --results`; those formats are not supported over MCP.
+When the installed schema advertises `json` (including published 0.6.2), pass
 `{"results": "results.xml", "json": true}` to get `{ done, met, total, todo: [{ issue, id, verdict, action, tag }], warnings }`,
-one remediation todo per unmet or independently gate-blocked criterion. If the ledger row is met but the gate fails an
+one todo per unmet criterion. In v0.6.3 this includes independent gate blockers. If a ledger row is met but the gate fails an
 independent check (for example a stale criterion tag hash), its todo uses the existing `failed` verdict with an explicitly
 labelled gate-blocker action; this is a gate failure, not a claim that the tagged test failed. Actions quote and bound repository-sourced diagnostics; the JSON warnings preserve their full detail. The row and `met` count still
 describe ledger evidence, not CI approval. Invalid tool arguments (including unknown keys and types that disagree with the
@@ -698,7 +698,7 @@ file, directory or bounded glob, not absolute/traversal/symlink paths. A bare `t
 `OKPROOF_LINT` does not silently enable MCP scans. When opted in, `strictRelevance` and `maxClaims` match
 `--strict-relevance` and `--max-claims`, but MCP callers cannot disable server-enforced strict relevance or relax a configured maximum; stricter limits remain allowed. Source-inferred assertions are static evidence,
 not observed runtime assertion counts; `OKPROOF_EXCLUDE_LINT_UPGRADED=1` still withholds them. Local status/explanation
-is not a substitute for a CI gate's base, holdout or other integration checks.
+does not replace CI base/holdout checks. `--require-complete-run` is CLI/Action only.
 
 Neither a results-based status call nor `okproof gate --results` needs to write a ledger. Use `okproof ingest <results>`
 only to persist evidence for a [local HTML report](github-action.md#ledger-artifact-and-report), the Claude Code
@@ -724,7 +724,7 @@ reads, or use this short form:
 A task is done only when `npx okproof gate --results <results file>` exits 0 after running the tests.
 - Read the criteria first: `npx okproof check`.
 - Tag each test with the criterion it proves: `[okproof:<id>]` in its title.
-- Exit 1: read the unmet criteria it lists, fix the code (never the criterion or the test's assertions), re-run.
+- Exit 1: address gate blockers; never weaken criteria or assertions. Re-run.
 - Never change proof criteria or policy without authorization.
 ```
 
@@ -3382,7 +3382,7 @@ Source file: docs/results-formats.md
 | Playwright JSON (`--reporter=json`) | an object with `suites` and `config` or `stats` | `playwright-json` |
 
 Notes: these adapters do not import assertion counts; JUnit's unknown-count rules apply.
-TestNG JUnit may lose case IDs, assertions and retry data. Experimental `--format testng-otr` reads one event OR hierarchy report with `https://testng.org/otr/experimental/0.1.0`, not general OTR. Complete producer IDs/history required; recovery stays flaky, assertions unknown. Map reported titles explicitly. No mixed reports; numeric or same-format baseline. Incomplete reports block; retain runner exit.
+Experimental `--format testng-otr`: one event or hierarchy report (TestNG draft 0.1.0 only), complete IDs/history required. Duplicate-title mapping is unproven even if all rows pass; retries stay flaky, assertions unknown. One visible row cannot prove completeness. [TestNG mapping limits](recipes/testng-otr-mapping.md). No mixed reports; numeric or same-format baseline; retain runner exit.
 Experimental `--format junit-otr` reads one JUnit Platform 1.14.5 Open Test Reporting 0.2.0 event or converted hierarchy report. Leaf display-name claims and direct JUnit `@Tag("okproof:7.1")` claims survive; inherited metadata tags are excluded by default (even if redundantly declared by the leaf), and container claims count only with explicit suite tag scope. Native unique IDs preserve distinct rows inside the report, not cross-run retry or assertion evidence. Ordinary pass/fail/skipped/aborted results are preserved; incomplete structures, contradictory terminal success details, unsupported descriptors, non-successful containers and excessive aggregate ancestry expansion are refused. Keep the runner exit status, use one report view per invocation, and use a numeric or same-format baseline. This is not generic OTR; TestNG retains its separate reader.
 Explicit `--format go-json`: one buffered `go test -json -count=1` stdout file, no globs or repeats. Package and exact test name identify results; assertion counts, source and retries are unknown. Map names explicitly; same names across packages may both match. Open lifecycles, build or unattributed package failures and malformed streams reject. Ignore attributes; mixed benchmark/profiling runs are unsupported. Keep the runner exit; missing whole packages are unknown.
 TAP reads leaf tests in indented subtest blocks (Node TAP13 headers, or bare TAP14 nesting). Tags on parent groups count only with `--tag-scope suite`; skipped/TODO or incomplete subtests never become passing evidence from a group summary. Ambiguous indented test-like output is not promoted to evidence. Empty Node suites remain nonpassing group outcomes.

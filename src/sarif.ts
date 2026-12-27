@@ -1,7 +1,7 @@
 // SARIF 2.1.0 output for `okproof gate --sarif <file>`: one result per criterion that is not met, located at its line in
 // the proof file, with the claiming test (when lint found it) as a related location. GitHub code scanning shows these
 // next to other alerts. Pure: the caller supplies the locations.
-import { verdictLabel, type LedgerEntry } from './ledger.js';
+import { entryVerdictLabel, testngOtrMappingAmbiguity, type LedgerEntry } from './ledger.js';
 import { repoPath, type CheckGroup } from './checks.js';
 
 export const SARIF_SCHEMA = 'https://json.schemastore.org/sarif-2.1.0.json';
@@ -24,12 +24,14 @@ export interface SarifLog {
 const oneLine = (s: string): string => [...s].map((c) => (c < ' ' ? ' ' : c)).join('');
 
 function messageOf(issue: string, e: LedgerEntry): string {
-  const base = `Criterion ${e.id} of #${issue} is ${verdictLabel(e.verdict)}: ${oneLine(e.text)}`;
+  const base = `Criterion ${e.id} of #${issue} is ${entryVerdictLabel(e)}: ${oneLine(e.text)}`;
+  const ambiguity = ['failed','flaky','unproven'].includes(e.verdict) && testngOtrMappingAmbiguity(e);
+  const detail = ambiguity ? `. ${ambiguity}` : '';
   const bad = e.tests.filter((t) => t.status !== 'passed').map((t) => `${oneLine(t.title)} (${t.status})`);
-  if (bad.length > 0) return `${base}. Failing: ${bad.join('; ')}`;
+  if (bad.length > 0) return `${base}. Failing: ${bad.join('; ')}${detail}`;
   if (e.verdict === 'insufficient') return `${base}. Evidence E${e.level ?? 0} of the E${e.required ?? 0} it requires`;
   if (e.tests.length === 0) return `${base}. No test claims it; tag one with [okproof:${e.id}]`;
-  return base;
+  return base + detail;
 }
 
 /** The SARIF log for every criterion that is not met. Criteria with no known proof-file line are left out (SARIF needs a location). */

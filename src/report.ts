@@ -12,7 +12,7 @@ import { safeWriteFile } from './safe-write.js';
 import { ledgerSourceLabels } from './ledger-source-labels.js';
 import { join } from 'node:path';
 import { MAX_RESULTS_BYTES } from './junit.js';
-import { assertionEvidenceLabels, validateLedger, type Ledger, type LedgerEntry } from './ledger.js';
+import { assertionEvidenceLabels, validateLedger, testngOtrMappingAmbiguity, type Ledger, type LedgerEntry } from './ledger.js';
 import { WIDE_CLAIM_NOTE_ABOVE, wideClaims } from './wide-claims.js';
 import { blockingReason, needsLiveCheck } from './decision.js';
 
@@ -126,6 +126,10 @@ function reportDecision(ledger: Ledger): string {
 
 function attentionNextStep(entry: LedgerEntry & { verdict: Exclude<LedgerEntry['verdict'], 'met'> }): string {
   if (entry.verdict === 'partial') return NEXT_STEP.partial;
+  if (entry.verdict === 'unproven') {
+    const ambiguity = testngOtrMappingAmbiguity(entry);
+    if (ambiguity) return ambiguity;
+  }
   if (entry.gaps?.[0] !== undefined) return entry.gaps[0];
   if (entry.verdict === 'failed') {
     // Respect only the quarantine disposition recorded in this saved ledger;

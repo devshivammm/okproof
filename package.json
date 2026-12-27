@@ -1,6 +1,6 @@
 {
   "name": "okproof",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "mcpName": "io.github.okproof/okproof",
   "description": "Prove agent-written pull requests against their acceptance criteria. Works with Playwright Test or any runner that writes JUnit XML.",
   "license": "Apache-2.0",

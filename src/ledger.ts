@@ -50,6 +50,8 @@ export interface TestOutcome {
   allureHistoryDigest?: string;
   /** Digest of producer-reported run + logical invocation IDs; only when attempt history is complete. */
   otrInvocationDigest?: string;
+  /** Criterion IDs whose explicit title mapping matched distinct visible TestNG OTR invocations. */
+  ambiguousOtrClaims?: string[];
   /** Domain-separated digest of a producer-reported case within one native report; display only, never grades or merges proof. */
   nativeCaseDigest?: string;
   /** Tags reported by the explicit native Robot reader. Only exact criterion tags map to claims. */
@@ -140,6 +142,12 @@ export function isWeak(outcome: TestOutcome, strict = false): boolean {
   return outcome.assertions === 0 || (strict && outcome.assertions === undefined);
 }
 
+export function testngOtrMappingAmbiguity(entry: Pick<LedgerEntry, 'id' | 'tests'>): string | undefined {
+  return entry.tests.some(t => t.ambiguousOtrClaims?.includes(entry.id))
+    ? 'Ambiguous TestNG OTR title mapping matches multiple visible logical invocations; a title alone cannot identify an individual row. Use distinct reported titles to map the intended test'
+    : undefined;
+}
+
 export function buildLedger(proof: ProofFile, outcomes: TestOutcome[], options: LedgerOptions = {}): Ledger {
   const strict = options.strictAssertions === true;
   // Index outcomes by claimed id once (linear), instead of re-parsing every title for every criterion.
@@ -156,6 +164,7 @@ export function buildLedger(proof: ProofFile, outcomes: TestOutcome[], options: 
     // A quarantined flaky test is set aside: it never counts as evidence, so it can never be a criterion's only proof.
     const setAside = all.filter((t) => t.status === 'flaky' && t.quarantined !== undefined);
     const tests = setAside.length > 0 ? all.filter((t) => !(t.status === 'flaky' && t.quarantined !== undefined)) : all;
+    const mappingAmbiguity = testngOtrMappingAmbiguity({ id: c.id, tests: all });
     let verdict: Verdict = 'untested';
     const weak = tests.filter((t) => t.status === 'passed' && (isWeak(t, strict) || (options.excludeLintUpgraded === true && t.assertionsFrom === 'lint'))).map((t) => t.title);
     const upgraded = tests.filter((t) => t.status === 'passed' && t.assertionsFrom === 'lint').map((t) => t.title);
@@ -164,7 +173,7 @@ export function buildLedger(proof: ProofFile, outcomes: TestOutcome[], options: 
       // A flaky pass is not proof: every claiming test must pass cleanly. Flaky alone is its own verdict; anything else not passed is failed.
       if (!tests.every((t) => t.status === 'passed')) verdict = tests.every((t) => t.status === 'passed' || t.status === 'flaky') ? 'flaky' : 'failed';
       // Silence is not proof: a pass that asserted nothing proves nothing.
-      else if (weak.length === tests.length) verdict = 'unproven';
+      else if (mappingAmbiguity || weak.length === tests.length) verdict = 'unproven';
       else verdict = 'met';
     }
     // A criterion with no tagged test can rest on a manual tester record (read only under the acceptManual policy).
@@ -182,8 +191,10 @@ export function buildLedger(proof: ProofFile, outcomes: TestOutcome[], options: 
     if (setAside.length > 0) entry.quarantined = setAside.map((t) => ({ title: t.title, owner: t.quarantined!.owner, expires: t.quarantined!.expires }));
     const expected = tests.filter((t) => t.status === EXPECTED_FAILURE);
     if (expected.length > 0) entry.reason = `withheld: ${expected.map((t) => JSON.stringify(t.title)).join(', ')} ${expected.length === 1 ? 'is' : 'are'} marked test.fail()/test.fixme()/test.skip(), and JUnit reports an expected failure as a pass; remove the annotation or read results with the okproof Playwright reporter`;
+    if (mappingAmbiguity) entry.reason = entry.reason ? `${entry.reason}; ${mappingAmbiguity}` : mappingAmbiguity;
     if (interrupted) entry.reason = `the report ends inside the test ${JSON.stringify(cut[0]!.title)}, so its pass cannot be trusted: the run was cut off`;
-    if (grade.gaps.length > 0) entry.gaps = grade.gaps;
+    if (grade.gaps.length > 0) entry.gaps = verdict === 'unproven' && mappingAmbiguity
+      ? [mappingAmbiguity, ...grade.gaps.slice(1)] : grade.gaps;
     if (weak.length > 0) entry.weak = weak;
     if (upgraded.length > 0) entry['lint-upgraded'] = upgraded;
     if (options.adversarial?.get(c.id)?.redFirst === true) entry.redFirst = true;
@@ -215,6 +226,12 @@ export function assertNever(value: never): never {
 /** Human label for a verdict, shared by the markdown ledger and other renderers. */
 export function verdictLabel(verdict: Verdict): string {
   return MARK[verdict] ?? String(verdict);
+}
+
+/** A title-attribution failure is not a claim that assertions did not run. */
+export function entryVerdictLabel(entry: LedgerEntry): string {
+  return entry.verdict === 'unproven' && testngOtrMappingAmbiguity(entry)
+    ? 'UNPROVEN (ambiguous mapping)' : verdictLabel(entry.verdict);
 }
 
 /**
@@ -316,12 +333,17 @@ export function renderLedgerMarkdown(ledger: Ledger, options: RenderLedgerOption
       if ((e.verdict === 'partial' || e.verdict === 'wrong-build' || (e.verdict === 'failed' && e.reason?.startsWith('withheld:'))) && e.reason) evidence = e.reason;
       if (e.verdict === 'insufficient' && e.gaps?.[0]) evidence = `needs E${e.required}: ${e.gaps.slice(0, Math.max(1, (e.required ?? 0) - (e.level ?? 0))).join('; then ')}`;
       if (e.verdict === 'flaky') evidence = `passed only on retry: ${e.tests.filter((t) => t.status === 'flaky').map((t) => t.title).join(', ')}`;
+      const mappingAmbiguity = testngOtrMappingAmbiguity(e);
+      if (mappingAmbiguity && e.verdict === 'unproven') evidence = mappingAmbiguity;
+      else if (mappingAmbiguity && (e.verdict === 'failed' || e.verdict === 'flaky') && !evidence.includes(mappingAmbiguity)) {
+        evidence = [evidence === '—' ? '' : evidence, mappingAmbiguity].filter(Boolean).join('; ');
+      }
       const provenance = assertionEvidenceLabels(e);
       if (provenance.length) evidence = [evidence === '—' ? '' : evidence, ...provenance].filter(Boolean).join('; ');
       if (options.evidenceUrl && evidence !== '—') evidence = `[${safeCell(evidence)}](${options.evidenceUrl})`;
       else evidence = safeCell(evidence);
       const level = e.level === undefined || e.required === undefined ? '—' : formatLevel(e.level, e.required);
-      return `| ${safeCell(`${e.id} ${e.text}`)} | ${MARK[e.verdict]} | ${level} | ${evidence} |`;
+      return `| ${safeCell(`${e.id} ${e.text}`)} | ${entryVerdictLabel(e)} | ${level} | ${evidence} |`;
     }),
     '',
     'Levels: E0 claimed · E1 a tagged test passed · E2 solid test · E3 survived adversarial verification · E4 proven in CI.',
@@ -478,6 +500,7 @@ function check(value: unknown, problems: string[]): void {
         optStr(t.evidence, `${where}.tests[${j}].evidence`);
         if (t.nativeCaseDigest !== undefined && !(typeof t.nativeCaseDigest === "string" && /^[0-9a-f]{64}$/.test(t.nativeCaseDigest))) problems.push(`${where}.tests[${j}].nativeCaseDigest must be a lowercase SHA-256 digest`);
         if (t.otrInvocationDigest !== undefined && !(typeof t.otrInvocationDigest === 'string' && /^[0-9a-f]{64}$/.test(t.otrInvocationDigest))) problems.push(`${where}.tests[${j}].otrInvocationDigest must be a lowercase SHA-256 digest`);
+        strList(t.ambiguousOtrClaims, `${where}.tests[${j}].ambiguousOtrClaims`);
         if (t.allureHistoryDigest !== undefined && !(typeof t.allureHistoryDigest === 'string' && /^[0-9a-f]{64}$/.test(t.allureHistoryDigest))) problems.push(`${where}.tests[${j}].allureHistoryDigest must be a lowercase SHA-256 digest`);
         if (t.assertions !== undefined && !(typeof t.assertions === 'number' && Number.isInteger(t.assertions) && t.assertions >= 0)) problems.push(`${where}.tests[${j}].assertions must be a whole number`);
         if (t.failureDiagnostic !== undefined && (t.status !== 'failed' || !validFailureDiagnostic(t.failureDiagnostic))) problems.push(`${where}.tests[${j}].failureDiagnostic is not a supported failure marker`);

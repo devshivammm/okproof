@@ -16,7 +16,7 @@ import { describePolicy, policyFromEnv } from '../policy.js';
 import { lintTests, MAX_GLOB_CHARS } from '../lint.js';
 import { renderSuggestions, suggestTests } from '../suggest.js';
 import { explainCriterion } from '../explain.js';
-import { parseLedgerText, type Ledger, type LedgerEntry, type Verdict } from '../ledger.js';
+import { parseLedgerText, testngOtrMappingAmbiguity, type Ledger, type LedgerEntry, type Verdict } from '../ledger.js';
 import { evaluateGate, staleness } from '../gate.js';
 import { ledgersFromResults, type LintRequest } from '../trust.js';
 import { strictRelevanceFindings } from '../gate-run.js';
@@ -354,6 +354,8 @@ async function readLedger(dirAbs: string, issue: string, warnings: string[]): Pr
 
 // Status is remediation guidance, not an inference that assertions did or did not run.
 function unprovenStatusAction(entry: LedgerEntry): string {
+  const ambiguity = testngOtrMappingAmbiguity(entry);
+  if (ambiguity) return ambiguity;
   const weak = entry.tests.filter((t) => t.status === 'passed' && (!entry.weak?.length || entry.weak.includes(t.title)));
   const names = (tests: typeof weak) => tests.map((t) => quoteData(t.title)).join(', ');
   const unknown = weak.filter((t) => t.assertions === undefined);
@@ -501,7 +503,7 @@ const okproof_status: ToolDefinition = {
           next.push(`${e.id} (insufficient, ${formatLevel(e.level ?? 0, e.required ?? 0)}): ${quoteData(e.text)} — ${action}. The tests alone are not enough for this criterion.`);
           todo.push({ issue: p.proof.issue, id: e.id, verdict: e.verdict, text: e.text, action, tag: `[okproof:${e.id}]` });
         } else if (e.verdict !== 'met') {
-          const why =
+          const baseWhy =
             e.verdict === 'failed'
               ? failedStatusAction(e)
               : e.verdict === 'flaky'
@@ -513,6 +515,8 @@ const okproof_status: ToolDefinition = {
               : e.verdict === 'unproven'
                 ? unprovenStatusAction(e)
                 : 'no passing test claims it; write one and tag its title';
+          const ambiguity = testngOtrMappingAmbiguity(e);
+          const why = ambiguity && (e.verdict === 'failed' || e.verdict === 'flaky') ? `${baseWhy}; ${ambiguity}` : baseWhy;
           next.push(`${e.id} (${e.verdict}): ${quoteData(e.text)} — ${why}. Tag: [okproof:${e.id}]`);
           todo.push({ issue: p.proof.issue, id: e.id, verdict: e.verdict, text: e.text, action: why, tag: `[okproof:${e.id}]` });
         }

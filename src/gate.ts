@@ -6,7 +6,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MAX_PROOF_BYTES, parseProof, readJsonFileSafe, readProofFileSafe, type ProofFile } from './proof.js';
-import { assertNever, parseLedgerText, type Ledger, type Verdict } from './ledger.js';
+import { assertNever, parseLedgerText, testngOtrMappingAmbiguity, type Ledger, type Verdict } from './ledger.js';
 import { criteriaHash, readVerifyFile } from './verify/ledger.js';
 import { techniqueFindings } from './techniques.js';
 import { redFirstFindings } from './red-first-gate.js';
@@ -376,7 +376,12 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
     if (unmet.length > 0) {
       for (const c of unmet) {
         const e = entries.get(c.id);
+        const mappingAmbiguity = e && testngOtrMappingAmbiguity(e);
         const rowProblem = (message: string, verdict: Verdict, level?: EvidenceLevel, required?: EvidenceLevel, detail?: string) => {
+          if (mappingAmbiguity && ['failed','flaky','unproven'].includes(verdict)) {
+            message += ` ${mappingAmbiguity}.`;
+            detail = mappingAmbiguity;
+          }
           problems.push(message);
           options.observeRowProblem?.(message, c.id, verdict, level, required, detail);
         };
@@ -393,6 +398,10 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
             break;
           }
           case 'unproven': {
+            if (mappingAmbiguity) {
+              rowProblem(`#${proof.issue} criterion ${c.id} is unproven: ${c.text}`, e.verdict);
+              break;
+            }
             const advice = weakAssertionGuidance(e.tests, e.weak);
             const label = advice.recordedZeroOnly ? 'UNPROVEN (no assertions)' : 'UNPROVEN (insufficient assertion evidence)';
             rowProblem(`#${proof.issue} criterion ${c.id} is ${label}: ${advice.text}. ${c.text}`, e.verdict);

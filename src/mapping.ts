@@ -129,6 +129,11 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
   const missingFile = new Set<number>();
   const differentFile = new Set<number>();
   const extra = new Map<number, string[]>();
+  // Track only explicit title selectors over complete TestNG OTR identities.
+  // Each matching row keeps its native outcome; ambiguous attribution is a
+  // separate criterion-scoped marker, not a rewritten status/assertion count.
+  const otrMatches = new Map<number, number[]>();
+  const ambiguousOtrClaims = new Map<number, Set<string>>();
   outcomes.forEach((o, i) => {
     const exact = o.title.trim();
     const stripped = o.title.replace(/\s*\[okproof:[^\]]*\]/g, '').trim();
@@ -149,6 +154,11 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
         continue;
       }
       hit.add(k);
+      if ('title' in m && o.otrInvocationDigest !== undefined) {
+        const rows = otrMatches.get(k);
+        if (rows) rows.push(i);
+        else otrMatches.set(k, [i]);
+      }
       const tag = `[okproof:${m.id}]`;
       if (o.title.includes(tag)) continue;
       const list = extra.get(i) ?? [];
@@ -156,6 +166,15 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
       extra.set(i, list);
     }
   });
+  for (const [k, rows] of otrMatches) {
+    if (new Set(rows.map(i => outcomes[i]!.otrInvocationDigest)).size < 2) continue;
+    const id = mapping.entries[k]!.id;
+    for (const i of rows) {
+      const ids = ambiguousOtrClaims.get(i);
+      if (ids) ids.add(id);
+      else ambiguousOtrClaims.set(i, new Set([id]));
+    }
+  }
   for (const [k, m] of mapping.entries.entries()) {
     if (hit.has(k)) continue;
     if ('runnerIdentity' in m) {
@@ -175,5 +194,14 @@ export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outco
       lines.push(`${prefix} no test with that title ran.`);
     }
   }
-  return { outcomes: outcomes.map((o, i) => (extra.has(i) ? { ...o, title: `${o.title} ${extra.get(i)!.join(' ')}` } : o)), lines };
+  return { outcomes: outcomes.map((o, i) => {
+    const tags = extra.get(i);
+    const ambiguous = ambiguousOtrClaims.get(i);
+    if (!tags && !ambiguous) return o;
+    return {
+      ...o,
+      ...(tags ? { title: `${o.title} ${tags.join(' ')}` } : {}),
+      ...(ambiguous ? { ambiguousOtrClaims: [...new Set([...(o.ambiguousOtrClaims ?? []), ...ambiguous])] } : {}),
+    };
+  }), lines };
 }

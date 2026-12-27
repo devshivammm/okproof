@@ -8,9 +8,46 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-27
+
 ### Added
 
+- Add optional pinned-key Ed25519 result receipts binding completed report bytes and length to an explicit commit and nonce; authenticity does not prove test execution, assertions, or freshness independently.
 - Explicit experimental JUnit Platform OTR 0.2.0 event/hierarchy reader with native case identities, leaf-only default claims and conservative lifecycle validation. Assertion counts and retry history remain unknown.
+- Add an advisory test-plan command that recommends tagged tests from explicit changed-path links and falls back to the full suite on uncertain impact.
+- Record opt-in, claim-only GitLab, Azure Pipelines, CircleCI and Bitbucket job identity in ledger, gate JSON and doctor output without treating those environment variables as authenticated test evidence.
+- Add the opt-in offline `ci-diagnose` command for exact-job interruption and unattributed CTRF report observations, separate from acceptance and CI verdicts.
+- Add opt-in native Robot result JSON, exact Allure history mapping, bounded failure markers in explain and review, structured usage errors for check, gate and explain, and an installed CLI capability inventory.
+- Export deterministic, byte-bounded advisory evidence context packets from an explicit ledger and caller-supplied policy, with prioritized criteria, provenance and exact-entry delta omission.
+- Add opt-in `gate --expected-shards` warnings from native Playwright JSON shard metadata without changing verdicts or defaults.
+- Add a named, non-release fast contributor test subset without retries; full CI and publication checks are unchanged.
+- Add an explicit single-file native Go test JSON reader preserving package/test identity and rejecting incomplete or ambiguous streams.
+- MCP protocol 2025-06-18 now advertises and returns validated structured criteria, status and explanation data, preserves text and older protocols, and supports explicit repository-confined source lint on fresh status/explain results using matching strict policy and assertion provenance.
+- Read explicit single-file native NUnit 3/4 XML and Cucumber Messages 28.1 NDJSON with conservative execution, status, identity and completeness handling; do not infer missing assertions or retries.
+- Add an opt-in paired CTRF ingestion benchmark with balanced process order, recorded effect bounds and advisory uncertainty reporting. (#229)
+- Add an opt-in run-level gate for explicit aborts, truncation and baseline deficits, without treating ambiguous legacy summary counts as proof of incompleteness.
+- Add an opt-in strict command environment with exact operator-selected passthrough, preserving the default scrub and command-consent gates.
+
+### Changed
+
+- Document an executable enterprise acceptance-evidence walkthrough, dated project activity, and consistent product positioning across the README and documentation site.
+- Extend the pinned experimental TestNG OTR conformance fixtures to cover both representations for all eight scenarios, including parameter identities and tolerated failures.
+- Tighten experimental TestNG OTR title mappings: when a title matches multiple distinct visible logical invocations, all-clean results remain unproven instead of met; failed or recovered/flaky outcomes still block. v0.6.2 could mark an all-clean same-title group met, and this change can make previously passing checks non-passing. Do not use duplicate display titles to claim individual rows; a single visible row cannot establish that filtered or omitted rows ran. Attempt histories and assertion counts are preserved; non-TestNG group mappings are unchanged.
+- Explain unmatched asserting source evidence in CLI and MCP without increasing an unknown assertion count or changing the proof verdict.
+- Clarify installed export capability prerequisites and stdout behavior for evidence-packet mode, and document independent gate blockers and CLI-only native reader/policy scope for agents.
+
+### Fixed
+
+- Accept newline-separated Action results paths and globs while keeping policy environment values single-line. Validate differential proof’s single result path before worktree execution and expose the existing optional tests-list gate manifest through an Action input.
+- Warn on explicit evidence flags that have no effect on the chosen command, preserving JSON and exit behavior. Honor migrate-ids --tests scope and preflight complete, confined proof and test write plans before mutation.
+- Expose the existing shallow-history base-tip comparison warning in gate JSON without changing the comparison or verdict.
+- Treat explicit JUnit testcase nonexecution statuses as skipped, including native GoogleTest suppressed cases without a skipped child, while retaining failed-child precedence and ordinary run statuses.
+- Preserve exact and delimited runner-suite mapping matches without attaching a criterion to an unrelated testcase whose name merely ends in the mapped title.
+- Render untrusted autolink-shaped references as literal text in local Markdown reports, without changing canonical evidence.
+- MCP status now retains criterion-specific gate blockers and actionable remediation without changing ledger verdicts or counts, and quotes and bounds newly surfaced textual and remediation diagnostics as data while retaining full JSON warnings. Declared MCP input argument schemas reject unknown keys, missing required arguments, and invalid types before invoking any tool; suggest limits match the documented 1–20 integer range.
+- Report strict relevance failures as blocking JSON, SARIF and check-run diagnostics, improve word matching for CJK criteria, and recognize narrowly defined weak expression-bodied assertions.
+- Preserve existing incomplete-run advisories in matrix and MCP status structured JSON without altering verdicts, stderr or human/HTML matrix output; keep fresh result-file diagnostic warnings available in MCP status and explanation.
+- Recognize buffered TAP subtest results as leaf evidence instead of treating a group summary as an executed assertion; preserve skipped/TODO and failed subtests and explicit suite-level tag scope.
 
 ## [0.6.2] - 2026-12-26
 

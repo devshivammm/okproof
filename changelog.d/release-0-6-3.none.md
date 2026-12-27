@@ -1,0 +1,1 @@
+Prepare the owner-approved compatible-additive v0.6.3 release as an explicit pre-1.0 version-classification exception; retain verified published installation references and defer unready contributions.

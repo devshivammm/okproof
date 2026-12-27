@@ -7,7 +7,7 @@
 // could still break it. It is labelled "unit-level" when no claiming test
 // points at a trace, screenshot or video (nothing shows a browser was involved),
 // and "test-only" otherwise. A criterion at E3 or E4 is not listed.
-import type { Ledger, LedgerEntry } from './ledger.js';
+import { testngOtrMappingAmbiguity, type Ledger, type LedgerEntry } from './ledger.js';
 import { weakAssertionGuidance } from './evidence.js';
 
 const ORDER = ['met', 'failed', 'wrong-build', 'flaky', 'partial', 'insufficient', 'unproven', 'untested'] as const;
@@ -38,6 +38,8 @@ export function blockingReason(ledger: Ledger): string | undefined {
   const weak = by('unproven');
   if (weak.length > 0) {
     const entry = weak[0]!;
+    const ambiguity = testngOtrMappingAmbiguity(entry);
+    if (ambiguity) return `criterion ${entry.id}: ${ambiguity}.`;
     const advice = weakAssertionGuidance(entry.tests, entry.weak);
     return advice.recordedZeroOnly
       ? `criterion ${entry.id} has tests with zero recorded qualifying assertions.`

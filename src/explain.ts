@@ -11,7 +11,7 @@ import type { EvidenceLevel } from './evidence.js';
 import { formatLevel, weakAssertionGuidance } from './evidence.js';
 import { UNMATCHED_ASSERTING_SOURCE } from './lint.js';
 import { staleness } from './gate.js';
-import { assertionOriginResolver, parseLedgerText, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
+import { assertionOriginResolver, parseLedgerText, testngOtrMappingAmbiguity, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
 import { policyFromEnv } from './policy.js';
 import { parseProof, readJsonFileSafe, readProofFileSafe, type Criterion, type ProofFile } from './proof.js';
 import type { TagScope } from './tag-scope.js';
@@ -33,6 +33,8 @@ export function whyVerdict(entry: LedgerEntry | undefined, criterion: Pick<Crite
       return `${record}${levels} ${entry.gaps?.[0] ?? ''}`.trim();
     }
   }
+  const ambiguity = testngOtrMappingAmbiguity(entry);
+  const ambiguitySuffix = ambiguity ? ` ${ambiguity}.` : '';
   const notPassed = entry.tests.filter((t) => t.status !== 'passed');
   switch (entry.verdict) {
     case 'met': {
@@ -56,11 +58,12 @@ export function whyVerdict(entry: LedgerEntry | undefined, criterion: Pick<Crite
     }
     case 'failed':
       return notPassed.length > 0
-        ? `${notPassed.length} of ${entry.tests.length} claiming test${entry.tests.length === 1 ? '' : 's'} did not pass (${notPassed.map((t) => `${t.status}: ${t.title}`).join('; ')}). Every claiming test must pass.`
+        ? `${notPassed.length} of ${entry.tests.length} claiming test${entry.tests.length === 1 ? '' : 's'} did not pass (${notPassed.map((t) => `${t.status}: ${t.title}`).join('; ')}). Every claiming test must pass.${ambiguitySuffix}`
         : 'a verifier refutation (confirmed by replay) fails this criterion even though its tests passed.';
     case 'flaky':
-      return `its tests passed only after a retry (${notPassed.map((t) => t.title).join('; ')}). A flaky pass is not proof: fix the test, or quarantine it with an owner and an expiry and gate with --allow-quarantined.`;
+      return `its tests passed only after a retry (${notPassed.map((t) => t.title).join('; ')}). A flaky pass is not proof: fix the test, or quarantine it with an owner and an expiry and gate with --allow-quarantined.${ambiguitySuffix}`;
     case 'unproven':
+      if (ambiguity) return `${ambiguity}.`;
       return `The claiming tests passed, but did not establish qualifying assertion evidence: ${weakAssertionGuidance(entry.tests, entry.weak).text}.`;
     case 'untested':
       return `no test title carries [okproof:${criterion.id}]. Tag a test, or run okproof suggest to find candidates.`;
@@ -97,7 +100,7 @@ export interface Explained {
 export function explainEntry(proof: ProofFile, criterion: Criterion, entry: LedgerEntry | undefined, source: Explained['source']): Explained {
   // Reword a saved E1 gap from recorded evidence without changing its stored grade or ledger.
   const gaps = entry?.gaps ?? [];
-  const displayedGaps = entry?.verdict === 'unproven' && entry.level === 1 && gaps.length > 0
+  const displayedGaps = entry?.verdict === 'unproven' && entry.level === 1 && gaps.length > 0 && !testngOtrMappingAmbiguity(entry)
     ? [weakAssertionGuidance(entry.tests, entry.weak, true).text, ...gaps.slice(1)] : gaps;
   return {
     schemaVersion: EXPLAIN_JSON_VERSION,
@@ -118,7 +121,9 @@ export function explainEntry(proof: ProofFile, criterion: Criterion, entry: Ledg
 export function renderExplained(x: Explained): string[] {
   const lines = [`${x.id}  ${x.text}`];
   const level = x.level !== undefined && x.required !== undefined ? `   evidence ${formatLevel(x.level, x.required)}` : '';
-  const label = x.verdict === 'unproven' && !weakAssertionGuidance(x.tests).recordedZeroOnly
+  const label = x.verdict === 'unproven' && x.why.startsWith('Ambiguous TestNG OTR title mapping')
+    ? 'UNPROVEN (ambiguous mapping)'
+    : x.verdict === 'unproven' && !weakAssertionGuidance(x.tests).recordedZeroOnly
     ? 'UNPROVEN (insufficient assertion evidence)'
     : x.verdict === 'unknown' ? 'unknown' : verdictLabel(x.verdict as LedgerEntry['verdict']);
   lines.push(`verdict: ${label}${level}   (from ${x.source === 'results' ? 'the results you passed' : x.source === 'committed-ledger' ? 'the committed ledger file, which may be stale or hand-written' : 'no ledger'})`);

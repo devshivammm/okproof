@@ -12,7 +12,7 @@ import { join, relative, resolve } from 'node:path';
 import { REPO_PATTERN, renderReport, truncateAtRow, type RunEnv } from './comment.js';
 import { apiBase, type GitHubEnv } from './github.js';
 import { resilientFetch } from './http.js';
-import { assertNever, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
+import { assertNever, entryVerdictLabel, testngOtrMappingAmbiguity, type Ledger, type LedgerEntry } from './ledger.js';
 
 export const CHECK_NAME = 'okproof';
 /** GitHub accepts at most 50 annotations per request. */
@@ -101,12 +101,15 @@ const oneLine = (s: string): string => [...s].map((c) => (c < ' ' ? ' ' : c)).jo
 
 function entryMessage(e: LedgerEntry): string {
   const bad = e.tests.filter((t) => t.status !== 'passed').map((t) => `${oneLine(t.title)} (${t.status})`);
+  const ambiguity = testngOtrMappingAmbiguity(e);
+  const detail = ambiguity ? `\n${ambiguity}` : '';
   switch (e.verdict) {
     case 'failed':
-      return `${oneLine(e.text)}\nFailing: ${bad.join('; ') || 'a verifier refutation'}`;
+      return `${oneLine(e.text)}\nFailing: ${bad.join('; ') || 'a verifier refutation'}${detail}`;
     case 'flaky':
-      return `${oneLine(e.text)}\nPassed only on a retry: ${bad.join('; ')}. A flaky pass is not proof.`;
+      return `${oneLine(e.text)}\nPassed only on a retry: ${bad.join('; ')}. A flaky pass is not proof.${detail}`;
     case 'unproven':
+      if (ambiguity) return `${oneLine(e.text)}\n${ambiguity}`;
       return `${oneLine(e.text)}\nThe tagged tests passed but asserted nothing: ${(e.weak ?? e.tests.map((t) => t.title)).map(oneLine).join('; ')}`;
     case 'wrong-build':
     case 'partial':
@@ -142,7 +145,7 @@ export function buildCheckOutput(groups: CheckGroup[], gate: { ok: boolean; prob
           start_line: Math.max(1, at.line),
           end_line: Math.max(1, at.line),
           annotation_level: 'failure',
-          title: clip(`#${l.issue} ${e.id}: ${verdictLabel(e.verdict)}`, 255),
+          title: clip(`#${l.issue} ${e.id}: ${entryVerdictLabel(e)}`, 255),
           message: clip(entryMessage(e), 60_000),
         });
       }

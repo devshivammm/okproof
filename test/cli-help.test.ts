@@ -193,6 +193,8 @@ test('installed capabilities expose mode-specific effects without touching the p
   assert.ok(lookup('verify').effects.includes('network'));
   assert.ok(lookup('doctor').options.includes('--no-network'));
   assert.ok(lookup('verify-findings').options.includes('--json-out'));
+  assert.match(lookup('export').conditions.join(' '), /evidence-packet.*one ledger.*--policy.*--max-bytes.*stdout.*no --out/i);
+  assert.deepEqual(lookup('export').effects, ['read', 'write']);
   // Check the installed inventory independently of the shared applicability table.
   const policies = {
     '--strict-assertions': ['ingest', 'gate', 'explain', 'review', 'matrix'],
