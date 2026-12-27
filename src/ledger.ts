@@ -6,6 +6,8 @@ import { retryHistoryForStatus, type RetryAttempt } from './retry-history.js';
 import { claimedCriteria, type ProofFile } from './proof.js';
 import { applyRunAssessment, type BuildCheck, type RunAssessment } from './build-identity.js';
 import { renderDecision } from './decision.js';
+import { testngOtrMappingAmbiguity } from './mapping-ambiguity.js';
+export { testngOtrMappingAmbiguity } from './mapping-ambiguity.js';
 import { isPre } from './techniques.js';
 import { DEFAULT_MIN_LEVEL, formatLevel, gradeEvidence, requiredLevel, type Adversarial, type CiContext, type EvidenceLevel } from './evidence.js';
 
@@ -140,12 +142,6 @@ export interface LedgerOptions {
 /** A test is weak when it is known to assert nothing (or, in strict mode, when that is not known). */
 export function isWeak(outcome: TestOutcome, strict = false): boolean {
   return outcome.assertions === 0 || (strict && outcome.assertions === undefined);
-}
-
-export function testngOtrMappingAmbiguity(entry: Pick<LedgerEntry, 'id' | 'tests'>): string | undefined {
-  return entry.tests.some(t => t.ambiguousOtrClaims?.includes(entry.id))
-    ? 'Ambiguous TestNG OTR title mapping matches multiple visible logical invocations; a title alone cannot identify an individual row. Use distinct reported titles to map the intended test'
-    : undefined;
 }
 
 export function buildLedger(proof: ProofFile, outcomes: TestOutcome[], options: LedgerOptions = {}): Ledger {

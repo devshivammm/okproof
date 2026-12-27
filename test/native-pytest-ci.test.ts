@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
-const guarded = "if: matrix.os == 'ubuntu-latest' && matrix.node == 22";
+const designated = "matrix.os == 'ubuntu-latest' && matrix.node == 22";
 
 function step(name: string): string {
   const start = workflow.indexOf('      - name: ' + name + '\n');
@@ -16,9 +16,18 @@ function step(name: string): string {
 test('native pytest CI is isolated to the existing Ubuntu Node 22 job after its normal suite', () => {
   const setup = step('Set up Python for native pytest regressions');
   const native = step('Run native pytest regressions without skips');
-  assert.ok(workflow.indexOf('- run: npm test') < workflow.indexOf(setup));
+  const build = step('Build compiled package');
+  const suite = step('Run full test suite');
+  assert.ok(workflow.indexOf(build) < workflow.indexOf(suite));
+  assert.ok(workflow.indexOf(suite) < workflow.indexOf(setup));
   assert.ok(workflow.indexOf(setup) < workflow.indexOf(native));
-  assert.ok(setup.includes(guarded) && native.includes(guarded));
+  assert.match(build, /id: build[\s\S]*run: npm run build/);
+  assert.match(suite, /id: suite[\s\S]*run: node scripts\/test\.mjs/);
+  for (const block of [setup, native]) {
+    assert.ok(block.includes(designated));
+    assert.ok(block.includes("!cancelled() && steps.build.outcome == 'success'"));
+  }
+  assert.ok(native.includes("steps.native-python.outcome == 'success'"));
   assert.match(setup, /uses: actions\/setup-python@[a-f0-9]{40}/);
   assert.match(setup, /update-environment: false/);
   assert.match(setup, /python-version: '3\.12'/);

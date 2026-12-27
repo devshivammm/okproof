@@ -671,6 +671,7 @@ and how to apply it on the platforms that run agents unattended.
 For read-only local evaluation from a current report, call the MCP tool `okproof_status` with `{"results": "results.xml"}`
 (`okproof mcp`). Replace the path with one current JUnit XML or CTRF JSON report inside the working directory; for
 multiple reports and `go-json` or `robot-json` use CLI `gate --results`; those formats are not supported over MCP.
+okproof 0.5.0 returns text from the status tool.
 When the installed schema advertises `json` (including published 0.6.2), pass
 `{"results": "results.xml", "json": true}` to get `{ done, met, total, todo: [{ issue, id, verdict, action, tag }], warnings }`,
 one todo per unmet criterion. In v0.6.3 this includes independent gate blockers. If a ledger row is met but the gate fails an
