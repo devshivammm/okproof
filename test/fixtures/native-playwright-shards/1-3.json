@@ -1,0 +1,1 @@
+{"config":{"version":"1.66.1","shard":{"current":1,"total":3}},"suites":[{"title":"a.spec.mjs","file":"a.spec.mjs","specs":[{"title":"alpha [okproof:901.1]","file":"a.spec.mjs","tests":[{"expectedStatus":"passed","status":"expected","results":[{"status":"passed","retry":0}]}]}]}]}

@@ -27,6 +27,7 @@ export function completeHelp(usage: string): string {
     if (line.startsWith('  okproof suggest ')) {
       line = line.replace('[--json]', '[--max <n>] [--json] (candidates per criterion: 1..20, default 3)');
     }
+    if (line.startsWith('  okproof gate ')) line += ' [--expected-shards N]';
     if (evidenceCommands.test(line)) line += ' [--strict-assertions]';
     if (line.startsWith('  okproof review ')) return line + ' (requires Git checkout; uses source lint; exit 0 means diagnosis completed, not proof passed)';
     if (line.startsWith('  okproof matrix ')) return line + ' (uses source lint)';

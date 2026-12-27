@@ -24,6 +24,7 @@ import { MAX_RESULTS_BYTES, parseJUnit, hasOpenTestReportingRoot, testngReportKi
 import { MAX_TESTS_PER_ENTRY, type TestOutcome } from './ledger.js';
 import { MAX_GLOB_CHARS, globMatch } from './lint.js';
 import { readResultsFileWithSize } from './results-file.js';
+import { shardWarnings, type ShardObservation } from './result-shards.js';
 import { MAX_STREAM_BYTES, streamResultsIfLarge } from './results-stream.js';
 
 export const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
@@ -116,6 +117,8 @@ export interface LoadedResults {
   metas: ResultsMeta[];
   /** Things worth telling the user about the files themselves, one line each. */
   warnings: string[];
+  /** Separate advisory inventory diagnostics; never feed these into criterion evaluation. */
+  shardWarnings?: string[];
 }
 
 const hasGlob = (s: string): boolean => s.includes('*') || s.includes('?');
@@ -326,7 +329,7 @@ function testngWarning(report: TestNGReportKind | undefined, file: string): stri
 /** Reads, parses and merges every file the specs name. */
 export async function loadResults(
   specs: string[],
-  opts: { format?: string; cwd?: string; literal?: boolean } = {},
+  opts: { format?: string; cwd?: string; literal?: boolean; expectedShards?: number } = {},
   limits: ResultInputLimits = DEFAULT_INPUT_LIMITS,
 ): Promise<LoadedResults> {
   const cwd = opts.cwd ?? process.cwd();
@@ -338,6 +341,7 @@ export async function loadResults(
   if (opts.format === JUNIT_OTR_FORMAT && paths.length !== 1) throw new Error('JUnit Platform OTR accepts exactly one report file; do not merge event and hierarchy views.');
   if (opts.format === TESTNG_OTR_FORMAT && paths.length !== 1) throw new Error('TestNG OTR experimental mode accepts exactly one report file; do not merge event and hierarchy views.');
   if ((opts.format === NUNIT_FORMAT || opts.format === CUCUMBER_MESSAGES_FORMAT) && paths.length !== 1) throw new Error('Native NUnit/Cucumber Messages mode accepts exactly one report file.');
+  const inventory: Array<{ path: string; shard: ShardObservation }> = [];
   const parts: TestOutcome[][] = [];
   const metas: ResultsMeta[] = [];
   const files: ResultsFileRecord[] = [];
@@ -346,6 +350,8 @@ export async function loadResults(
   let bufferedTotal = 0;
   for (const p of paths) {
     const rel = slashes(relative(cwd, p));
+    const observation: (typeof inventory)[number] | undefined = opts.expectedShards === undefined ? undefined : { path: rel, shard: undefined };
+    if (observation) inventory.push(observation);
     const checkRunBytes = (bytes: number): void => {
       if (total + bytes > limits.runBytes) {
         throw new Error(`Combined test results exceed the ${byteLimit(limits.runBytes)} limit while reading ${rel}. Split the run or drop noisy output (system-out).`);
@@ -399,7 +405,9 @@ export async function loadResults(
     }
     parts.push(parseResults(text, p, opts.format));
     try {
-      metas.push(inspectResults(text, p, opts.format));
+      const meta = inspectResults(text, p, opts.format, observation !== undefined);
+      if (observation) observation.shard = meta.shard;
+      metas.push(meta);
     } catch {
       /* parseResults already accepted the file; a failed inspection only means no build identity */
     }
@@ -408,7 +416,7 @@ export async function loadResults(
   const digest = files.length === 1 ? files[0]!.sha256 : sha256Hex(files.map((f) => `${f.path}:${f.sha256}`).join('\n'));
   // A single native array still needs identity reconciliation; preserve the legacy fast path otherwise.
   const outcomes = parts.length === 1 && !parts[0]!.some(row => row.allureHistoryDigest !== undefined) ? parts[0]! : mergeOutcomes(parts);
-  return { outcomes, files, sourcePaths: paths, digest, metas, warnings };
+  return { outcomes, files, sourcePaths: paths, digest, metas, warnings, ...(opts.expectedShards === undefined ? {} : { shardWarnings: shardWarnings(inventory, opts.expectedShards) }) };
 }
 
 /** Where this run came from. Values are read from the environment as given; they are only ever recorded, never used to build a URL. */

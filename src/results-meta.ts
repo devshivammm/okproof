@@ -12,6 +12,7 @@ import { readTag, skipDeclaration, MAX_RESULTS_BYTES, hasOpenTestReportingRoot }
 import { readResultsFile } from './results-file.js';
 import { streamResultsIfLarge } from './results-stream.js';
 import { convertExtraFormat } from './formats.js';
+import type { ShardObservation } from './result-shards.js';
 import { parseGoJson, GO_JSON_FORMAT } from './go-json.js';
 import { parseJUnitOtr, JUNIT_OTR_FORMAT } from './junit-otr.js';
 import { parseRobotJson, ROBOT_JSON_FORMAT } from './robot-json.js';
@@ -34,6 +35,8 @@ export interface ResultsMeta {
   /** Build identity carried by the file itself. */
   commit?: string;
   url?: string;
+  /** Native Playwright JSON shard identity, only requested by the opt-in gate check. */
+  shard?: ShardObservation;
 }
 
 const TRUTHY = new Set(['true', '1', 'yes']);
@@ -141,7 +144,7 @@ export function inspectCtrf(text: string): ResultsMeta {
 }
 
 /** Same format guess as parseResults: an explicit format, else .json or a leading "{" means CTRF. */
-export function inspectResults(text: string, file: string, format?: string): ResultsMeta {
+export function inspectResults(text: string, file: string, format?: string, inspectShard = false): ResultsMeta {
   if (format === GO_JSON_FORMAT) return parseGoJson(text).meta;
   if (format === ROBOT_JSON_FORMAT) return parseRobotJson(text).meta;
   if (format === JUNIT_OTR_FORMAT) return parseJUnitOtr(text).meta;
@@ -151,8 +154,13 @@ export function inspectResults(text: string, file: string, format?: string): Res
   if (hasNunitRoot(text)) throw new Error('NUnit native XML requires explicit --format nunit.');
   if (looksLikeCucumberMessages(text)) throw new Error('Cucumber Messages requires explicit --format cucumber-messages.');
   if (hasOpenTestReportingRoot(text)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported. JUnit Platform reports use --format junit-otr.');
-  const extra = convertExtraFormat(text, file, format);
-  if (extra) return inspectCtrf(JSON.stringify(extra));
+  const extra = convertExtraFormat(text, file, format, inspectShard);
+  if (extra) {
+    const { playwrightShard, ...report } = extra;
+    const meta = inspectCtrf(JSON.stringify(report));
+    if (playwrightShard !== undefined) meta.shard = playwrightShard;
+    return meta;
+  }
   const kind = format ?? (file.toLowerCase().endsWith('.json') || text.trimStart().startsWith('{') ? 'ctrf' : 'junit');
   return kind === 'ctrf' ? inspectCtrf(text) : inspectJUnit(text);
 }
