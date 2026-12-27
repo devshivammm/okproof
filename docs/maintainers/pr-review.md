@@ -3,8 +3,7 @@
 Use Codex as a second reviewer, not as a merge gate. Keep the existing
 required checks and code-owner review. The repository's
 [review rules](../../AGENTS.md#code-review-rules) define which regressions
-matter most. The [local review skill](../../.agents/skills/okproof-pr-review/SKILL.md)
-uses those same rules for a read-only review in a Codex checkout.
+matter most. Use these rules for read-only review in a Codex checkout.
 
 ## Enable native review
 
