@@ -6,8 +6,10 @@ import { retryHistoryForStatus, type RetryAttempt } from './retry-history.js';
 import { claimedCriteria, type ProofFile } from './proof.js';
 import { applyRunAssessment, type BuildCheck, type RunAssessment } from './build-identity.js';
 import { renderDecision } from './decision.js';
+import { MAX_TESTS_PER_ENTRY } from './result-limits.js';
 import { testngOtrMappingAmbiguity } from './mapping-ambiguity.js';
 export { testngOtrMappingAmbiguity } from './mapping-ambiguity.js';
+export { MAX_TESTS_PER_ENTRY } from './result-limits.js';
 import { isPre } from './techniques.js';
 import { DEFAULT_MIN_LEVEL, formatLevel, gradeEvidence, requiredLevel, type Adversarial, type CiContext, type EvidenceLevel } from './evidence.js';
 
@@ -348,8 +350,6 @@ export function renderLedgerMarkdown(ledger: Ledger, options: RenderLedgerOption
 }
 
 const MAX_ENTRIES = 5_000;
-/** Also bounds conservative native-case expansion before criterion mapping is applied. */
-export const MAX_TESTS_PER_ENTRY = 1_000;
 const MAX_STRING = 10_000;
 const MAX_LIST = 1_000;
 const MAX_PROBLEMS = 20;

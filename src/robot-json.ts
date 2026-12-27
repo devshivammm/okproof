@@ -1,6 +1,7 @@
 // Explicit adapter for final native Robot Framework 7.3.2 test-run JSON.
 import { MAX_RESULTS_BYTES, oneLine } from './junit.js';
-import { MAX_TESTS_PER_ENTRY, type TestOutcome } from './ledger.js';
+import { MAX_TESTS_PER_ENTRY } from './result-limits.js';
+import type { TestOutcome } from './ledger.js';
 import type { ResultsMeta } from './results-meta.js';
 
 export const ROBOT_JSON_FORMAT = 'robot-json' as const;
