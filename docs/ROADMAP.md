@@ -1,19 +1,19 @@
 # Roadmap
 
-Intentions in priority order, not promises. The live discussion is in the issue tracker; open an issue to argue for a change. A change to a decision recorded in [adr/](adr/) needs a new ADR. What is already built is in the [changelog](../CHANGELOG.md).
+Plans, not promises. See [v1 readiness #451](https://github.com/okproof/okproof/issues/451) and the [incremental milestones](https://github.com/okproof/okproof/milestones). Discuss changes in issues; [adr/](adr/) changes need a new ADR. Delivered work: [changelog](../CHANGELOG.md).
 
 ## Now (0.x hardening)
 
 - Keep the gate honest: forged or stale evidence must never lift a criterion.
-- One argument parser and command table for every command (strict flags exist on `check` and `verify`).
-- Publish the launchers (PyPI, crates.io, container image) from CI; they are built on every pull request.
-- Register npm trusted publishing, so no long-lived token exists (the release workflow is ready).
+- Unify argument parsing and command tables (strict flags exist on `check` and `verify`).
+- Draft v1 [proof-record fixtures](spec/fixtures/README.md) and reader tests shipped by v0.6.2; improve conformance, not stability claims.
+- npm trusted publishing worked for v0.6.2. CI builds/tests Python, Rust and Docker launchers; registry publication from CI remains planned.
+- Treat candidate features as unpublished until verified.
 
 ## Next
 
 - Live issue readers for GitLab, Bitbucket, Jira and Linear (file exports are read today).
-- A published benchmark of the verifier, with opt-in live-API tests.
-- Conformance fixtures for the proof record specification ([spec/](spec/acceptance-proof-record.md)).
+- A published verifier benchmark with opt-in live-API tests.
 - A criterion-quality lint; a status badge for adopter repositories.
 
 ## Later, not built
@@ -24,7 +24,7 @@ Intentions in priority order, not promises. The live discussion is in the issue 
 
 ## Toward 1.0
 
-1.0 means the file formats (proof file, ledger, JSON output) are frozen with a deprecation window of at least two minor releases, the public API in `src/index.ts` is trimmed to what is documented, and at least one independent reviewer has been through the security-relevant code. Until then, expect minor versions to change behaviour; every change is in [CHANGELOG.md](../CHANGELOG.md), with a Breaking heading when it breaks something.
+No fixed date. Review compatibility and follow [release policy](../RELEASING.md): before v1, compatible fixes are patches; meaningful new capabilities or breaking changes require a minor release. v1 freezes proof, ledger and JSON formats, limits the public API to documented exports, and requires independent security-relevant review. Document migrations and at least two minor releases of deprecation; verify the exact candidate and published package. Readiness, not patch count.
 
 ## Not planned
 

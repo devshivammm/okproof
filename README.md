@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/evidence-gate/logo-dark.svg">
-    <img src="docs/assets/evidence-gate/logo-light.svg" alt="okproof" width="320">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/okproof/okproof/v0.6.2/docs/assets/evidence-gate/logo-dark.svg">
+    <img src="https://raw.githubusercontent.com/okproof/okproof/v0.6.2/docs/assets/evidence-gate/logo-light.svg" alt="" width="240">
   </picture>
 </p>
 
@@ -9,56 +9,22 @@
 
 **Ship with evidence, not assumptions.**
 
-A green build can still miss a requirement.
+A green build can still miss a requirement. okproof links acceptance criteria for AI-agent-written software to test results: what passed, failed, or was never tested.
 
-okproof is an open-source acceptance-evidence layer for AI-agent-generated software. It links acceptance criteria to recorded test results, showing what passed, what failed, and what was never tested.
+[Stable release 0.6.2](https://github.com/okproof/okproof/releases/tag/v0.6.2) · Node.js 20+ · [Apache-2.0](https://github.com/okproof/okproof/blob/v0.6.2/LICENSE)
 
-[![npm](https://img.shields.io/npm/v/okproof.svg)](https://www.npmjs.com/package/okproof)
-[![CI](https://github.com/okproof/okproof/actions/workflows/ci.yml/badge.svg)](https://github.com/okproof/okproof/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/okproof/okproof.svg)](LICENSE)
-
-[Enterprise demo](#enterprise-rollout) · [Quick start](#quick-start) · [Test runners](#bring-your-own-tests) · [CI](#in-ci) · [Agents](#use-with-coding-agents) · [Docs](#documentation)
-
-<a name="see-it-in-action"></a>
-<a name="enterprise-rollout"></a>
-
-## Enterprise rollout: see the acceptance gap
-
-A fictional multi-tenant feature-flag service exercises tenant authorization, deterministic allocation, idempotency, competing revisions, emergency kill and ordered audit history. The same six acceptance criteria are checked against real native JUnit results on the published **okproof 0.6.2**.
-
-[![Enterprise rollout recorded results: omitted check, runner exit 0 and gate exit 1; corrected checks, both exit 0; regression, both exit 1. A separate strict assertions control blocks with gate exit 1.](docs/assets/enterprise-rollout-poster.png)](docs/assets/enterprise-rollout-demo.mp4)
-
-**[Watch the 30-second recorded walkthrough (1080p MP4)](docs/assets/enterprise-rollout-demo.mp4)** · [Run the enterprise example and read the transcript](examples/enterprise-rollout/README.md)
-
-| Observed run | Native runner | Acceptance gate |
-| --- | --- | --- |
-| Emergency-kill check omitted | 5/5 passed, exit 0 | 5/6 met, exit 1 |
-| Missing check restored | 6/6 passed, exit 0 | 6/6 met, exit 0 |
-| Emergency-kill latch deliberately removed | 5/6 passed, exit 1 | 5/6 met, exit 1 |
-| Strict assertions control | 6/6 passed, exit 0 | 0/6 met, exit 1 |
-
-The first three runs use compatibility mode; the native JUnit reporter does not provide assertion counts. The separate strict run therefore blocks, rather than pretending the counts are known. These local runs do not compare criteria against a base branch and do not prove deployment or all possible behaviors. The video is a silent editorial replay of captured commands and output excerpts; the linked example includes the full record and reproduction steps.
-
-### A smaller first example
-
-![Five requirements checked by okproof: three met, one failed and one untested](docs/assets/demo.svg)
-
-**NOT DONE · 3 met · 1 failed · 1 untested**
-
-A note disappears after reload. Export has no test. The gate exits 1, even though the agent claimed all five requirements were done. [Run the demo](examples/demo/README.md) or [read the ledger](examples/demo/out/ledger-101.md). The demo uses deliberate defects and a scripted verifier.
+[Quick start](#quick-start) · [Enterprise walkthrough](#enterprise-rollout) · [Test runners](#bring-your-own-tests) · [CI](#in-ci) · [Coding agents](#use-with-coding-agents) · [Docs](#documentation)
 
 <a name="what-proven-means-exactly"></a>
 <a name="evidence-levels"></a>
-
-> [!IMPORTANT]
-> Strict mode does not count unknown assertion counts unless supported source lint supplies evidence. Lint is a heuristic, not a runtime count. The CLI's compatibility default can accept unknown counts; a known-zero count cannot supply proof. Manual evidence is explicit opt-in. A passing gate is not proof of correctness. CI trust requires fresh job results, CODEOWNERS and required review. See [what okproof trusts](docs/trust.md).
-
 <a name="quick-start-30-seconds"></a>
 <a name="install"></a>
 
+> **Important:** Strict mode does not count unknown assertion counts unless supported source lint supplies evidence. Lint is a heuristic, not a runtime count. The CLI's compatibility default can accept unknown counts; a known-zero count cannot supply proof. Manual evidence is explicit opt-in. A passing gate is not proof of correctness. CI trust requires fresh job results, CODEOWNERS and required review. See [what okproof trusts](https://github.com/okproof/okproof/blob/v0.6.2/docs/trust.md).
+
 ## Quick start
 
-Use Node.js 22+ for this example. No browser or API key needed.
+Node.js 22+; no browser or API key needed.
 
 ```bash
 mkdir okproof-first-proof
@@ -110,6 +76,28 @@ npx okproof report --out proof.html .okproof
 
 Open `proof.html` to inspect the local ledger. A fresh gate does not need a saved ledger.
 
+<a name="see-it-in-action"></a>
+<a name="enterprise-rollout"></a>
+
+## Enterprise rollout: see the acceptance gap
+
+Six fictional feature-flag requirements checked against native JUnit results on **okproof 0.6.2**.
+
+![Recorded enterprise rollout: missing evidence and regression block the gate; corrected evidence passes.](https://raw.githubusercontent.com/okproof/okproof/3c20994c346181ab4088e844e08b43d23dfe6aa2/docs/assets/enterprise-rollout-poster.png)
+
+| Observed run | Runner | Gate |
+| --- | --- | --- |
+| Emergency-kill test omitted | 5/5 pass, exit 0 | 5/6 met, exit 1 |
+| Missing test restored | 6/6 pass, exit 0 | 6/6 met, exit 0 |
+| Latch deliberately removed | 5/6 pass, exit 1 | 5/6 met, exit 1 |
+| Strict assertions | 6/6 pass, exit 0 | 0/6 met, exit 1 |
+
+The first three runs use compatibility mode with unknown assertion counts; the strict control blocks. These fixtures do not prove deployment, all behavior or base-branch verification. [Watch the recorded walkthrough (30s, MP4)](https://raw.githubusercontent.com/okproof/okproof/3c20994c346181ab4088e844e08b43d23dfe6aa2/docs/assets/enterprise-rollout-demo.mp4) · [Reproduce and inspect the captured transcript](https://github.com/okproof/okproof/blob/3c20994c346181ab4088e844e08b43d23dfe6aa2/examples/enterprise-rollout/README.md). The video is a silent replay of recorded output.
+
+### A smaller first example
+
+Deliberate-defect [note demo](https://github.com/okproof/okproof/blob/v0.6.2/examples/demo/README.md) (3 met, 1 failed, 1 untested; exit 1). [Read the ledger](https://github.com/okproof/okproof/blob/v0.6.2/examples/demo/out/ledger-101.md).
+
 <a name="how-it-works"></a>
 <a name="what-makes-okproof-useful"></a>
 <a name="how-okproof-thinks"></a>
@@ -119,29 +107,27 @@ Open `proof.html` to inspect the local ledger. A fresh gate does not need a save
 
 ## Bring your own tests
 
-Keep your existing runner. Give okproof the results and a criterion tag.
-
-- **Playwright:** [native okproof reporter](docs/recipes/playwright.md) (counts `expect` steps and detects retries). Plain Playwright JUnit can hide retry passes.
-- **JUnit:** [Vitest, Jest, pytest, Cypress, Go and other producers](docs/recipes/e2e-junit.md).
-- **CTRF, TAP, TRX and more:** [results formats](docs/results-formats.md) · [all recipes](docs/recipes/README.md).
+- **Playwright:** [native okproof reporter](https://github.com/okproof/okproof/blob/v0.6.2/docs/recipes/playwright.md) (counts `expect` steps and detects retries). Plain Playwright JUnit can hide retry passes.
+- **JUnit:** [Vitest, Jest, pytest, Cypress, Go and other producers](https://github.com/okproof/okproof/blob/v0.6.2/docs/recipes/e2e-junit.md).
+- **CTRF, TAP, TRX and more:** [results formats](https://github.com/okproof/okproof/blob/v0.6.2/docs/results-formats.md).
 
 <a name="ci-integration"></a>
 
 ## In CI
 
-For an existing Playwright project with proof 142, scaffold a starter workflow:
+For existing Playwright tests and proof 142, scaffold a workflow:
 
 ```bash
 npx okproof init --issue 142 --title "Toy palette" --workflow --runner playwright
 ```
 
-Pick your runner and reuse your proof's issue number. Review the workflow, protect the proof files and workflow with CODEOWNERS and required reviews, and make the gate a required check. CI must evaluate fresh results from its own test run, not a committed ledger.
+Use your runner and issue number. Protect proof and workflow files with CODEOWNERS and required review. Require the gate on fresh CI results, not a committed ledger.
 
-[GitHub Action](docs/github-action.md) · [Fork pull requests](docs/fork-pull-requests.md)
+[GitHub Action](https://github.com/okproof/okproof/blob/v0.6.2/docs/github-action.md) · [Fork pull requests](https://github.com/okproof/okproof/blob/v0.6.2/docs/fork-pull-requests.md)
 
 ## Use with coding agents
 
-Run `okproof mcp` through a compatible client's stdio configuration:
+MCP stdio configuration:
 
 ```json
 {
@@ -154,7 +140,7 @@ Run `okproof mcp` through a compatible client's stdio configuration:
 }
 ```
 
-Use fresh results in the gate. `init --agents` scaffolds instructions; Claude Code hooks provide local feedback. Neither replaces CI enforcement.
+`init --agents` scaffolds instructions; hooks give local feedback. Neither replaces fresh CI enforcement.
 
 <a name="okproof-definition-of-done"></a>
 
@@ -182,13 +168,13 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 
 </details>
 
-[Agent setup](docs/agent-platforms.md) · [Claude Code hooks](docs/agent-hooks.md)
+[Agent setup](https://github.com/okproof/okproof/blob/v0.6.2/docs/agent-platforms.md) · [Claude Code hooks](https://github.com/okproof/okproof/blob/v0.6.2/docs/agent-hooks.md)
 
 ## Documentation
 
-- [Proof files and the gate](docs/proof-files-and-gate.md) · [Evidence levels](docs/evidence-levels.md) · [Assertions](docs/assertion-proof.md)
-- [Differential and revert checks](docs/differential-and-revert.md) · [Browser verifier](docs/verifier.md) · [Known limits](docs/known-limits.md)
-- [Full documentation](docs/README.md) · [Web reference](https://okproof.github.io/okproof/) · [Roadmap](docs/ROADMAP.md)
+- [Recipes](https://github.com/okproof/okproof/blob/v0.6.2/docs/recipes/README.md) · [Assertions](https://github.com/okproof/okproof/blob/v0.6.2/docs/assertion-proof.md) · [Differential/revert](https://github.com/okproof/okproof/blob/v0.6.2/docs/differential-and-revert.md) · [Browser verifier](https://github.com/okproof/okproof/blob/v0.6.2/docs/verifier.md)
+- [Proof files and the gate](https://github.com/okproof/okproof/blob/v0.6.2/docs/proof-files-and-gate.md) · [Evidence levels](https://github.com/okproof/okproof/blob/v0.6.2/docs/evidence-levels.md) · [Known limits](https://github.com/okproof/okproof/blob/v0.6.2/docs/known-limits.md)
+- [Docs index](https://github.com/okproof/okproof/blob/v0.6.2/docs/README.md) · [Web reference](https://okproof.github.io/okproof/) · [Roadmap](https://github.com/okproof/okproof/blob/v0.6.2/docs/ROADMAP.md)
 
 <a name="what-we-are-building-toward"></a>
 <a name="project"></a>
@@ -197,6 +183,6 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 
 ---
 
-Examples use npm **0.6.2**. CLI/MCP: Node 20+; browser verifier: Node 22+. No runtime dependencies. `main` may contain unreleased features; minor versions may break APIs before 1.0. See [releases](https://github.com/okproof/okproof/releases).
+Main may contain unreleased features. CLI/MCP: Node 20+; browser verifier: Node 22+. No runtime dependencies. APIs may change before 1.0. [Releases](https://github.com/okproof/okproof/releases)
 
-[Contribute](CONTRIBUTING.md) · [Credits](CONTRIBUTING.md#contributors) · [Security](SECURITY.md) · [Apache-2.0](LICENSE) · [Changelog](CHANGELOG.md) · [Project activity](docs/README.md#project-activity)
+[Contribute and credits](https://github.com/okproof/okproof/blob/v0.6.2/CONTRIBUTING.md) · [Security](https://github.com/okproof/okproof/blob/v0.6.2/SECURITY.md) · [Changelog](https://github.com/okproof/okproof/blob/v0.6.2/CHANGELOG.md) · [Dated project activity](https://github.com/okproof/okproof/blob/3c20994c346181ab4088e844e08b43d23dfe6aa2/docs/README.md#project-activity)

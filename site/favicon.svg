@@ -1,12 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="t">
-  <title id="t">okproof</title>
-  <defs>
-    <linearGradient id="f-t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1220"/><stop offset="1" stop-color="#16233f"/></linearGradient>
-    <linearGradient id="f-c" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#7ef0c0"/></linearGradient>
-  </defs>
-  <rect width="128" height="128" rx="30" fill="url(#f-t)"/>
-  <path d="M46 30 H27 V98 H46" fill="none" stroke="#cfd8e6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M82 30 H101 V98 H82" fill="none" stroke="#cfd8e6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M45 68 L60 83 L110 26" fill="none" stroke="#0b1220" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M45 68 L60 83 L110 26" fill="none" stroke="url(#f-c)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 0 138 138" width="16" height="16" role="img" aria-label="okproof Evidence Gate favicon">
+  <title>okproof Evidence Gate favicon</title>
+  <style>@media (prefers-color-scheme: dark) { .back { fill: #f4fff7; } .front { fill: #559d75; } }</style>
+  <path class="back" d="M13 36 L77 9 Q83 6 87 10 Q90 13 90 18 L90 32 L36 55 L36 100 L13 110 Z" fill="#102b24"/>
+  <path class="front" d="M42 58 L106 31 Q113 28 117 32 Q120 35 120 41 L120 98 L98 107 L98 65 L65 79 L65 120 L42 130 Z" fill="#0a6b3a"/>
 </svg>

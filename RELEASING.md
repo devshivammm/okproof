@@ -132,8 +132,11 @@ version bump must not advance that marker. After the publish succeeds, confirm
 that `npm view okproof@X.Y.Z version dist.tarball` resolves the exact released
 version and run the first-proof quick start in a clean project using that exact
 package. Then update the marker, README installation pins (including the exact
-agent snippet), Docker pin and Action example version annotations in
-`docs/github-action.md` together through a reviewed follow-up on main. The
+agent snippet), stable release link and version-tagged README documentation and
+media URLs, Docker pin and Action example version annotations in
+`docs/github-action.md` together through a reviewed follow-up on main. Verify
+that each updated URL exists at the published tag. Keep immutable historical
+walkthrough/media commits pinned unless a new recording is independently verified. The
 generated `init --agents` guidance always uses its installed package version;
 the README copy remains on the reviewed published version until that follow-up.
 Do not relabel a concrete Action SHA as the new version unless it refers to that

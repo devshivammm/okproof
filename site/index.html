@@ -7,6 +7,8 @@
 <title>okproof: AI coding agent acceptance verification and CI merge gate</title>
 <meta name="description" content="Open-source acceptance verification for AI coding agents: connect requirements to real test evidence, expose missing proof, and gate pull requests in CI.">
 <link rel="canonical" href="https://okproof.github.io/okproof/">
+<meta name="robots" content="index, follow">
+<!-- Google Search Console verification: inactive until an approved token is supplied. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="okproof">
 <meta property="og:title" content="okproof: AI coding agent acceptance verification and CI merge gate">
@@ -18,7 +20,7 @@
 <meta name="twitter:title" content="okproof: AI coding agent acceptance verification and CI merge gate">
 <meta name="twitter:description" content="Ship with evidence, not assumptions. Verify recorded acceptance evidence before merging AI-agent changes.">
 <meta name="twitter:image" content="https://raw.githubusercontent.com/okproof/okproof/main/docs/assets/social-preview.png">
-<meta name="theme-color" content="#0a6b3a">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
 <script type="application/ld+json">
@@ -41,17 +43,18 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<header class="site-header"><div class="wrap"><a class="brand" href="index.html">okproof</a><nav aria-label="Main"><a href="index.html" aria-current="page">Home</a><a href="reference.html">Reference</a><a href="readme.html">Documentation</a><a href="why.html">Why</a><a href="trust.html">Trust model</a><a href="stable-ids.html">Stable ids</a><a href="changelog.html">Changelog</a><a href="https://github.com/okproof/okproof" rel="noopener">GitHub</a></nav></div></header>
-<main id="main" class="wrap showcase">
+{{siteHeader}}
+<main id="main" class="wrap showcase" tabindex="-1">
 <section class="hero enterprise-hero">
-<div class="hero-copy"><p class="eyebrow">Open-source acceptance verification · CI / MCP</p>
+<div class="hero-copy"><p class="eyebrow">Open source · Reviewed release <a href="https://github.com/okproof/okproof/releases/tag/v{{version}}" rel="noopener">v{{version}}</a></p>
 <h1>Ship with evidence, <span>not assumptions.</span></h1>
-<p class="lead">Connect acceptance criteria to recorded tests, expose missing evidence, and gate AI-agent changes in CI. Every criterion gets an explicit verdict under your configured evidence policy.</p>
-<p class="hero-actions"><a class="button" href="#quick-start">Get started</a><a class="button secondary" href="#enterprise-demo">Explore enterprise demo</a><a class="text-link" href="https://github.com/okproof/okproof" rel="noopener">View on GitHub</a><a class="text-link" href="#activity-title">Activity records</a></p></div>
-<div class="proof-diagram" role="group" aria-labelledby="diagram-kicker" aria-describedby="diagram-note"><p class="diagram-kicker" id="diagram-kicker">How evidence reaches a merge gate</p><ol><li><span class="node-icon" aria-hidden="true">01</span><div><strong>Requirement</strong><small>What the issue actually asks</small></div></li><li><span class="node-icon" aria-hidden="true">02</span><div><strong>Native test evidence</strong><small>Observed runner results and tags</small></div></li><li><span class="node-icon" aria-hidden="true">03</span><div><strong>Criterion verdict</strong><small>Missing proof remains visible</small></div></li><li><span class="node-icon" aria-hidden="true">04</span><div><strong>Required CI gate</strong><small>Merge only under accepted policy</small></div></li></ol><p class="diagram-note" id="diagram-note">Conceptual workflow · not a live result</p></div>
+<p class="lead">Independently verify acceptance criteria with recorded test results. Expose missing evidence and gate AI-agent changes in CI. Every criterion gets an explicit verdict under your configured evidence policy.</p>
+<p class="hero-actions"><a class="button" href="#quick-start">Quick start</a><a class="text-link" href="#proof-flow">See the flow</a></p></div>
 </section>
-<section class="activity-section" aria-labelledby="activity-title"><div class="section-heading"><p class="eyebrow">Project activity</p><h2 id="activity-title">Measured activity, dated and sourced.</h2></div>{{activity}}</section>
-<section class="enterprise-demo" aria-labelledby="enterprise-demo"><div class="section-heading"><p class="eyebrow">Executable enterprise walkthrough</p><h2 id="enterprise-demo">An evidence gate for a multi-tenant rollout service.</h2></div><p>Explore a fictional feature-flag service with tenant boundaries, deterministic rollout, idempotent changes, competing revisions and emergency rollback. The walkthrough separates a passing but incomplete test run, a fully exercised scenario, and an isolated regression. Read the actual native reports and gate output, not a simulated success counter. The walkthrough uses published v0.6.2 compatibility-mode evidence; native Node JUnit omits assertion counts, so strict assertions remain unproven without permitted additional evidence.</p>{{enterprisePoster}}<p><a class="button" href="{{enterpriseLink}}" rel="noopener">Run the enterprise walkthrough</a><a class="button secondary" href="trust.html">Read the evidence limits</a></p></section>
+<section class="method-section" aria-labelledby="proof-flow"><h2 id="proof-flow">How it works.</h2>
+<div class="proof-diagram" role="group" aria-labelledby="diagram-kicker" aria-describedby="diagram-note"><p class="diagram-kicker" id="diagram-kicker">How evidence reaches a merge gate</p><ol><li><span class="node-icon" aria-hidden="true">1.</span><span class="flow-label">Define</span><div><strong>Requirement</strong><small>What the issue actually asks</small></div></li><li><span class="node-icon" aria-hidden="true">2.</span><span class="flow-label">Check</span><div><strong>Native test evidence</strong><small>Observed runner results and tags</small></div></li><li><span class="node-icon" aria-hidden="true">3.</span><span class="flow-label">Decide</span><div><strong>Criterion verdict</strong><small>Missing proof remains visible</small></div></li><li><span class="node-icon" aria-hidden="true">4.</span><span class="flow-label">Gate</span><div><strong>Required CI gate</strong><small>Merge only under accepted policy</small></div></li></ol><p class="diagram-note" id="diagram-note">Conceptual workflow · not a live result. A passing test is not proof of every requirement.</p></div>
+</section>
+<section class="enterprise-demo" aria-labelledby="enterprise-demo"><div class="section-heading"><p class="eyebrow">Recorded example · Executable enterprise walkthrough</p><h2 id="enterprise-demo">An evidence gate for a multi-tenant rollout service.</h2></div><p>Explore a fictional feature-flag service with tenant boundaries, deterministic rollout, idempotent changes, competing revisions and emergency rollback. The walkthrough separates a passing but incomplete test run, a fully exercised scenario, and an isolated regression. Read the actual native reports and gate output, not a simulated success counter. The walkthrough uses published v0.6.2 compatibility-mode evidence; native Node JUnit omits assertion counts, so strict assertions remain unproven without permitted additional evidence.</p>{{enterprisePoster}}<p><a class="button" href="{{enterpriseLink}}" rel="noopener">Run the enterprise walkthrough</a><a class="button secondary" href="trust.html">Read the evidence limits</a></p></section>
 
 <h2 id="quick-start">Quick start</h2>
 <p id="install">In an existing Node.js 20+ project with Playwright Test configured, run:</p>
@@ -62,7 +65,7 @@ npx okproof check</code></pre>
 <p>Use your own issue number and title. Replace the example checklist in the generated proof file and remove <code>{placeholder}</code> from its heading. Run <code>npx okproof check</code> again to list the updated tags.</p>
 <p><a href="reference.html#quick-start">Run a tagged test and open your first HTML proof report</a>. You can do that locally before setting up a required GitHub check.</p>
 
-<h2 id="how-it-works">How it works</h2>
+<h2 id="how-it-works">Implementation details</h2>
 <div class="grid">
 <div class="card"><h3>1. Write a proof file</h3><p>Acceptance criteria live in <code>.okproof/&lt;issue&gt;.md</code> as a checklist, one line per criterion.</p></div>
 <div class="card"><h3>2. Claim by tag</h3><p>Tests name the criterion they cover, for example <code>member changes the theme [okproof:142.1]</code>.</p></div>
@@ -70,6 +73,8 @@ npx okproof check</code></pre>
 <div class="card"><h3>4. Gate the merge</h3><p>The GitHub Action posts the ledger on the pull request and fails the check until every criterion is met.</p></div>
 </div>
 <p>okproof evaluates the recorded test evidence under the configured assertion policy. With strict assertions, unknown counts need enabled and permitted source lint; compatibility mode may accept unknown counts. Source lint is a heuristic, not a guarantee of meaningful assertions or correct behavior. Read the <a href="trust.html">trust model</a> for the limits.</p>
+
+
 
 <h2 id="evidence-levels">Evidence levels</h2>
 <p>"Met" is not all the same, so okproof grades the evidence behind each criterion and lets a proof file say how much a criterion needs.</p>
@@ -93,6 +98,8 @@ npx okproof check</code></pre>
 </ul>
 <p>A local verdict does not replace required CI checks. A skill file for Claude Code ships in the package. See <a href="reference.html#use-with-coding-agents">Use with coding agents</a>.</p>
 
+<section class="activity-section" aria-labelledby="activity-title"><div class="section-heading"><p class="eyebrow">Project activity</p><h2 id="activity-title">Measured activity, dated and sourced.</h2></div>{{activity}}</section>
+
 <h2 id="links">Links</h2>
 <ul>
 <li><a href="reference.html">Reference</a>: proof files, ledger, gate, Action, evidence levels, verifier, MCP server</li>
@@ -103,6 +110,6 @@ npx okproof check</code></pre>
 <li><a href="llms.txt">Agent-readable documentation index</a> · <a href="llms-full.txt">Full documentation as plain text</a>, for tools that choose to read project documentation in this format</li>
 </ul>
 </main>
-<footer class="site-footer"><div class="wrap">okproof is open source under Apache-2.0. okproof&trade; is a trademark of the okproof project. <a href="https://github.com/okproof/okproof" rel="noopener">Source</a> · <a href="https://www.npmjs.com/package/okproof" rel="noopener">npm</a></div></footer>
+<footer class="site-footer"><div class="wrap">okproof is open source under Apache-2.0. okproof&trade; is a trademark of the okproof project. <a href="https://github.com/okproof/okproof" rel="noopener">Source code</a> · <a href="https://www.npmjs.com/package/okproof" rel="noopener">npm package</a></div></footer>
 </body>
 </html>

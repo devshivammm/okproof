@@ -30,7 +30,7 @@ test('reference: previous README links and the definition-of-done disclosure wor
   const aliases = [...source.matchAll(/^<a name="([a-z0-9-]+)"><\/a>$/gm)].map((match) => match[1]!);
   assert.ok(aliases.includes('quick-start-30-seconds') && aliases.includes('okproof-definition-of-done'));
   const targets = ids(reference);
-  for (const fragment of ['quick-start', ...aliases]) {
+  for (const fragment of ['quick-start', 'a-smaller-first-example', ...aliases]) {
     const url = new URL(`reference.html#${fragment}`, 'https://okproof.github.io/okproof/');
     assert.equal(url.pathname, '/okproof/reference.html');
     assert.equal(targets.filter((id) => id === url.hash.slice(1)).length, 1, fragment);

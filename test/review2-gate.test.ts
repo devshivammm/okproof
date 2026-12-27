@@ -139,5 +139,5 @@ test('docs state the trust model up front and qualify the real-assertion claim',
   assert.match(intro, /manual evidence is explicit opt-in/i);
   assert.match(intro, /passing gate is not proof of correctness/i);
   assert.match(intro, /CI trust requires fresh job results[^\n]*CODEOWNERS[^\n]*required review/i);
-  assert.match(intro, /\]\(docs\/trust\.md\)/);
+  assert.match(intro, /\]\(https:\/\/github\.com\/okproof\/okproof\/blob\/v\d+\.\d+\.\d+\/docs\/trust\.md\)/);
 });

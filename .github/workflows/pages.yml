@@ -8,6 +8,7 @@ on:
       - 'docs/*.md'
       - 'examples/enterprise-rollout/**'
       - 'docs/assets/enterprise-rollout-*'
+      - 'docs/assets/evidence-gate/logo-light.svg'
       - 'README.md'
       - 'WHY.md'
       - 'CHANGELOG.md'

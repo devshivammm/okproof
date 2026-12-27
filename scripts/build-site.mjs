@@ -15,6 +15,7 @@ import { closeSync, constants, copyFileSync, existsSync, fstatSync, ftruncateSyn
 /** True for a regular file or folder, false for a symbolic link: the site is built from files in the repository, never from where a link points. */
 const notLink = (p) => !lstatSync(p).isSymbolicLink();
 import { basename, join, posix, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 export const BASE_URL = 'https://okproof.github.io/okproof/';
@@ -409,6 +410,7 @@ export function renderBlocks(src, ctx) {
       ctx.ids.set(id, n + 1);
       if (n > 0) id = `${id}-${n}`;
       if (level === 1 && ctx.title === undefined) ctx.title = plain;
+      if (level === 2 && ctx.sections) ctx.sections.push({ id, label: plain });
       out.push(`<h${level} id="${esc(id)}">${inline(text, ctx)}</h${level}>`);
       i++;
       continue;
@@ -517,16 +519,40 @@ const DESCRIPTIONS = {
   'docs/assertion-proof.md':
     'How okproof learns that a test made an assertion for Playwright, CTRF, JUnit and lint, what happens when the count is unknown, and the limits.',
 };
+// One shared navigation source for the desktop sidebar and native mobile menu.
 const NAV = [
-  ['index.html', 'Home'],
-  ['reference.html', 'Reference'],
-  ['readme.html', 'Documentation'],
-  ['why.html', 'Why'],
-  ['trust.html', 'Trust model'],
-  ['stable-ids.html', 'Stable ids'],
-  ['assertion-proof.html', 'Assertions'],
-  ['changelog.html', 'Changelog'],
+  ['Explore', [['index.html', 'Home'], ['reference.html', 'Reference'], ['readme.html', 'Documentation'], ['enterprise-rollout.html', 'Enterprise walkthrough']]],
+  ['Evidence', [['why.html', 'Why'], ['trust.html', 'Trust model'], ['stable-ids.html', 'Stable ids'], ['assertion-proof.html', 'Assertions']]],
+  ['Project', [['changelog.html', 'Changelog'], [REPO_URL, 'GitHub'], ['https://www.npmjs.com/package/okproof', 'npm package'], [REPO_URL + '/blob/main/CONTRIBUTING.md', 'Contributing'], [REPO_URL + '/security/policy', 'Security policy']]],
 ];
+
+function siteHeader({ active, available, brand, sections = [] }) {
+  const links = NAV.map(([label, entries]) => {
+    const items = entries.filter(([href]) => /^https:/.test(href) || available.has(href));
+    if (!items.length) return '';
+    return '<div class="nav-group"><p class="nav-label">' + esc(label) + '</p>' + items.map(([href, name]) =>
+      `<a href="${href}"${href === active ? ' aria-current="page"' : ''}${/^https:/.test(href) ? ' rel="noopener"' : ''}>${esc(name)}</a>`).join('') + '</div>';
+  }).join('');
+  const sectionLinks = sections.length ? '<div class="nav-group section-index"><p class="nav-label">On this page</p>' + sections.map(({ id, label }) =>
+    `<a href="#${esc(id)}">${esc(label)}</a>`).join('') + '</div>' : '';
+  return `<header class="site-header"><div class="sidebar-inner">
+<a class="brand" href="index.html">${brand ? '<img src="brand.svg" alt="okproof" width="543" height="150">' : 'okproof'}</a>
+<nav aria-label="Main">${links}</nav>
+${sectionLinks ? `<nav aria-label="On this page">${sectionLinks}</nav>` : ''}
+<details class="mobile-menu"><summary>Menu</summary><nav aria-label="Mobile navigation">${links}${sectionLinks}</nav></details>
+</div></header>`;
+}
+
+function copyBrand(root, out) {
+  // Reuse only the repository-owned, named lockup; no remote font or image.
+  const dirs = [join(root, 'docs'), join(root, 'docs', 'assets'), join(root, 'docs', 'assets', 'evidence-gate')];
+  const path = join(dirs[2], 'logo-light.svg');
+  if (!dirs.every(dir => existsSync(dir) && notLink(dir) && lstatSync(dir).isDirectory())
+      || !existsSync(path) || !notLink(path) || !lstatSync(path).isFile() || lstatSync(path).size > 64 * 1024) return false;
+  copyFileSync(path, join(out, 'brand.svg'));
+  return true;
+}
+
 
 function plainSummary(md) {
   for (const block of md.replace(/\r\n?/g, '\n').split(/\n\s*\n/)) {
@@ -558,8 +584,7 @@ export function discoverSources(root) {
   });
 }
 
-function layout({ title, description, canonical, body, active }) {
-  const nav = NAV.map(([href, label]) => `<a href="${href}"${href === active ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('');
+function layout({ title, description, canonical, body, header }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -569,6 +594,7 @@ function layout({ title, description, canonical, body, active }) {
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${esc(canonical)}">
+<meta name="robots" content="index, follow">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="okproof">
 <meta property="og:title" content="${esc(title)}">
@@ -585,11 +611,11 @@ function layout({ title, description, canonical, body, active }) {
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<header class="site-header"><div class="wrap"><a class="brand" href="index.html">okproof</a><nav aria-label="Main">${nav}<a href="${REPO_URL}" rel="noopener">GitHub</a></nav></div></header>
-<main id="main" class="wrap doc">
+${header}
+<main id="main" class="wrap doc" tabindex="-1">
 ${body}
 </main>
-<footer class="site-footer"><div class="wrap">okproof is open source under Apache-2.0. okproof&trade; is a trademark of the okproof project. <a href="${REPO_URL}" rel="noopener">Source</a> · <a href="https://www.npmjs.com/package/okproof" rel="noopener">npm</a></div></footer>
+<footer class="site-footer"><div class="wrap">okproof is open source under Apache-2.0. okproof&trade; is a trademark of the okproof project. <a href="${REPO_URL}" rel="noopener">Source code</a> · <a href="https://www.npmjs.com/package/okproof" rel="noopener">npm package</a></div></footer>
 </body>
 </html>
 `;
@@ -702,6 +728,15 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
 
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
+  const available = new Set(['index.html', ...outBySrc.values()]);
+  const brand = copyBrand(root, out);
+  const homeSections = [
+    ['proof-flow', 'How it works'], ['enterprise-demo', 'Recorded example'],
+    ['quick-start', 'Quick start'], ['how-it-works', 'Implementation details'],
+    ['evidence-levels', 'Evidence levels'], ['agents', 'Use with coding agents'],
+    ['activity-title', 'Project activity'], ['links', 'Links'],
+  ].map(([id, label]) => ({ id, label }));
+  const headerFor = (active, sections) => siteHeader({ active, available, brand, sections });
 
   // hand-written files: copy, filling in {{version}}
   const siteDir = join(root, 'site');
@@ -712,11 +747,19 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
       if (!notLink(from)) continue;
       if (/\.(html|xml|txt|css|svg)$/.test(f)) {
         let text = readFileSync(from, 'utf8').replace(/\{\{version\}\}/g, publishedVersion);
-        if (f === 'index.html') text = text.replace('{{activity}}', activityHTML(activity)).replace('{{enterprisePoster}}', enterprisePoster(root, out)).replace('{{enterpriseLink}}', outBySrc.get('examples/enterprise-rollout/README.md') ?? `${REPO_URL}/tree/main/examples/enterprise-rollout`);
+        if (f === 'index.html') text = text.replace('{{siteHeader}}', headerFor('index.html', homeSections.filter(({ id }) => text.includes('id="' + id + '"')))).replace('{{activity}}', activityHTML(activity)).replace('{{enterprisePoster}}', enterprisePoster(root, out)).replace('{{enterpriseLink}}', outBySrc.get('examples/enterprise-rollout/README.md') ?? `${REPO_URL}/tree/main/examples/enterprise-rollout`);
         writeFileSync(join(out, f), text);
       } else copyFileSync(from, join(out, f));
     }
   }
+
+  // The README links a pinned recording for portable npm rendering. Only
+  // use the already-published local poster when its exact recorded bytes match;
+  // never redirect a historical image to different evidence.
+  const posterFile = join(out, 'enterprise-rollout-poster.png');
+  const pinnedPoster = existsSync(posterFile)
+    && createHash('sha256').update(readFileSync(posterFile)).digest('hex') === '53125d20e576c5760dad481ff02d3dfe2b6c463d245b4d8135e9b5d35b4c8823';
+  const pinnedPosterUrl = 'https://raw.githubusercontent.com/okproof/okproof/3c20994c346181ab4088e844e08b43d23dfe6aa2/docs/assets/enterprise-rollout-poster.png';
 
   // Publish the two public indexes verbatim, not arbitrary files from the repository root.
   for (const name of ['llms.txt', 'llms-full.txt']) {
@@ -731,6 +774,7 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
     const srcDir = posix.dirname(src);
     const ctx = {
       ids: new Map(),
+      sections: [],
       title: undefined,
       referenceMarkup: src === 'README.md',
       link(url) {
@@ -745,6 +789,7 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
         return `${REPO_URL}/blob/main/${target}${hash ? `#${hash}` : ''}`;
       },
       image(url) {
+        if (pinnedPoster && url === pinnedPosterUrl) return 'enterprise-rollout-poster.png';
         if (ANY_SCHEME.test(url)) return /^https:/i.test(url) ? url : null;
         const target = posix.normalize(posix.join(srcDir, url.replace(/&amp;/g, '&')));
         if (target.startsWith('..')) return null;
@@ -765,7 +810,7 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
       description,
       canonical: BASE_URL + outName,
       body: `<article>\n${html}\n</article>\n<p class="edit"><a href="${REPO_URL}/blob/main/${src}" rel="noopener">View source on GitHub</a></p>`,
-      active: outName,
+      header: headerFor(outName, ctx.sections),
     });
     writeFileSync(join(out, outName), page);
     pages.push(outName);

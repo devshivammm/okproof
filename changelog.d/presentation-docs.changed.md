@@ -1,0 +1,1 @@
+Polish the package README with version-pinned portable links and a clearer quick start, and align the Pages documentation layout with accessible responsive navigation, preserved evidence details and regression coverage.
