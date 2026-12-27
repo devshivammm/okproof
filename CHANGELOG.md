@@ -48,6 +48,7 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 - Report strict relevance failures as blocking JSON, SARIF and check-run diagnostics, improve word matching for CJK criteria, and recognize narrowly defined weak expression-bodied assertions.
 - Preserve existing incomplete-run advisories in matrix and MCP status structured JSON without altering verdicts, stderr or human/HTML matrix output; keep fresh result-file diagnostic warnings available in MCP status and explanation.
 - Recognize buffered TAP subtest results as leaf evidence instead of treating a group summary as an executed assertion; preserve skipped/TODO and failed subtests and explicit suite-level tag scope.
+- Speed up issue-body checklist comparisons while preserving matching and drift output.
 
 ## [0.6.2] - 2026-12-26
 
